@@ -1,0 +1,173 @@
+{
+  "sellers": [
+    {
+      "id": "seller-tasnim",
+      "name": "Tasnim's Oven",
+      "area": "Mouchak",
+      "availability": "Available Today"
+    },
+    {
+      "id": "seller-meher",
+      "name": "Atelier Meher",
+      "area": "Malibagh",
+      "availability": "Available Today"
+    },
+    {
+      "id": "seller-nabila",
+      "name": "Nabila Bakes",
+      "area": "Shantinagar",
+      "availability": "Available Today"
+    },
+    {
+      "id": "seller-farhana",
+      "name": "Crumb & Saffron",
+      "area": "Rampura",
+      "availability": "Daily Limit Reached (Max 2 Orders)"
+    },
+    {
+      "id": "seller-zoya",
+      "name": "Zoya's Whisk",
+      "area": "Khilgaon",
+      "availability": "Available Today"
+    }
+  ],
+  "cakes": [
+    {
+      "id": "cake-1",
+      "name": "Belgian Dark Chocolate Truffle",
+      "flavor": "70% Belgian Dark Chocolate",
+      "pricePerPound": 1650,
+      "sellerId": "seller-tasnim",
+      "sellerName": "Tasnim's Oven",
+      "area": "Mouchak",
+      "imageUrl": "/src/assets/images/cake_belgian_chocolate_1796509187370.jpg",
+      "description": "Three layers of moist cocoa sponge enveloped in silky dark ganache and hand-tempered curls.",
+      "createdAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "cake-2",
+      "name": "Iranian Pistachio & Rosewater",
+      "flavor": "Pistachio Cardamom Rose",
+      "pricePerPound": 1850,
+      "sellerId": "seller-meher",
+      "sellerName": "Atelier Meher",
+      "area": "Malibagh",
+      "imageUrl": "/src/assets/images/cake_rose_pistachio_1796509187862.jpg",
+      "description": "Roasted green pistachio sponge with fragrant cardamom Swiss meringue buttercream and organic rose petals.",
+      "createdAt": "2026-12-01T11:30:00.000Z"
+    },
+    {
+      "id": "cake-3",
+      "name": "Classic Crimson Red Velvet",
+      "flavor": "Red Velvet & Cream Cheese",
+      "pricePerPound": 1450,
+      "sellerId": "seller-nabila",
+      "sellerName": "Nabila Bakes",
+      "area": "Shantinagar",
+      "imageUrl": "/src/assets/images/cake_red_velvet_1796509188673.jpg",
+      "description": "Buttermilk cocoa crumb paired with whipped Madagascar vanilla cream cheese frosting.",
+      "createdAt": "2026-12-02T09:15:00.000Z"
+    },
+    {
+      "id": "cake-4",
+      "name": "San Sebastian Burnt Basque",
+      "flavor": "Caramelized Cream Cheese",
+      "pricePerPound": 1750,
+      "sellerId": "seller-meher",
+      "sellerName": "Atelier Meher",
+      "area": "Malibagh",
+      "imageUrl": "/src/assets/images/cake_burnt_basque_1796509188537.jpg",
+      "description": "Deeply caramelized crust yielding to a rich, velvety custard center baked fresh each morning.",
+      "createdAt": "2026-12-02T14:00:00.000Z"
+    },
+    {
+      "id": "cake-5",
+      "name": "Saffron & Alphonso Mango Tres Leches",
+      "flavor": "Saffron Mango Milk Cake",
+      "pricePerPound": 1350,
+      "sellerId": "seller-farhana",
+      "sellerName": "Crumb & Saffron",
+      "area": "Rampura",
+      "imageUrl": "/src/assets/images/cake_mango_tres_leches_1796509188789.jpg",
+      "description": "Chilled sponge soaked in three saffron-infused milks, finished with Chantilly cream and ripe mango.",
+      "createdAt": "2026-12-03T08:45:00.000Z"
+    },
+    {
+      "id": "cake-6",
+      "name": "Hazelnut Praline Crunch Gateau",
+      "flavor": "Roasted Hazelnut & Dark Chocolate",
+      "pricePerPound": 1950,
+      "sellerId": "seller-zoya",
+      "sellerName": "Zoya's Whisk",
+      "area": "Khilgaon",
+      "imageUrl": "/src/assets/images/hero_artisanal_cake_1796509187467.jpg",
+      "description": "Signature dark chocolate mousse layered over toasted Piedmont hazelnut feuilletine crunch.",
+      "createdAt": "2026-12-03T12:20:00.000Z"
+    }
+  ],
+  "directOrders": [
+    {
+      "id": "ord-1001",
+      "orderNumber": "GB-2401",
+      "cakeId": "cake-1",
+      "cakeName": "Belgian Dark Chocolate Truffle",
+      "cakeImageUrl": "/src/assets/images/cake_belgian_chocolate_1796509187370.jpg",
+      "flavor": "70% Belgian Dark Chocolate",
+      "sellerName": "Tasnim's Oven",
+      "area": "Mouchak",
+      "weightLbs": 2,
+      "pricePerPound": 1650,
+      "deliveryCharge": 130,
+      "totalAmount": 3430,
+      "advanceAmount": 1715,
+      "cakeMessage": "Happy 25th Anniversary, Ammu & Abbu!",
+      "deliveryDate": "2026-12-07",
+      "deliveryTimeSlot": "6 PM - 9 PM",
+      "customerName": "Nadia Rahman",
+      "phoneNumber": "01711458920",
+      "fullAddress": "House 18, Siddheswari Circular Road, Mouchak, Dhaka 1217",
+      "transactionId": "BKS9K42M8P",
+      "status": "Pending Payment",
+      "createdAt": "2026-12-05T09:10:00.000Z"
+    },
+    {
+      "id": "ord-1002",
+      "orderNumber": "GB-2402",
+      "cakeId": "cake-2",
+      "cakeName": "Iranian Pistachio & Rosewater",
+      "cakeImageUrl": "/src/assets/images/cake_rose_pistachio_1796509187862.jpg",
+      "flavor": "Pistachio Cardamom Rose",
+      "sellerName": "Atelier Meher",
+      "area": "Malibagh",
+      "weightLbs": 1.5,
+      "pricePerPound": 1850,
+      "deliveryCharge": 130,
+      "totalAmount": 2905,
+      "advanceAmount": 1453,
+      "cakeMessage": "Congratulations Zara!",
+      "deliveryDate": "2026-12-08",
+      "deliveryTimeSlot": "12 PM - 3 PM",
+      "customerName": "Tanvir Ahmed",
+      "phoneNumber": "01819334012",
+      "fullAddress": "Apt 4B, Shahidbagh Lane, Malibagh, Dhaka 1217",
+      "transactionId": "BKS7731QZX",
+      "status": "Confirmed",
+      "createdAt": "2026-12-04T16:40:00.000Z"
+    }
+  ],
+  "customRequests": [
+    {
+      "id": "req-5001",
+      "requestNumber": "CQ-8101",
+      "referenceImageUrl": "/src/assets/images/cake_red_velvet_1796509188673.jpg",
+      "flavor": "Red Velvet & Cream Cheese",
+      "weightLbs": "3 lbs",
+      "deliveryDate": "2026-12-10",
+      "budgetBdt": 5200,
+      "phoneNumber": "01912678341",
+      "notes": "Two-tier floral buttercream finish in ivory and burgundy.",
+      "status": "Pending Payment",
+      "createdAt": "2026-12-05T07:25:00.000Z"
+    }
+  ]
+}

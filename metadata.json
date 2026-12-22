@@ -1,0 +1,6 @@
+{
+  "name": "Cakefest",
+  "description": "Cakefest — Artisanal home-baked cakes, custom cake quotes, and fresh neighborhood delivery across Dhaka.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
