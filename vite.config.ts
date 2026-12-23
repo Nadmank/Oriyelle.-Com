@@ -25,8 +25,8 @@ export default defineConfig(() => {
           short_name: 'Oriyelle',
           description:
             'Oriyelle.com Owner & Seller control app for uploading products, managing stock, and tracking orders.',
-          theme_color: '#6D1D3A',
-          background_color: '#FAFAFA',
+          theme_color: '#065F46',
+          background_color: '#F9FAFB',
           display: 'standalone',
           start_url: '/?panel=nadman-control',
           scope: '/',

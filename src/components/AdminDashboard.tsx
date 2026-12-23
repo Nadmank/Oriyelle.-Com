@@ -9,6 +9,7 @@ import {
   RefreshCw,
   Search,
   Sparkles,
+  Tag,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -16,10 +17,13 @@ import {
   CLOTHING_CATEGORIES,
   CLOTHING_SIZES,
   CUSTOMER_FEEDBACK_OPTIONS,
+  DEFAULT_OFFER_SETTINGS,
   KIDS_AGE_RANGES,
   ORDER_STATUSES,
   type ClothingAvailability,
   type ClothingItem,
+  type OfferMode,
+  type OfferSettings,
   type OrderStatus,
   type StoreOrder,
 } from '../types';
@@ -28,6 +32,7 @@ import {
   clearDemoProductsInFirestore,
   deleteClothingFromFirestore,
   fetchOrdersFromFirestore,
+  saveOfferSettingsToFirestore,
   updateClothingAvailabilityInFirestore,
   updateClothingPriceAndStockInFirestore,
   updateOrderStatusInFirestore,
@@ -55,6 +60,8 @@ interface AdminDashboardProps {
     availability: ClothingAvailability,
   ) => void;
   onClothingDeleted: (id: string) => void;
+  offerSettings: OfferSettings;
+  onOfferSettingsChanged: (next: OfferSettings) => void;
 }
 
 type OwnerTab = 'orders' | 'catalog' | 'create-order' | 'customer-insights';
@@ -69,6 +76,8 @@ export function AdminDashboard({
   onClothingUpdated,
   onClothingAvailabilityChanged,
   onClothingDeleted,
+  offerSettings,
+  onOfferSettingsChanged,
 }: AdminDashboardProps) {
   const [password, setPassword] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
@@ -88,6 +97,7 @@ export function AdminDashboard({
   const [sellerName, setSellerName] = useState('');
   const [price, setPrice] = useState('');
   const [inStockOnUpload, setInStockOnUpload] = useState(true);
+  const [specNote, setSpecNote] = useState('');
   const [description, setDescription] = useState('');
   const [imageDataUrl, setImageDataUrl] = useState('');
   const [compressing, setCompressing] = useState(false);
@@ -108,6 +118,30 @@ export function AdminDashboard({
   const [formError, setFormError] = useState<string | null>(null);
   const [formSuccess, setFormSuccess] = useState<string | null>(null);
 
+  // Seller-controlled Winter Offer Settings state
+  const [offerEnabled, setOfferEnabled] = useState(offerSettings.enabled);
+  const [offerMinItems, setOfferMinItems] = useState(
+    String(offerSettings.minItems || 2),
+  );
+  const [offerMode, setOfferMode] = useState<OfferMode>(offerSettings.mode);
+  const [offerValue, setOfferValue] = useState(
+    String(offerSettings.value || 0),
+  );
+  const [offerNoteBn, setOfferNoteBn] = useState(
+    offerSettings.noteBn || DEFAULT_OFFER_SETTINGS.noteBn || '',
+  );
+  const [savingOffer, setSavingOffer] = useState(false);
+  const [offerSuccess, setOfferSuccess] = useState<string | null>(null);
+  const [offerError, setOfferError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setOfferEnabled(offerSettings.enabled);
+    setOfferMinItems(String(offerSettings.minItems || 2));
+    setOfferMode(offerSettings.mode);
+    setOfferValue(String(offerSettings.value || 0));
+    setOfferNoteBn(offerSettings.noteBn || DEFAULT_OFFER_SETTINGS.noteBn || '');
+  }, [offerSettings]);
+
   // Catalog inline edits & demo cleanup
   const [draftPrices, setDraftPrices] = useState<Record<string, string>>({});
   const [savedItemId, setSavedItemId] = useState<string | null>(null);
@@ -117,6 +151,45 @@ export function AdminDashboard({
 
   const isYardageCategory = clothingCategory === 'থান/গজ কাপড়';
   const isKidsCategory = clothingCategory === 'বাচ্চাদের পোশাক';
+
+  const handleSaveOfferSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setOfferError(null);
+    setOfferSuccess(null);
+
+    const parsedMin = Math.max(1, Math.round(Number(offerMinItems) || 2));
+    const parsedValue = Math.max(0, Number(offerValue) || 0);
+
+    if ((offerMode === 'fixed' || offerMode === 'percent') && parsedValue <= 0) {
+      setOfferError(
+        offerMode === 'percent'
+          ? 'ছাড়ের শতাংশ (%) ০-এর বেশি লিখুন।'
+          : 'ছাড়ের পরিমাণ (৳) ০-এর বেশি লিখুন।',
+      );
+      return;
+    }
+
+    setSavingOffer(true);
+    try {
+      const saved = await saveOfferSettingsToFirestore({
+        enabled: offerEnabled,
+        minItems: parsedMin,
+        mode: offerMode,
+        value: offerMode === 'fixed' || offerMode === 'percent' ? parsedValue : 0,
+        noteBn: offerNoteBn,
+      });
+      onOfferSettingsChanged(saved);
+      setOfferSuccess('শীতের অফার সেটিংস সফলভাবে সেভ ও লাইভ হয়েছে।');
+    } catch (err) {
+      setOfferError(
+        err instanceof Error
+          ? err.message
+          : 'অফার সেটিংস সেভ করা যায়নি। আবার চেষ্টা করুন।',
+      );
+    } finally {
+      setSavingOffer(false);
+    }
+  };
 
   const loadAdminData = async () => {
     setLoadingData(true);
@@ -304,6 +377,7 @@ export function AdminDashboard({
         sizes: resolvedSizes,
         colors: colors.length > 0 ? colors : ['স্ট্যান্ডার্ড'],
         price: parsedPrice,
+        specNote: specNote.trim() || undefined,
         description: resolvedDescription,
         imageUrl: imageDataUrl,
         availability: inStockOnUpload ? 'Available' : 'Out of Stock',
@@ -318,6 +392,7 @@ export function AdminDashboard({
       setName('');
       setPrice('');
       setInStockOnUpload(true);
+      setSpecNote('');
       setDescription('');
       setImageDataUrl('');
     } catch (err) {
@@ -405,7 +480,7 @@ export function AdminDashboard({
     return (
       <div className="max-w-md mx-auto bg-white border border-zinc-200 rounded-2xl p-8 space-y-6">
         <div className="space-y-2 text-center">
-          <div className="w-11 h-11 rounded-xl bg-[#6D1D3A]/10 text-[#6D1D3A] flex items-center justify-center mx-auto">
+          <div className="w-11 h-11 rounded-xl bg-[#065F46]/10 text-[#065F46] flex items-center justify-center mx-auto">
             <Lock className="w-5 h-5" />
           </div>
           <h1 className="font-display text-2xl font-semibold text-[#18181B]">
@@ -430,7 +505,7 @@ export function AdminDashboard({
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="গোপন পিন লিখুন"
-              className="w-full px-3.5 py-2.5 text-sm font-mono tracking-widest bg-white border border-zinc-200 rounded-lg focus:border-[#6D1D3A] focus:outline-none"
+              className="w-full px-3.5 py-2.5 text-sm font-mono tracking-widest bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
             />
           </div>
 
@@ -443,7 +518,7 @@ export function AdminDashboard({
           <button
             type="submit"
             disabled={verifying}
-            className="w-full py-2.5 text-sm font-medium text-white bg-[#6D1D3A] hover:bg-[#53142B] rounded-lg transition-colors disabled:opacity-60"
+            className="w-full py-2.5 text-sm font-medium text-white bg-[#065F46] hover:bg-[#064E3B] rounded-lg transition-colors disabled:opacity-60"
           >
             {verifying ? 'যাচাই হচ্ছে...' : 'কন্ট্রোল প্যানেল খুলুন'}
           </button>
@@ -505,7 +580,7 @@ export function AdminDashboard({
           onClick={() => setActiveTab('catalog')}
           className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
             activeTab === 'catalog'
-              ? 'bg-[#6D1D3A] text-white'
+              ? 'bg-[#065F46] text-white'
               : 'bg-white border border-zinc-200 text-[#52525B] hover:text-[#18181B]'
           }`}
         >
@@ -518,7 +593,7 @@ export function AdminDashboard({
           onClick={() => setActiveTab('orders')}
           className={`px-4 py-2 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
             activeTab === 'orders'
-              ? 'bg-[#6D1D3A] text-white'
+              ? 'bg-[#065F46] text-white'
               : 'bg-white border border-zinc-200 text-[#52525B] hover:text-[#18181B]'
           }`}
         >
@@ -530,7 +605,7 @@ export function AdminDashboard({
           onClick={() => setActiveTab('create-order')}
           className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
             activeTab === 'create-order'
-              ? 'bg-[#6D1D3A] text-white'
+              ? 'bg-[#065F46] text-white'
               : 'bg-white border border-zinc-200 text-[#52525B] hover:text-[#18181B]'
           }`}
         >
@@ -543,7 +618,7 @@ export function AdminDashboard({
           onClick={() => setActiveTab('customer-insights')}
           className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
             activeTab === 'customer-insights'
-              ? 'bg-[#6D1D3A] text-white'
+              ? 'bg-[#065F46] text-white'
               : 'bg-white border border-zinc-200 text-[#52525B] hover:text-[#18181B]'
           }`}
         >
@@ -565,7 +640,7 @@ export function AdminDashboard({
           <div className="bg-white border border-zinc-200 rounded-2xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="space-y-1">
               <div className="flex items-center gap-2 text-sm font-semibold text-[#18181B]">
-                <Sparkles className="w-4 h-4 text-[#6D1D3A]" />
+                <Sparkles className="w-4 h-4 text-[#065F46]" />
                 <span>লাইভ লঞ্চ ক্লিনআপ (শুধু আপনার আসল পণ্য রাখুন)</span>
               </div>
               <p className="text-xs text-[#52525B]">
@@ -618,6 +693,121 @@ export function AdminDashboard({
             </div>
           </div>
 
+          {/* Seller-Controlled Winter / Multi-Item Offer Settings */}
+          <form
+            onSubmit={handleSaveOfferSettings}
+            className="bg-white border border-zinc-200 rounded-2xl p-5 sm:p-6 space-y-4"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2 text-sm font-semibold text-[#18181B]">
+                  <Tag className="w-4 h-4 text-[#065F46]" />
+                  <span>শীতের অফার সেটিংস (২+ পণ্যের ডিসকাউন্ট কন্ট্রোল)</span>
+                </div>
+                <p className="text-xs text-[#52525B]">
+                  গ্রাহক একাধিক পণ্য অর্ডার করলে কত ছাড় পাবেন, তা সম্পূর্ণ আপনার নিয়ন্ত্রণে।
+                </p>
+              </div>
+              <label className="inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-[#18181B] cursor-pointer select-none shrink-0">
+                <input
+                  type="checkbox"
+                  checked={offerEnabled}
+                  onChange={(e) => setOfferEnabled(e.target.checked)}
+                  className="w-4 h-4 accent-[#065F46] rounded"
+                />
+                <span>অফার চালু রাখুন</span>
+              </label>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div>
+                <label className="block text-xs font-medium text-[#18181B] mb-1">
+                  ন্যূনতম পণ্যের সংখ্যা
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={20}
+                  value={offerMinItems}
+                  onChange={(e) => setOfferMinItems(e.target.value)}
+                  className="w-full px-3 py-2 text-sm font-mono bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#18181B] mb-1">
+                  অফারের ধরন
+                </label>
+                <select
+                  value={offerMode}
+                  onChange={(e) => setOfferMode(e.target.value as OfferMode)}
+                  className="w-full px-3 py-2 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
+                >
+                  <option value="manual">সেলার কনফার্ম করবেন (Manual)</option>
+                  <option value="fixed">নির্দিষ্ট টাকা (৳) ছাড়</option>
+                  <option value="percent">শতাংশ (%) ছাড়</option>
+                </select>
+              </div>
+
+              {(offerMode === 'fixed' || offerMode === 'percent') && (
+                <div>
+                  <label className="block text-xs font-medium text-[#18181B] mb-1">
+                    {offerMode === 'percent' ? 'ছাড়ের হার (%)' : 'ছাড়ের পরিমাণ (৳)'}
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={offerMode === 'percent' ? 90 : 10000}
+                    value={offerValue}
+                    onChange={(e) => setOfferValue(e.target.value)}
+                    placeholder={offerMode === 'percent' ? '10' : '150'}
+                    className="w-full px-3 py-2 text-sm font-mono bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
+                  />
+                </div>
+              )}
+
+              <div
+                className={
+                  offerMode === 'fixed' || offerMode === 'percent'
+                    ? 'sm:col-span-2 lg:col-span-1'
+                    : 'sm:col-span-2'
+                }
+              >
+                <label className="block text-xs font-medium text-[#18181B] mb-1">
+                  ব্যানার / কার্টের সংক্ষিপ্ত নোট
+                </label>
+                <input
+                  type="text"
+                  value={offerNoteBn}
+                  onChange={(e) => setOfferNoteBn(e.target.value)}
+                  placeholder="অর্ডার কনফার্ম করার সময় সেলার সেরা ডিসকাউন্ট জানিয়ে দেবেন।"
+                  className="w-full px-3 py-2 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <div className="text-xs">
+                {offerError && (
+                  <span className="font-medium text-red-700">{offerError}</span>
+                )}
+                {offerSuccess && (
+                  <span className="font-medium text-emerald-800 inline-flex items-center gap-1">
+                    <Check className="w-3.5 h-3.5" />
+                    {offerSuccess}
+                  </span>
+                )}
+              </div>
+              <button
+                type="submit"
+                disabled={savingOffer}
+                className="px-4 py-2 text-xs sm:text-sm font-medium text-white bg-[#065F46] hover:bg-[#064E3B] rounded-lg transition-colors disabled:opacity-60 whitespace-nowrap"
+              >
+                {savingOffer ? 'সেভ হচ্ছে...' : 'অফার সেটিংস সেভ করুন'}
+              </button>
+            </div>
+          </form>
+
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             {/* Left: Fast Owner Upload Form */}
             <section className="lg:col-span-5 bg-white border border-zinc-200 rounded-2xl p-6 space-y-5">
@@ -635,7 +825,7 @@ export function AdminDashboard({
                   <label className="block text-xs font-medium text-[#18181B] mb-1.5">
                     পণ্যের ছবি * (অটো-কম্প্রেস ৬০০px)
                   </label>
-                  <label className="flex flex-col items-center justify-center border border-dashed border-zinc-300 rounded-xl p-4 cursor-pointer hover:border-[#6D1D3A] transition-colors bg-[#FAFAFA]">
+                  <label className="flex flex-col items-center justify-center border border-dashed border-zinc-300 rounded-xl p-4 cursor-pointer hover:border-[#065F46] transition-colors bg-[#FAFAFA]">
                     {imageDataUrl ? (
                       <img
                         src={imageDataUrl}
@@ -644,7 +834,7 @@ export function AdminDashboard({
                       />
                     ) : (
                       <div className="text-center space-y-1.5 py-4">
-                        <Upload className="w-6 h-6 text-[#6D1D3A] mx-auto" />
+                        <Upload className="w-6 h-6 text-[#065F46] mx-auto" />
                         <p className="text-xs font-medium text-[#18181B]">
                           {compressing
                             ? 'ছবি কম্প্রেস হচ্ছে...'
@@ -678,7 +868,7 @@ export function AdminDashboard({
                         ? 'যেমন: ব্লক-প্রিন্ট সুতি লন থান কাপড়'
                         : 'যেমন: প্লিটেড মডেস্ট বোরকা সেট'
                     }
-                    className="w-full px-3.5 py-2 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#6D1D3A] focus:outline-none"
+                    className="w-full px-3.5 py-2 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
                   />
                 </div>
 
@@ -693,7 +883,7 @@ export function AdminDashboard({
                       value={sellerName}
                       onChange={(e) => setSellerName(e.target.value)}
                       placeholder="যেমন: নূর বুটিকস বা গাজীপুর ফেব্রিক্স"
-                      className="w-full px-3.5 py-2 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#6D1D3A] focus:outline-none"
+                      className="w-full px-3.5 py-2 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
                     />
                   </div>
 
@@ -710,7 +900,7 @@ export function AdminDashboard({
                       value={price}
                       onChange={(e) => setPrice(e.target.value)}
                       placeholder={isYardageCategory ? '180' : '1650'}
-                      className="w-full px-3.5 py-2 text-sm font-mono bg-white border border-zinc-200 rounded-lg focus:border-[#6D1D3A] focus:outline-none"
+                      className="w-full px-3.5 py-2 text-sm font-mono bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
                     />
                   </div>
                 </div>
@@ -724,7 +914,7 @@ export function AdminDashboard({
                     onChange={(e) =>
                       setInStockOnUpload(e.target.value === 'available')
                     }
-                    className="w-full px-3 py-2 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#6D1D3A] focus:outline-none"
+                    className="w-full px-3 py-2 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
                   >
                     <option value="available">স্টকে আছে (Available)</option>
                     <option value="out">স্টক শেষ (Out of Stock)</option>
@@ -739,7 +929,7 @@ export function AdminDashboard({
                     <select
                       value={clothingCategory}
                       onChange={(e) => setClothingCategory(e.target.value)}
-                      className="w-full px-3 py-2 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#6D1D3A] focus:outline-none"
+                      className="w-full px-3 py-2 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
                     >
                       {CLOTHING_CATEGORIES.map((c) => (
                         <option key={c} value={c}>
@@ -758,7 +948,7 @@ export function AdminDashboard({
                       value={colorsInput}
                       onChange={(e) => setColorsInput(e.target.value)}
                       placeholder="মেরুন, আইভরি"
-                      className="w-full px-3 py-2 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#6D1D3A] focus:outline-none"
+                      className="w-full px-3 py-2 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
                     />
                   </div>
                 </div>
@@ -774,7 +964,7 @@ export function AdminDashboard({
                           type="text"
                           value={widthInfo}
                           onChange={(e) => setWidthInfo(e.target.value)}
-                          className="w-full px-3 py-1.5 text-xs sm:text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#6D1D3A] focus:outline-none"
+                          className="w-full px-3 py-1.5 text-xs sm:text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
                         />
                       </div>
                       <div>
@@ -785,7 +975,7 @@ export function AdminDashboard({
                           type="text"
                           value={fabricType}
                           onChange={(e) => setFabricType(e.target.value)}
-                          className="w-full px-3 py-1.5 text-xs sm:text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#6D1D3A] focus:outline-none"
+                          className="w-full px-3 py-1.5 text-xs sm:text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
                         />
                       </div>
                     </div>
@@ -797,7 +987,7 @@ export function AdminDashboard({
                         type="text"
                         value={shrinkageNote}
                         onChange={(e) => setShrinkageNote(e.target.value)}
-                        className="w-full px-3 py-1.5 text-xs sm:text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#6D1D3A] focus:outline-none"
+                        className="w-full px-3 py-1.5 text-xs sm:text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
                       />
                     </div>
                   </div>
@@ -809,7 +999,7 @@ export function AdminDashboard({
                     <select
                       value={ageRange}
                       onChange={(e) => setAgeRange(e.target.value)}
-                      className="w-full px-3 py-2 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#6D1D3A] focus:outline-none"
+                      className="w-full px-3 py-2 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
                     >
                       {KIDS_AGE_RANGES.map((age) => (
                         <option key={age} value={age}>
@@ -833,7 +1023,7 @@ export function AdminDashboard({
                             onClick={() => toggleSize(s)}
                             className={`px-2.5 py-1 text-xs rounded-md border transition-colors ${
                               active
-                                ? 'bg-[#6D1D3A] text-white border-[#6D1D3A]'
+                                ? 'bg-[#065F46] text-white border-[#065F46]'
                                 : 'bg-white text-[#52525B] border-zinc-200'
                             }`}
                           >
@@ -847,6 +1037,19 @@ export function AdminDashboard({
 
                 <div>
                   <label className="block text-xs font-medium text-[#18181B] mb-1.5">
+                    সংক্ষিপ্ত স্পেক নোট (ঐচ্ছিক — কার্ডে দেখাবে)
+                  </label>
+                  <input
+                    type="text"
+                    value={specNote}
+                    onChange={(e) => setSpecNote(e.target.value)}
+                    placeholder="যেমন: সাইজ: M, L, XL · ১০০% সুতি"
+                    className="w-full px-3.5 py-2 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#18181B] mb-1.5">
                     বিবরণ (ঐচ্ছিক — না লিখলে অটো তৈরি হবে)
                   </label>
                   <textarea
@@ -854,7 +1057,7 @@ export function AdminDashboard({
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
                     placeholder="কাপড়ের মান বা ডিজাইনের সংক্ষিপ্ত নোট"
-                    className="w-full px-3.5 py-2 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#6D1D3A] focus:outline-none"
+                    className="w-full px-3.5 py-2 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
                   />
                 </div>
 
@@ -872,7 +1075,7 @@ export function AdminDashboard({
                 <button
                   type="submit"
                   disabled={savingProduct || compressing}
-                  className="w-full py-2.5 text-sm font-medium text-white bg-[#6D1D3A] hover:bg-[#53142B] rounded-lg transition-colors disabled:opacity-60"
+                  className="w-full py-2.5 text-sm font-medium text-white bg-[#065F46] hover:bg-[#064E3B] rounded-lg transition-colors disabled:opacity-60"
                 >
                   {savingProduct
                     ? 'পাবলিশ হচ্ছে...'
@@ -937,7 +1140,7 @@ export function AdminDashboard({
                                     [item.id]: e.target.value,
                                   }))
                                 }
-                                className="w-20 px-2 py-1 text-xs font-mono bg-[#FAFAFA] border border-zinc-200 rounded-md focus:border-[#6D1D3A] focus:outline-none tabular-nums"
+                                className="w-20 px-2 py-1 text-xs font-mono bg-[#FAFAFA] border border-zinc-200 rounded-md focus:border-[#065F46] focus:outline-none tabular-nums"
                               />
                               {isYardage && (
                                 <span className="text-[11px] text-[#52525B]">
@@ -1005,14 +1208,14 @@ export function AdminDashboard({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="অর্ডার নম্বর, নাম, ফোন, পণ্য বা TrxID খুঁজুন..."
-                className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#6D1D3A] focus:outline-none"
+                className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
               />
             </div>
 
             <select
               value={orderStatusFilter}
               onChange={(e) => setOrderStatusFilter(e.target.value)}
-              className="px-3 py-2 text-xs sm:text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#6D1D3A] focus:outline-none"
+              className="px-3 py-2 text-xs sm:text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
             >
               <option value="ALL">সব স্ট্যাটাস</option>
               {ORDER_STATUSES.map((st) => (
@@ -1036,12 +1239,14 @@ export function AdminDashboard({
                 >
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-zinc-100">
                     <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <span className="font-mono font-semibold text-[#6D1D3A]">
+                      <span className="font-mono font-semibold text-[#065F46]">
                         {order.orderNumber}
                       </span>
                       <span className="text-[#52525B]">·</span>
                       <span className="font-medium text-[#18181B]">
-                        {order.itemName} (×{order.quantity})
+                        {order.items && order.items.length > 1
+                          ? `${order.items.length}টি পণ্য (মোট ×${order.quantity})`
+                          : `${order.itemName} (×${order.quantity})`}
                       </span>
                       <span className="text-[#52525B]">· শপ: {order.sellerName}</span>
                     </div>
@@ -1080,9 +1285,27 @@ export function AdminDashboard({
                       )}
                     </div>
 
-                    <div className="space-y-1">
+                    <div className="space-y-1.5">
                       <p className="font-medium text-[#52525B]">পণ্যের বিবরণ</p>
-                      {order.selectedYards ? (
+                      {order.items && order.items.length > 0 ? (
+                        <ul className="space-y-1 text-[#18181B]">
+                          {order.items.map((line, idx) => (
+                            <li
+                              key={`${line.productId}-${idx}`}
+                              className="flex justify-between gap-2"
+                            >
+                              <span className="truncate">
+                                {line.name} (×{line.quantity}
+                                {line.selectedSize ? `, ${line.selectedSize}` : ''}
+                                {line.selectedColor ? ` · ${line.selectedColor}` : ''})
+                              </span>
+                              <span className="font-mono tabular-nums shrink-0 text-[#52525B]">
+                                {formatBdt(line.unitPrice * line.quantity)}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : order.selectedYards ? (
                         <p className="text-[#18181B]">
                           বাছাইকৃত গজ: {order.selectedSize}
                         </p>
@@ -1103,6 +1326,14 @@ export function AdminDashboard({
 
                     <div className="space-y-1">
                       <p className="font-medium text-[#52525B]">বিল ও পেমেন্ট</p>
+                      {order.discountAmount && order.discountAmount > 0 && (
+                        <p className="text-[#065F46] font-medium">
+                          ছাড় ({order.promoCode || 'OFFER'}): -
+                          <span className="font-mono tabular-nums">
+                            {formatBdt(order.discountAmount)}
+                          </span>
+                        </p>
+                      )}
                       <p className="text-sm font-semibold text-[#18181B]">
                         মোট বিল:{' '}
                         <span className="font-mono tabular-nums">
@@ -1111,7 +1342,7 @@ export function AdminDashboard({
                       </p>
                       {order.paymentMethod === 'advance_25_trx' ? (
                         <>
-                          <p className="text-[#6D1D3A] font-medium">
+                          <p className="text-[#065F46] font-medium">
                             ২৫% অগ্রিম পরিশোধিত:{' '}
                             <span className="font-mono tabular-nums">
                               {formatBdt(order.advanceAmount)}
@@ -1168,7 +1399,7 @@ export function AdminDashboard({
             </div>
             <div className="bg-white border border-zinc-200 rounded-xl p-5">
               <p className="text-xs text-[#52525B]">রেসপন্স হার</p>
-              <p className="font-mono text-2xl font-semibold text-[#6D1D3A] mt-1 tabular-nums">
+              <p className="font-mono text-2xl font-semibold text-[#065F46] mt-1 tabular-nums">
                 {orders.length > 0
                   ? `${Math.round((feedbackOrders.length / orders.length) * 100)}%`
                   : '0%'}
@@ -1203,7 +1434,7 @@ export function AdminDashboard({
                   </div>
                   <div className="w-full h-2.5 bg-zinc-100 rounded-full overflow-hidden">
                     <div
-                      className="h-full bg-[#6D1D3A] rounded-full transition-all duration-300"
+                      className="h-full bg-[#065F46] rounded-full transition-all duration-300"
                       style={{width: `${stat.percent}%`}}
                     />
                   </div>
@@ -1244,7 +1475,7 @@ export function AdminDashboard({
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#52525B]">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-mono font-semibold text-[#6D1D3A]">
+                          <span className="font-mono font-semibold text-[#065F46]">
                             {order.orderNumber}
                           </span>
                           <span>·</span>

@@ -79,7 +79,7 @@ export function PostOrderFeedbackCard({
       className="bg-[#FAFAFA] border border-zinc-200 rounded-xl p-5 space-y-4 text-left"
     >
       <div className="flex items-start gap-2.5">
-        <MessageSquareHeart className="w-5 h-5 text-[#6D1D3A] shrink-0 mt-0.5" />
+        <MessageSquareHeart className="w-5 h-5 text-[#065F46] shrink-0 mt-0.5" />
         <div className="space-y-0.5">
           <h3 className="text-sm font-semibold text-[#18181B]">
             {lang === 'bn'
@@ -105,8 +105,8 @@ export function PostOrderFeedbackCard({
               onClick={() => toggleTopic(opt.id)}
               className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border transition-colors ${
                 active
-                  ? 'bg-[#6D1D3A] text-white border-[#6D1D3A]'
-                  : 'bg-white text-[#18181B] border-zinc-200 hover:border-[#6D1D3A]/50'
+                  ? 'bg-[#065F46] text-white border-[#065F46]'
+                  : 'bg-white text-[#18181B] border-zinc-200 hover:border-[#065F46]/50'
               }`}
             >
               {active && <Check className="w-3.5 h-3.5 shrink-0" />}
@@ -132,7 +132,7 @@ export function PostOrderFeedbackCard({
               ? 'অন্য কোনো পরামর্শ বা পছন্দের পণ্য লিখুন...'
               : 'Any other service or product suggestion...'
           }
-          className="w-full px-3.5 py-2.5 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#6D1D3A] focus:outline-none"
+          className="w-full px-3.5 py-2.5 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
         />
       </div>
 

@@ -9,7 +9,6 @@ import {
   ShoppingBag,
 } from 'lucide-react';
 import {
-  DELIVERY_AREAS,
   ORDER_PHONE,
   YARD_OPTIONS,
   type ClothingItem,
@@ -66,7 +65,7 @@ export function ProductDetailPage({
   }, [item.id, initialSelection, item.sizes, item.colors]);
 
   const selectedYardOption =
-    YARD_OPTIONS.find((y) => y.yards === selectedYards) ?? YARD_OPTIONS[1];
+    YARD_OPTIONS.find((y) => y.yards === selectedYards) ?? YARD_OPTIONS[2];
 
   const unitPrice = useMemo(() => {
     if (isFabric) {
@@ -76,11 +75,6 @@ export function ProductDetailPage({
   }, [isFabric, item.price, selectedYards]);
 
   const subtotalAmount = unitPrice * quantity;
-  const gazipurDelivery = DELIVERY_AREAS[0];
-  const sampleTotalWithInsideGazipur = subtotalAmount + gazipurDelivery.charge;
-  const advanceAmount = isFabric
-    ? Math.round(sampleTotalWithInsideGazipur * 0.25)
-    : 0;
 
   // WhatsApp pre-filled message (generated silently without showing a preview box)
   const whatsappMessage = useMemo(() => {
@@ -89,11 +83,8 @@ export function ProductDetailPage({
       : isKids
         ? `${item.ageRange || selectedSize} (${selectedSize})`
         : `${selectedSize} · ${selectedColor}`;
-    const paymentText = isFabric
-      ? `২৫% অগ্রিম (আনুমানিক ৳${advanceAmount})`
-      : 'COD';
     const qtySuffix = quantity > 1 ? ` × ${quantity}` : '';
-    return `অর্ডার: ${item.name}${qtySuffix} | মাপ/গজ: ${choiceText} | পণ্যের দাম: ৳${subtotalAmount} + ডেলিভারি | পেমেন্ট: ${paymentText}`;
+    return `অর্ডার (Oriyelle.com): ${item.name}${qtySuffix} | মাপ/গজ: ${choiceText} | পণ্যের দাম: ৳${subtotalAmount} + ডেলিভারি | পেমেন্ট: ১০০% ক্যাশ অন ডেলিভারি (COD)`;
   }, [
     isFabric,
     isKids,
@@ -102,7 +93,6 @@ export function ProductDetailPage({
     item.name,
     selectedSize,
     selectedColor,
-    advanceAmount,
     quantity,
     subtotalAmount,
   ]);
@@ -195,7 +185,7 @@ export function ProductDetailPage({
             <div className="bg-white border border-zinc-200 rounded-xl p-4 space-y-1 text-xs sm:text-sm">
               <p className="text-[#18181B]">
                 <span className="font-semibold">{t.ageRangeLabel}:</span>{' '}
-                <span className="font-medium text-[#6D1D3A]">
+                <span className="font-medium text-[#065F46]">
                   {item.ageRange || item.sizes.join(', ')}
                 </span>
               </p>
@@ -210,7 +200,7 @@ export function ProductDetailPage({
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="text-[#52525B]">{item.category}</span>
               <span aria-hidden="true" className="text-[#52525B]">·</span>
-              <span className="font-semibold text-[#6D1D3A]">
+              <span className="font-semibold text-[#065F46]">
                 {lang === 'bn' ? 'সেলার শপ:' : 'Seller Shop:'}{' '}
                 {item.sellerName}
               </span>
@@ -232,7 +222,7 @@ export function ProductDetailPage({
                   {t.perYardSuffix}
                 </p>
                 <div className="flex items-baseline gap-3">
-                  <p className="font-mono text-2xl font-semibold text-[#6D1D3A] tabular-nums">
+                  <p className="font-mono text-2xl font-semibold text-[#065F46] tabular-nums">
                     {formatBdt(subtotalAmount)}
                   </p>
                   <span className="text-xs text-[#52525B]">
@@ -259,9 +249,9 @@ export function ProductDetailPage({
               }`}
             >
               {isAvailable
-                ? isFabric
-                  ? 'স্টকে আছে · ২৫% অগ্রিম পেমেন্ট প্রযোজ্য'
-                  : 'স্টকে আছে · ক্যাশ অন ডেলিভারি (COD)'
+                ? lang === 'bn'
+                  ? 'স্টকে আছে · সম্পূর্ণ ক্যাশ অন ডেলিভারি (COD)'
+                  : 'In Stock · 100% Cash on Delivery (COD)'
                 : t.outOfStockLabel}
             </p>
           </div>
@@ -283,8 +273,8 @@ export function ProductDetailPage({
                         onClick={() => setSelectedYards(opt.yards)}
                         className={`text-left px-3 py-2 text-xs rounded-lg border transition-colors ${
                           active
-                            ? 'bg-[#6D1D3A] text-white border-[#6D1D3A] font-medium'
-                            : 'bg-[#FAFAFA] text-[#18181B] border-zinc-200 hover:border-[#6D1D3A]/40'
+                            ? 'bg-[#065F46] text-white border-[#065F46] font-medium'
+                            : 'bg-[#FAFAFA] text-[#18181B] border-zinc-200 hover:border-[#065F46]/40'
                         }`}
                       >
                         {opt.labelBn}
@@ -306,7 +296,7 @@ export function ProductDetailPage({
                       onClick={() => setSelectedSize(sz)}
                       className={`px-3.5 py-2 text-xs sm:text-sm font-medium rounded-lg border transition-colors whitespace-nowrap ${
                         selectedSize === sz
-                          ? 'bg-[#6D1D3A] text-white border-[#6D1D3A]'
+                          ? 'bg-[#065F46] text-white border-[#065F46]'
                           : 'bg-white text-[#18181B] border-zinc-200 hover:border-zinc-400'
                       }`}
                     >
@@ -376,39 +366,35 @@ export function ProductDetailPage({
             </div>
           </div>
 
-          {/* Primary Action Stack: Buy Now on Top + WhatsApp & Call Side-by-Side Below */}
-          <div className="space-y-2.5 pt-2">
+          {/* Primary Action Stack: Full-width Buy Now, WhatsApp, and Call */}
+          <div className="flex flex-col gap-2.5 pt-2">
             <button
               type="button"
               disabled={!isAvailable}
               onClick={handleBuyNowClick}
-              className="w-full inline-flex items-center justify-center gap-2 px-5 py-3.5 text-sm sm:text-base font-semibold text-white bg-[#6D1D3A] hover:bg-[#53142B] rounded-xl transition-colors whitespace-nowrap disabled:bg-zinc-200 disabled:text-zinc-500 disabled:cursor-not-allowed"
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-3.5 text-sm sm:text-base font-semibold text-white bg-[#065F46] hover:bg-[#064E3B] rounded-xl transition-colors whitespace-nowrap disabled:bg-zinc-200 disabled:text-zinc-500 disabled:cursor-not-allowed"
             >
               <ShoppingBag className="w-4 h-4 shrink-0" />
-              {lang === 'bn'
-                ? 'Buy Now · এখনই কিনুন'
-                : 'Buy Now (Proceed to Checkout)'}
+              {lang === 'bn' ? 'এখনই কিনুন' : 'Buy Now'}
             </button>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <a
-                href={whatsappUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-medium text-white bg-emerald-700 hover:bg-emerald-800 rounded-xl transition-colors whitespace-nowrap"
-              >
-                <MessageCircle className="w-4 h-4 shrink-0" />
-                WhatsApp-এ অর্ডার করুন
-              </a>
+            <a
+              href={whatsappUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 text-sm font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-xl transition-colors whitespace-nowrap"
+            >
+              <MessageCircle className="w-4 h-4 shrink-0" />
+              {lang === 'bn' ? 'WhatsApp-এ অর্ডার করুন' : 'Order on WhatsApp'}
+            </a>
 
-              <a
-                href={telUrl}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-medium text-[#18181B] bg-white border border-zinc-300 hover:bg-zinc-50 rounded-xl transition-colors whitespace-nowrap"
-              >
-                <Phone className="w-4 h-4 shrink-0" />
-                কল করুন ({localPhone})
-              </a>
-            </div>
+            <a
+              href={telUrl}
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 text-sm font-medium text-[#18181B] bg-white border border-zinc-300 hover:bg-zinc-50 rounded-xl transition-colors whitespace-nowrap"
+            >
+              <Phone className="w-4 h-4 shrink-0" />
+              {lang === 'bn' ? `কল করুন (${localPhone})` : `Call (${localPhone})`}
+            </a>
           </div>
         </div>
       </div>
@@ -417,7 +403,7 @@ export function ProductDetailPage({
       {isFabric && (
         <section className="bg-white border border-zinc-200 rounded-2xl p-6 space-y-4">
           <div className="flex items-start gap-2.5">
-            <MapPin className="w-5 h-5 text-[#6D1D3A] shrink-0 mt-0.5" />
+            <MapPin className="w-5 h-5 text-[#065F46] shrink-0 mt-0.5" />
             <div className="space-y-1">
               <h2 className="font-display text-lg sm:text-xl font-semibold text-[#18181B]">
                 কাছাকাছি দর্জি (ঠিকানা)
@@ -427,34 +413,55 @@ export function ProductDetailPage({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {TAILOR_DIRECTORY.map((tailor) => (
-              <div
-                key={tailor.id}
-                className="bg-[#FAFAFA] border border-zinc-200 rounded-xl p-4 space-y-1.5 text-xs sm:text-sm"
-              >
-                <p className="font-semibold text-[#18181B]">{tailor.name}</p>
-                <p className="text-[#52525B]">
-                  <span className="font-medium text-[#18181B]">
-                    গলি/মার্কেট:
-                  </span>{' '}
-                  {tailor.location}
-                </p>
-                <p className="text-[#52525B]">
-                  <span className="font-medium text-[#18181B]">
-                    কোন কাজে ভালো:
-                  </span>{' '}
-                  {tailor.specialty}
-                </p>
-                <p className="text-[#52525B]">
-                  <span className="font-medium text-[#18181B]">
-                    আনুমানিক মজুরি:
-                  </span>{' '}
-                  <span className="font-mono font-medium text-[#6D1D3A]">
-                    {tailor.wageRange}
-                  </span>
-                </p>
-              </div>
-            ))}
+            {TAILOR_DIRECTORY.map((tailor) => {
+              const sanitizedPhone = tailor.phone?.replace(/[^0-9+]/g, '') ?? '';
+              return (
+                <div
+                  key={tailor.id}
+                  className="bg-[#FAFAFA] border border-zinc-200 rounded-xl p-4 space-y-1.5 text-xs sm:text-sm"
+                >
+                  <p className="font-semibold text-[#18181B]">{tailor.name}</p>
+                  <p className="text-[#52525B]">
+                    <span className="font-medium text-[#18181B]">
+                      গলি/মার্কেট:
+                    </span>{' '}
+                    {tailor.location}
+                  </p>
+                  <p className="text-[#52525B]">
+                    <span className="font-medium text-[#18181B]">
+                      কোন কাজে ভালো:
+                    </span>{' '}
+                    {tailor.specialty}
+                  </p>
+                  <p className="text-[#52525B]">
+                    <span className="font-medium text-[#18181B]">
+                      আনুমানিক মজুরি:
+                    </span>{' '}
+                    <span className="font-mono font-medium text-[#065F46]">
+                      {tailor.wageRange}
+                    </span>
+                  </p>
+                  <div className="pt-1 flex items-center gap-1.5 text-[#52525B]">
+                    <Phone className="w-3.5 h-3.5 text-[#065F46] shrink-0" />
+                    <span className="font-medium text-[#18181B]">
+                      {lang === 'bn' ? 'দর্জির নম্বর:' : 'Phone:'}
+                    </span>
+                    {sanitizedPhone ? (
+                      <a
+                        href={`tel:${sanitizedPhone}`}
+                        className="font-mono font-semibold text-[#065F46] hover:underline"
+                      >
+                        {tailor.phone}
+                      </a>
+                    ) : (
+                      <span className="text-[#52525B]">
+                        {lang === 'bn' ? 'শীঘ্রই যুক্ত হবে' : 'Coming soon'}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </section>
       )}

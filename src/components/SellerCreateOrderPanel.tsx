@@ -1,7 +1,7 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import {CheckCircle2, Minus, Plus} from 'lucide-react';
 import {
-  BKASH_NAGAD_NUMBER,
+  DEFAULT_DELIVERY_AREA_ID,
   DELIVERY_AREAS,
   YARD_OPTIONS,
   type ClothingItem,
@@ -24,9 +24,9 @@ export function SellerCreateOrderPanel({clothing}: SellerCreateOrderPanelProps) 
   const [selectedSize, setSelectedSize] = useState<string>('M');
   const [selectedColor, setSelectedColor] = useState<string>('স্ট্যান্ডার্ড');
   const [quantity, setQuantity] = useState<number>(1);
-  const [deliveryAreaId, setDeliveryAreaId] =
-    useState<DeliveryAreaId>('inside_gazipur');
-  const [trxId, setTrxId] = useState<string>('');
+  const [deliveryAreaId, setDeliveryAreaId] = useState<DeliveryAreaId>(
+    DEFAULT_DELIVERY_AREA_ID,
+  );
 
   // Customer fields
   const [customerName, setCustomerName] = useState<string>('');
@@ -75,20 +75,17 @@ export function SellerCreateOrderPanel({clothing}: SellerCreateOrderPanelProps) 
   }, [activeClothing, selectedYards]);
 
   const selectedArea =
-    DELIVERY_AREAS.find((a) => a.id === deliveryAreaId) ?? DELIVERY_AREAS[0];
+    DELIVERY_AREAS.find((a) => a.id === deliveryAreaId) ?? DELIVERY_AREAS[1];
   const subtotalAmount = unitPrice * quantity;
   const deliveryCharge = selectedArea.charge;
   const totalAmount = subtotalAmount + deliveryCharge;
-  const advanceAmount = isYardage ? Math.round(totalAmount * 0.25) : 0;
-  const remainingAmount = totalAmount - advanceAmount;
 
   const selectedYardOption =
-    YARD_OPTIONS.find((y) => y.yards === selectedYards) ?? YARD_OPTIONS[1];
+    YARD_OPTIONS.find((y) => y.yards === selectedYards) ?? YARD_OPTIONS[2];
 
   const resetForm = () => {
     setQuantity(1);
-    setDeliveryAreaId('inside_gazipur');
-    setTrxId('');
+    setDeliveryAreaId(DEFAULT_DELIVERY_AREA_ID);
     setCustomerName('');
     setPhoneNumber('');
     setFullAddress('');
@@ -111,11 +108,6 @@ export function SellerCreateOrderPanel({clothing}: SellerCreateOrderPanelProps) 
       return;
     }
 
-    if (isYardage && trxId.trim().length < 4) {
-      setError('থান/গজ কাপড়ের ২৫% অগ্রিম পেমেন্টের সঠিক TrxID লিখুন।');
-      return;
-    }
-
     setSubmitting(true);
     try {
       const order = await createClothingOrderInFirestore({
@@ -129,8 +121,6 @@ export function SellerCreateOrderPanel({clothing}: SellerCreateOrderPanelProps) 
         unitPriceOverride: unitPrice,
         quantity,
         deliveryAreaId,
-        paymentMethod: isYardage ? 'advance_25_trx' : 'cod',
-        trxId: isYardage ? trxId : undefined,
         customerName,
         phoneNumber,
         fullAddress,
@@ -162,7 +152,7 @@ export function SellerCreateOrderPanel({clothing}: SellerCreateOrderPanelProps) 
         <div className="bg-[#FAFAFA] border border-zinc-200 rounded-xl p-5 space-y-2.5 text-sm">
           <div className="flex justify-between">
             <span className="text-[#52525B]">অর্ডার আইডি</span>
-            <span className="font-mono font-semibold text-[#6D1D3A]">
+            <span className="font-mono font-semibold text-[#065F46]">
               {createdOrder.orderNumber}
             </span>
           </div>
@@ -205,37 +195,18 @@ export function SellerCreateOrderPanel({clothing}: SellerCreateOrderPanelProps) 
             </span>
           </div>
 
-          {createdOrder.paymentMethod === 'advance_25_trx' ? (
-            <div className="pt-2 border-t border-zinc-200 text-xs space-y-1">
-              <div className="flex justify-between">
-                <span className="text-[#52525B]">
-                  ২৫% অগ্রিম (TrxID: {createdOrder.trxId})
-                </span>
-                <span className="font-mono font-semibold text-[#6D1D3A] tabular-nums">
-                  {formatBdt(createdOrder.advanceAmount)}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[#52525B]">ডেলিভারির সময় বাকি ৭৫%</span>
-                <span className="font-mono tabular-nums">
-                  {formatBdt(createdOrder.remainingAmount)}
-                </span>
-              </div>
-            </div>
-          ) : (
-            <div className="pt-2 border-t border-zinc-200 flex justify-between text-xs">
-              <span className="text-[#52525B]">পেমেন্ট পদ্ধতি</span>
-              <span className="font-semibold text-emerald-700">
-                ১০০% ক্যাশ অন ডেলিভারি (COD)
-              </span>
-            </div>
-          )}
+          <div className="pt-2 border-t border-zinc-200 flex justify-between text-xs">
+            <span className="text-[#52525B]">পেমেন্ট পদ্ধতি</span>
+            <span className="font-semibold text-emerald-700">
+              ১০০% ক্যাশ অন ডেলিভারি (COD)
+            </span>
+          </div>
         </div>
 
         <button
           type="button"
           onClick={resetForm}
-          className="w-full py-2.5 text-sm font-medium text-white bg-[#6D1D3A] hover:bg-[#53142B] rounded-lg transition-colors"
+          className="w-full py-2.5 text-sm font-medium text-white bg-[#065F46] hover:bg-[#064E3B] rounded-lg transition-colors"
         >
           নতুন অর্ডার তৈরি করুন
         </button>
@@ -250,8 +221,8 @@ export function SellerCreateOrderPanel({clothing}: SellerCreateOrderPanelProps) 
           ম্যানুয়াল অর্ডার তৈরি করুন
         </h2>
         <p className="text-sm text-[#52525B]">
-          ফোন, WhatsApp বা মেসেঞ্জারে পাওয়া অর্ডার সরাসরি যোগ করুন—থান/গজ
-          কাপড়ের জন্য ২৫% অগ্রিম + TrxID এবং রেডিমেড পোশাকে COD প্রযোজ্য।
+          ফোন, WhatsApp বা মেসেঞ্জারে পাওয়া অর্ডার সরাসরি যোগ করুন—সব পণ্যে
+          ১০০% ক্যাশ অন ডেলিভারি (COD) প্রযোজ্য।
         </p>
       </div>
 
@@ -270,7 +241,7 @@ export function SellerCreateOrderPanel({clothing}: SellerCreateOrderPanelProps) 
             <select
               value={activeClothing.id}
               onChange={(e) => setSelectedClothingId(e.target.value)}
-              className="w-full px-3.5 py-2.5 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#6D1D3A] focus:outline-none"
+              className="w-full px-3.5 py-2.5 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
             >
               {clothing.map((item) => (
                 <option key={item.id} value={item.id}>
@@ -317,7 +288,7 @@ export function SellerCreateOrderPanel({clothing}: SellerCreateOrderPanelProps) 
                 <select
                   value={selectedYards}
                   onChange={(e) => setSelectedYards(Number(e.target.value))}
-                  className="w-full px-3 py-2 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#6D1D3A] focus:outline-none"
+                  className="w-full px-3 py-2 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
                 >
                   {YARD_OPTIONS.map((opt) => (
                     <option key={opt.yards} value={opt.yards}>
@@ -336,7 +307,7 @@ export function SellerCreateOrderPanel({clothing}: SellerCreateOrderPanelProps) 
                   <select
                     value={selectedSize}
                     onChange={(e) => setSelectedSize(e.target.value)}
-                    className="w-full px-3 py-2 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#6D1D3A] focus:outline-none"
+                    className="w-full px-3 py-2 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
                   >
                     {activeClothing.sizes.map((s) => (
                       <option key={s} value={s}>
@@ -353,7 +324,7 @@ export function SellerCreateOrderPanel({clothing}: SellerCreateOrderPanelProps) 
                   <select
                     value={selectedColor}
                     onChange={(e) => setSelectedColor(e.target.value)}
-                    className="w-full px-3 py-2 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#6D1D3A] focus:outline-none"
+                    className="w-full px-3 py-2 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
                   >
                     {activeClothing.colors.map((c) => (
                       <option key={c} value={c}>
@@ -401,7 +372,7 @@ export function SellerCreateOrderPanel({clothing}: SellerCreateOrderPanelProps) 
                 onChange={(e) =>
                   setDeliveryAreaId(e.target.value as DeliveryAreaId)
                 }
-                className="w-full px-3 py-2 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#6D1D3A] focus:outline-none"
+                className="w-full px-3 py-2 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
               >
                 {DELIVERY_AREAS.map((area) => (
                   <option key={area.id} value={area.id}>
@@ -424,7 +395,7 @@ export function SellerCreateOrderPanel({clothing}: SellerCreateOrderPanelProps) 
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}
                 placeholder="গ্রাহকের পূর্ণ নাম"
-                className="w-full px-3 py-2 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#6D1D3A] focus:outline-none"
+                className="w-full px-3 py-2 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
               />
             </div>
 
@@ -438,7 +409,7 @@ export function SellerCreateOrderPanel({clothing}: SellerCreateOrderPanelProps) 
                 value={phoneNumber}
                 onChange={(e) => setPhoneNumber(e.target.value)}
                 placeholder="01XXXXXXXXX"
-                className="w-full px-3 py-2 text-sm font-mono bg-white border border-zinc-200 rounded-lg focus:border-[#6D1D3A] focus:outline-none"
+                className="w-full px-3 py-2 text-sm font-mono bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
               />
             </div>
 
@@ -452,7 +423,7 @@ export function SellerCreateOrderPanel({clothing}: SellerCreateOrderPanelProps) 
                 value={fullAddress}
                 onChange={(e) => setFullAddress(e.target.value)}
                 placeholder="বাসা, রোড, এলাকা / থানা"
-                className="w-full px-3 py-2 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#6D1D3A] focus:outline-none"
+                className="w-full px-3 py-2 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
               />
             </div>
 
@@ -465,7 +436,7 @@ export function SellerCreateOrderPanel({clothing}: SellerCreateOrderPanelProps) 
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="ফোন বা মেসেঞ্জার অর্ডারের রেফারেন্স"
-                className="w-full px-3 py-2 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#6D1D3A] focus:outline-none"
+                className="w-full px-3 py-2 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
               />
             </div>
           </div>
@@ -494,59 +465,16 @@ export function SellerCreateOrderPanel({clothing}: SellerCreateOrderPanelProps) 
             </div>
           </div>
 
-          {/* Payment Enforcement */}
-          {isYardage ? (
-            <div className="bg-[#6D1D3A]/[0.04] border border-[#6D1D3A]/20 rounded-xl p-4 space-y-3">
-              <div>
-                <h3 className="text-sm font-semibold text-[#6D1D3A]">
-                  ২৫% অগ্রিম পেমেন্ট প্রয়োজন (বিকাশ / নগদ:{' '}
-                  <span className="font-mono">{BKASH_NAGAD_NUMBER}</span>)
-                </h3>
-                <p className="text-xs text-[#52525B] mt-0.5">
-                  থান/গজ কাপড়ের অর্ডারে ২৫% অগ্রিম পেমেন্টের TrxID লিখুন।
-                </p>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3 bg-white border border-zinc-200 rounded-lg p-3 text-xs">
-                <div>
-                  <p className="text-[#52525B]">২৫% অগ্রিম</p>
-                  <p className="font-mono text-sm font-semibold text-[#6D1D3A] tabular-nums">
-                    {formatBdt(advanceAmount)}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[#52525B]">ডেলিভারিতে বাকি ৭৫%</p>
-                  <p className="font-mono text-sm font-semibold text-[#18181B] tabular-nums">
-                    {formatBdt(remainingAmount)}
-                  </p>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-[#18181B] mb-1.5">
-                  গ্রাহকের বিকাশ / নগদ TrxID
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={trxId}
-                  onChange={(e) => setTrxId(e.target.value)}
-                  placeholder="যেমন: BKH84A92XY"
-                  className="w-full px-3 py-2 text-sm font-mono uppercase bg-white border border-zinc-200 rounded-lg focus:border-[#6D1D3A] focus:outline-none"
-                />
-              </div>
-            </div>
-          ) : (
-            <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 space-y-1">
-              <h3 className="text-sm font-semibold text-emerald-900">
-                ১০০% ক্যাশ অন ডেলিভারি (COD)
-              </h3>
-              <p className="text-xs text-emerald-800">
-                রেডিমেড ও সাধারণ পোশাকের অর্ডারে কোনো অগ্রিম বা TrxID লাগবে না।
-                ডেলিভারির সময় {formatBdt(totalAmount)} সংগ্রহ করা হবে।
-              </p>
-            </div>
-          )}
+          {/* 100% COD Payment Confirmation */}
+          <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 space-y-1">
+            <h3 className="text-sm font-semibold text-emerald-900">
+              সম্পূর্ণ ক্যাশ অন ডেলিভারি (১০০% COD)
+            </h3>
+            <p className="text-xs text-emerald-800">
+              কোনো অগ্রিম পেমেন্টের প্রয়োজন নেই—পণ্য হাতে পেয়ে সম্পূর্ণ টাকা
+              ({formatBdt(totalAmount)}) পরিশোধ করা হবে।
+            </p>
+          </div>
 
           {error && (
             <p className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3.5 py-2.5">
@@ -557,7 +485,7 @@ export function SellerCreateOrderPanel({clothing}: SellerCreateOrderPanelProps) 
           <button
             type="submit"
             disabled={submitting}
-            className="w-full py-2.5 text-sm font-medium text-white bg-[#6D1D3A] hover:bg-[#53142B] rounded-lg transition-colors disabled:opacity-60"
+            className="w-full py-2.5 text-sm font-medium text-white bg-[#065F46] hover:bg-[#064E3B] rounded-lg transition-colors disabled:opacity-60"
           >
             {submitting ? 'অর্ডার জমা হচ্ছে...' : 'অর্ডার তৈরি করুন'}
           </button>

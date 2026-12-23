@@ -11,10 +11,16 @@ import {
 } from 'firebase/firestore';
 import {db, handleFirestoreError, OperationType} from '../firebase';
 import {
+  DEFAULT_OFFER_SETTINGS,
   DELIVERY_AREAS,
+  type CartLineItem,
   type ClothingAvailability,
+  type ClothingCollectionTag,
   type ClothingItem,
   type DeliveryAreaId,
+  type OfferMode,
+  type OfferSettings,
+  type OrderLineItem,
   type OrderStatus,
   type StoreOrder,
 } from '../types';
@@ -47,130 +53,135 @@ async function markDemoCleared(): Promise<void> {
 }
 
 const SAMPLE_SEED_CLOTHING: Omit<ClothingItem, 'id'>[] = [
+  // ── নতুন কালেকশন / New Arrivals (4 diverse items) ──
   {
-    name: 'ব্লক-প্রিন্ট সুতি লন থান কাপড়',
+    name: 'প্রিমিয়াম শীতের জিপ-আপ ফ্লিস হুডি',
+    sellerName: 'Oriyelle.com স্টুডিও',
+    category: 'শীতের পোশাক',
+    sizes: ['M', 'L', 'XL', 'XXL'],
+    colors: ['গাঢ় এমেরাল্ড', 'চারকোল'],
+    price: 1650,
+    specNote: 'সাইজ: M, L, XL, XXL · হেভি ফ্লিস',
+    description:
+      'শীতের আরামদায়ক ও উষ্ণ হেভি কটন ফ্লিস জিপ-আপ হুডি জ্যাকেট। নিখুঁত সেলাই, মজবুত জিপার ও সাইড পকেটসহ দৈনন্দিন ব্যবহারের উপযোগী।',
+    imageUrl: '/src/assets/images/product_winter_hoodie_1798067704347.jpg',
+    availability: 'Available',
+    collectionTag: 'new',
+    createdAt: '2026-12-23T15:00:00.000Z',
+  },
+  {
+    name: 'ছেলেদের ফুল হাতা কটন টি-শার্ট',
+    sellerName: 'ঢাকা লুম স্টুডিও',
+    category: 'ছেলেদের পোশাক',
+    sizes: ['M', 'L', 'XL', 'XXL'],
+    colors: ['চারকোল স্লেট', 'কালো'],
+    price: 590,
+    specNote: 'সাইজ: M, L, XL · ১০০% রিবড সুতি',
+    description:
+      'হালকা শীত ও সারাদিনের ব্যবহারের জন্য ১০০% ব্রিদেবল রিবড কটন ফুল হাতা টি-শার্ট। ধোয়ার পর রঙ পাকা ও আরামদায়ক ফিটিং।',
+    imageUrl:
+      '/src/assets/images/product_mens_fullsleeve_tshirt_1798067703824.jpg',
+    availability: 'Available',
+    collectionTag: 'new',
+    createdAt: '2026-12-23T14:50:00.000Z',
+  },
+  {
+    name: 'মেয়েদের ডিজাইনার সুতি ব্লক-প্রিন্ট ওড়না',
+    sellerName: 'নূর বুটিকস',
+    category: 'মেয়েদের ওড়না',
+    sizes: ['২.৫ গজ দৈর্ঘ্য'],
+    colors: ['আইভরি এমেরাল্ড', 'হালকা ক্রিম'],
+    price: 650,
+    specNote: 'কাপড়: ১০০% সুতি · দৈর্ঘ্য ২.৫ গজ',
+    description:
+      'নরম খাঁটি সুতি কাপড়ে গাঢ় সবুজ ব্লক-প্রিন্ট ও নিখুঁত ট্যাসেল পাড়সহ ডিজাইনার ওড়না। নিত্য ব্যবহারের ও যেকোনো জামার সাথে মানানসই।',
+    imageUrl:
+      '/src/assets/images/product_designer_cotton_orna_1798067705686.jpg',
+    availability: 'Available',
+    collectionTag: 'new',
+    createdAt: '2026-12-23T14:40:00.000Z',
+  },
+  {
+    name: 'ছেলেদের ক্যাজুয়াল ফরমাল লিনেন শার্ট',
+    sellerName: 'ঢাকা লুম স্টুডিও',
+    category: 'ছেলেদের পোশাক',
+    sizes: ['M', 'L', 'XL'],
+    colors: ['ওটমিল', 'অলিভ সেজ'],
+    price: 1350,
+    specNote: 'সাইজ: M, L, XL · প্রি-ওয়াশড লিনেন',
+    description:
+      'অফিস ও ক্যাজুয়াল আউটিংয়ের জন্য প্রি-ওয়াশড লিনেন-কটন ছেলেদের শার্ট—সারাদিন আরামদায়ক ও স্মার্ট ফিট।',
+    imageUrl: '/src/assets/images/clothing_linen_shirt_1796715662391.jpg',
+    availability: 'Available',
+    collectionTag: 'new',
+    createdAt: '2026-12-23T14:30:00.000Z',
+  },
+  // ── জনপ্রিয় পণ্য / Best Sellers (4 diverse items) ──
+  {
+    name: 'ছেলেদের স্টাইলিশ গ্যাবার্ডিন প্যান্ট',
+    sellerName: 'ঢাকা লুম স্টুডিও',
+    category: 'ছেলেদের পোশাক',
+    sizes: ['30', '32', '34', '36'],
+    colors: ['স্যান্ড খাকি', 'চারকোল'],
+    price: 1150,
+    specNote: 'ওয়েস্ট: 30, 32, 34, 36 · স্ট্রেচ টুইল',
+    description:
+      'প্রিমিয়াম স্ট্রেচ কটন গ্যাবার্ডিন স্লিম-ফিট প্যান্ট। নিখুঁত ফিটিং, মজবুত জিপার ও দীর্ঘস্থায়ী রঙ।',
+    imageUrl:
+      '/src/assets/images/product_mens_gabardine_pant_1798067704512.jpg',
+    availability: 'Available',
+    collectionTag: 'best',
+    createdAt: '2026-12-22T12:00:00.000Z',
+  },
+  {
+    name: 'প্রিমিয়াম প্রিন্টেড গজ কাপড় (প্রতি গজ)',
     sellerName: 'গাজীপুর ফেব্রিক্স হাউস',
     category: 'থান/গজ কাপড়',
-    sizes: ['২ গজ', '২.৫ গজ', '৩ গজ', '৩.৫ গজ'],
-    colors: ['টিল সবুজ', 'আইভরি', 'মেরুন'],
+    sizes: ['১ গজ', '২ গজ', '২.৫ গজ', '৩ গজ', '৩.৫ গজ'],
+    colors: ['টিল সবুজ', 'আইভরি'],
     price: 180,
+    specNote: 'বহর: ৪৪ ইঞ্চি · ১০০% সুতি লন',
     description:
-      'গরম আবহাওয়ার জন্য নরম ও বাতাস চলাচলযোগ্য খাঁটি সুতি লন থান কাপড়।',
+      'নরম ও রঙ-পাকা খাঁটি সুতি লন প্রিন্টেড গজ কাপড়। ১ থেকে ৩.৫ গজ পর্যন্ত প্রয়োজনমতো অর্ডার করুন।',
     imageUrl: '/src/assets/images/fabric_cotton_yardage_1796779648230.jpg',
     availability: 'Available',
-    createdAt: '2026-12-04T11:30:00.000Z',
+    collectionTag: 'limited',
+    createdAt: '2026-12-22T11:30:00.000Z',
     widthInfo: '৪৪ ইঞ্চি',
     fabricType: '১০০% সুতি লন (ভয়েল ফিনিশ)',
     shrinkageNote: 'রঙ পাকা; প্রথম ধোয়ায় ~২% হালকা সঙ্কোচন হতে পারে',
   },
   {
-    name: 'চিকনকারি প্রিন্টেড কটন গজ কাপড়',
-    sellerName: 'গাজীপুর ফেব্রিক্স হাউস',
-    category: 'থান/গজ কাপড়',
-    sizes: ['২ গজ', '২.৫ গজ', '৩ গজ', '৩.৫ গজ'],
-    colors: ['সাদা ক্রিম', 'জলপাই সবুজ'],
-    price: 220,
-    description:
-      'কুর্তি ও ঘেরওয়ালা জামা বানানোর উপযোগী মসৃণ প্রিমিয়াম সুতি গজ কাপড়।',
-    imageUrl: '/src/assets/images/fabric_cotton_yardage_1796779648230.jpg',
-    availability: 'Available',
-    createdAt: '2026-12-04T11:15:00.000Z',
-    widthInfo: '৪৪ ইঞ্চি',
-    fabricType: 'সুতি পপলিন ও চিকনকারি',
-    shrinkageNote: 'হালকা শ্যাম্পু ওয়াশে রঙ ঠিক থাকে; প্রায় ১.৫% সঙ্কোচন',
-  },
-  {
-    name: 'প্লিটেড মডেস্ট বোরকা ও জর্জেট ওড়না সেট',
-    sellerName: 'নূর বুটিকস',
-    category: 'রেডিমেড (থ্রি-পিস, ওড়না, বোরকা)',
-    sizes: ['৫২', '৫৪', '৫৬'],
-    colors: ['ডিপ প্লাম', 'কালো'],
-    price: 1950,
-    description:
-      'দুবাই চেরি ও সফট জর্জেট কাপড়ে তৈরি রেডিমেড প্লিটেড বোরকা এবং ম্যাচিং ওড়না।',
-    imageUrl: '/src/assets/images/clothing_modest_borka_orna_1796779649662.jpg',
-    availability: 'Available',
-    createdAt: '2026-12-04T11:00:00.000Z',
-  },
-  {
-    name: 'জর্জেট এমব্রয়ডারি ওড়না কম্বো',
-    sellerName: 'নূর বুটিকস',
-    category: 'রেডিমেড (থ্রি-পিস, ওড়না, বোরকা)',
-    sizes: ['২.৫ গজ দৈর্ঘ্য', '২ পিস ওড়না কম্বো'],
-    colors: ['মেরুন ও প্লাম', 'আইভরি'],
-    price: 750,
-    description:
-      'সফট জর্জেট ফেব্রিকের ওপর সূক্ষ্ম সুতার কাজ করা লম্বা ওড়না (কম্বো বা সিঙ্গেল)।',
-    imageUrl: '/src/assets/images/clothing_modest_borka_orna_1796779649662.jpg',
-    availability: 'Available',
-    createdAt: '2026-12-04T10:50:00.000Z',
-  },
-  {
-    name: 'হ্যান্ডলুম জামদানি কুর্তি',
-    sellerName: 'চারু ক্রাফট বুটিক',
-    category: 'মেয়েদের পোশাক',
-    sizes: ['S', 'M', 'L', 'XL'],
-    colors: ['ব্লাশ রোজ', 'ক্রিম গোল্ড'],
-    price: 1650,
-    description:
-      'মসলিন-সুতি মিশ্রণে বোনা আরামদায়ক ও রুচিশীল মেয়েদের জামদানি কুর্তি।',
-    imageUrl: '/src/assets/images/clothing_jamdani_kurti_1796715664992.jpg',
-    availability: 'Available',
-    createdAt: '2026-12-04T10:30:00.000Z',
-  },
-  {
-    name: 'এমব্রয়ডারি সুতি পাঞ্জাবি',
+    name: 'ছেলেদের প্রিমিয়াম এমেরাল্ড কটন পাঞ্জাবি',
     sellerName: 'ঢাকা লুম স্টুডিও',
     category: 'ছেলেদের পোশাক',
     sizes: ['M', 'L', 'XL', 'XXL'],
-    colors: ['ডিপ মেরুন', 'আইভরি'],
-    price: 1850,
+    colors: ['গাঢ় এমেরাল্ড সবুজ', 'আইভরি'],
+    price: 1750,
+    specNote: 'সাইজ: M, L, XL, XXL · কমবড কটন',
     description:
-      '১০০% কমবড কটন কাপড়ে কলার এমব্রয়ডারিসহ ছেলেদের স্টাইলিশ পাঞ্জাবি।',
-    imageUrl: '/src/assets/images/clothing_embroidered_panjabi_1796715663222.jpg',
+      '১০০% কমবড কটন কাপড়ে কলার ও প্ল্যাকেটে নিখুঁত টোনাল এমব্রয়ডারিসহ ছেলেদের স্টাইলিশ পাঞ্জাবি।',
+    imageUrl:
+      '/src/assets/images/product_mens_emerald_panjabi_1798046846739.jpg',
     availability: 'Available',
-    createdAt: '2026-12-04T10:15:00.000Z',
+    collectionTag: 'best',
+    createdAt: '2026-12-22T11:00:00.000Z',
   },
   {
-    name: 'টেলরড লিনেন ক্যাজুয়াল শার্ট',
-    sellerName: 'ঢাকা লুম স্টুডিও',
-    category: 'ছেলেদের পোশাক',
-    sizes: ['M', 'L', 'XL'],
-    colors: ['ওটমিল', 'অলিভ সেজ'],
-    price: 1450,
-    description:
-      'হালকা প্রি-ওয়াশড লিনেন-কটন ছেলেদের শার্ট, সারা দিন আরামদায়ক ফিটিং।',
-    imageUrl: '/src/assets/images/clothing_linen_shirt_1796715662391.jpg',
-    availability: 'Available',
-    createdAt: '2026-12-04T10:00:00.000Z',
-  },
-  {
-    name: 'বাচ্চাদের উৎসবের সুতি পাঞ্জাবি ও ফ্রক সেট',
-    sellerName: 'লিটল ব্লুমস ঢাকা',
-    category: 'বাচ্চাদের পোশাক',
-    sizes: ['২–৪ বছর', '৫–৮ বছর'],
-    colors: ['প্যাস্টেল গোলাপি', 'ফ্লোরাল সাদা'],
+    name: 'মেয়েদের এক্সক্লুসিভ পার্টি জরি ওড়না',
+    sellerName: 'নূর বুটিকস',
+    category: 'মেয়েদের ওড়না',
+    sizes: ['২.৫ গজ দৈর্ঘ্য'],
+    colors: ['ফরেস্ট এমেরাল্ড গোল্ড', 'শ্যাম্পেইন'],
     price: 950,
+    specNote: 'কাপড়: সিল্ক-জর্জেট · জরি বর্ডার',
     description:
-      'বাচ্চাদের ত্বকের জন্য উপযোগী নরম সুতি কাপড়ের এমব্রয়ডারি পাঞ্জাবি ও ফ্লোরাল ফ্রক।',
-    imageUrl: '/src/assets/images/clothing_kids_cotton_set_1796779650052.jpg',
+      'উৎসব ও অনুষ্ঠানের জন্য সিল্ক-জর্জেট কাপড়ে সূক্ষ্ম শ্যাম্পেইন গোল্ড জরি বর্ডার দেওয়া প্রিমিয়াম পার্টি ওড়না।',
+    imageUrl:
+      '/src/assets/images/product_exclusive_party_orna_1798067704941.jpg',
     availability: 'Available',
-    createdAt: '2026-12-04T09:45:00.000Z',
-    ageRange: '২–৪ বছর',
-  },
-  {
-    name: 'ছোট শিশুদের আরামদায়ক সুতি ড্রেস সেট',
-    sellerName: 'লিটল ব্লুমস ঢাকা',
-    category: 'বাচ্চাদের পোশাক',
-    sizes: ['০–১ বছর', '২–৪ বছর'],
-    colors: ['ফ্লোরাল সাদা', 'হালকা মিন্ট'],
-    price: 780,
-    description:
-      'নবজাতক ও ছোট শিশুদের জন্য ঘাম শুষে নেওয়ার মতো পাতলা সুতি কাপড়ের ড্রেস।',
-    imageUrl: '/src/assets/images/clothing_kids_cotton_set_1796779650052.jpg',
-    availability: 'Available',
-    createdAt: '2026-12-04T09:30:00.000Z',
-    ageRange: '০–১ বছর',
+    collectionTag: 'limited',
+    createdAt: '2026-12-22T10:30:00.000Z',
   },
 ];
 
@@ -179,13 +190,29 @@ function normalizeCategoryName(raw: unknown): string {
   if (!val) return 'ছেলেদের পোশাক';
 
   const lower = val.toLowerCase();
+  if (
+    lower.includes('শীত') ||
+    lower.includes('winter') ||
+    lower.includes('হুডি') ||
+    lower.includes('hoodie') ||
+    lower.includes('জ্যাকেট') ||
+    lower.includes('jacket')
+  ) {
+    return 'শীতের পোশাক';
+  }
   if (lower.includes('থান') || lower.includes('গজ') || lower.includes('fabric')) {
     return 'থান/গজ কাপড়';
   }
   if (
+    (lower.includes('ওড়না') || lower.includes('orna')) &&
+    !lower.includes('থ্রি-পিস') &&
+    !lower.includes('বোরকা')
+  ) {
+    return 'মেয়েদের ওড়না';
+  }
+  if (
     lower.includes('রেডিমেড') ||
     lower.includes('বোরকা') ||
-    lower.includes('ওড়না') ||
     lower.includes('থ্রি-পিস')
   ) {
     return 'রেডিমেড (থ্রি-পিস, ওড়না, বোরকা)';
@@ -210,6 +237,7 @@ function normalizeCategoryName(raw: unknown): string {
     lower.includes('men') ||
     lower === 'panjabi' ||
     lower === 'shirt' ||
+    lower === 'pant' ||
     lower === 'casual'
   ) {
     return 'ছেলেদের পোশাক';
@@ -250,6 +278,12 @@ function mapDocToClothing(
     ? data.colors.filter((c): c is string => typeof c === 'string' && !!c.trim())
     : [];
 
+  const rawTag = data.collectionTag;
+  const collectionTag: ClothingCollectionTag | undefined =
+    rawTag === 'new' || rawTag === 'best' || rawTag === 'limited'
+      ? rawTag
+      : undefined;
+
   return {
     id,
     name: typeof data.name === 'string' && data.name.trim() ? data.name : 'পোশাক',
@@ -271,6 +305,8 @@ function mapDocToClothing(
       typeof data.createdAt === 'string'
         ? data.createdAt
         : new Date().toISOString(),
+    collectionTag,
+    specNote: typeof data.specNote === 'string' ? data.specNote : undefined,
     widthInfo: typeof data.widthInfo === 'string' ? data.widthInfo : undefined,
     fabricType:
       typeof data.fabricType === 'string' ? data.fabricType : undefined,
@@ -318,9 +354,9 @@ export async function fetchClothingWithAutoSeed(): Promise<ClothingItem[]> {
       clothingSeedAttempted = true;
       const existingCategories = new Set(existing.map((i) => i.category));
       const missingCategories = [
+        'শীতের পোশাক',
+        'মেয়েদের ওড়না',
         'থান/গজ কাপড়',
-        'রেডিমেড (থ্রি-পিস, ওড়না, বোরকা)',
-        'বাচ্চাদের পোশাক',
       ].filter((cat) => !existingCategories.has(cat));
 
       if (missingCategories.length > 0) {
@@ -391,6 +427,7 @@ export interface NewClothingInput {
   description: string;
   imageUrl: string;
   availability?: ClothingAvailability;
+  specNote?: string;
   widthInfo?: string;
   fabricType?: string;
   shrinkageNote?: string;
@@ -419,6 +456,7 @@ export async function addClothingBySeller(
     imageUrl: input.imageUrl,
     availability: input.availability || 'Available',
     createdAt: new Date().toISOString(),
+    ...(input.specNote?.trim() ? {specNote: input.specNote.trim()} : {}),
     ...(input.widthInfo?.trim() ? {widthInfo: input.widthInfo.trim()} : {}),
     ...(input.fabricType?.trim() ? {fabricType: input.fabricType.trim()} : {}),
     ...(input.shrinkageNote?.trim()
@@ -494,8 +532,8 @@ export interface CreateClothingOrderInput {
   unitPriceOverride?: number;
   quantity: number;
   deliveryAreaId: DeliveryAreaId;
-  paymentMethod: 'advance_25_trx' | 'cod';
-  trxId?: string;
+  deliveryAreaLabelOverride?: string;
+  deliveryChargeOverride?: number;
   customerName: string;
   phoneNumber: string;
   fullAddress: string;
@@ -507,18 +545,20 @@ export async function createClothingOrderInFirestore(
 ): Promise<StoreOrder> {
   const areaOption =
     DELIVERY_AREAS.find((a) => a.id === input.deliveryAreaId) ??
-    DELIVERY_AREAS[0];
+    DELIVERY_AREAS[1];
   const qty = Math.max(1, Math.round(input.quantity));
   const unitPrice = Math.max(
     1,
     Math.round(input.unitPriceOverride ?? input.item.price),
   );
   const subtotalAmount = unitPrice * qty;
-  const deliveryCharge = areaOption.charge;
+  const deliveryCharge =
+    typeof input.deliveryChargeOverride === 'number'
+      ? Math.max(0, Math.round(input.deliveryChargeOverride))
+      : areaOption.charge;
+  const deliveryArea =
+    input.deliveryAreaLabelOverride?.trim() || areaOption.shortBn;
   const totalAmount = subtotalAmount + deliveryCharge;
-  const isAdvance = input.paymentMethod === 'advance_25_trx';
-  const advanceAmount = isAdvance ? Math.round(totalAmount * 0.25) : 0;
-  const remainingAmount = totalAmount - advanceAmount;
   const suffix = Math.floor(1000 + Math.random() * 9000);
 
   const payload: Omit<StoreOrder, 'id'> = {
@@ -536,17 +576,172 @@ export async function createClothingOrderInFirestore(
     ...(input.selectedAgeRange
       ? {selectedAgeRange: input.selectedAgeRange}
       : {}),
-    deliveryAreaId: areaOption.id,
-    deliveryArea: areaOption.shortBn,
+    deliveryAreaId: input.deliveryAreaId,
+    deliveryArea,
     deliveryCharge,
     subtotalAmount,
     totalAmount,
-    paymentMethod: input.paymentMethod,
-    advanceAmount,
-    remainingAmount,
-    ...(isAdvance && input.trxId?.trim()
-      ? {trxId: input.trxId.trim().toUpperCase()}
+    paymentMethod: 'cod',
+    advanceAmount: 0,
+    remainingAmount: totalAmount,
+    customerName: input.customerName.trim(),
+    phoneNumber: input.phoneNumber.trim(),
+    fullAddress: input.fullAddress.trim(),
+    ...(input.notes?.trim() ? {notes: input.notes.trim()} : {}),
+    status: 'Pending',
+    createdAt: new Date().toISOString(),
+  };
+
+  try {
+    const docRef = await addDoc(collection(db, ORDERS_COLLECTION), payload);
+    return {id: docRef.id, ...payload};
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, ORDERS_COLLECTION);
+  }
+}
+
+export interface CreateCartOrderInput {
+  cartItems: CartLineItem[];
+  deliveryAreaId: DeliveryAreaId;
+  deliveryAreaLabelOverride?: string;
+  customerName: string;
+  phoneNumber: string;
+  fullAddress: string;
+  notes?: string;
+  discountAmount?: number;
+  promoCode?: string;
+  deliveryChargeOverride?: number;
+}
+
+export async function fetchOfferSettingsFromFirestore(): Promise<OfferSettings> {
+  try {
+    const snap = await getDocs(
+      query(collection(db, CLOTHING_COLLECTION), limit(120)),
+    );
+    const metaDoc = snap.docs.find((d) => d.id === CATALOG_META_DOC_ID);
+    const data = metaDoc?.data() as Record<string, unknown> | undefined;
+    const raw = data?.offerSettings as Record<string, unknown> | undefined;
+    if (!raw || typeof raw !== 'object') {
+      return DEFAULT_OFFER_SETTINGS;
+    }
+    const mode: OfferMode =
+      raw.mode === 'fixed' || raw.mode === 'percent' || raw.mode === 'manual'
+        ? raw.mode
+        : 'manual';
+    return {
+      enabled: typeof raw.enabled === 'boolean' ? raw.enabled : true,
+      minItems: Math.max(1, Math.round(Number(raw.minItems) || 2)),
+      mode,
+      value: Math.max(0, Number(raw.value) || 0),
+      noteBn:
+        typeof raw.noteBn === 'string' && raw.noteBn.trim()
+          ? raw.noteBn.trim()
+          : DEFAULT_OFFER_SETTINGS.noteBn,
+    };
+  } catch {
+    return DEFAULT_OFFER_SETTINGS;
+  }
+}
+
+export async function saveOfferSettingsToFirestore(
+  settings: OfferSettings,
+): Promise<OfferSettings> {
+  const clean: OfferSettings = {
+    enabled: Boolean(settings.enabled),
+    minItems: Math.max(1, Math.round(settings.minItems || 2)),
+    mode: settings.mode,
+    value: Math.max(0, Number(settings.value) || 0),
+    noteBn: (settings.noteBn || '').trim() || DEFAULT_OFFER_SETTINGS.noteBn,
+  };
+  await setDoc(
+    doc(db, CLOTHING_COLLECTION, CATALOG_META_DOC_ID),
+    {
+      __isMetaConfig: true,
+      offerSettings: clean,
+      updatedAt: new Date().toISOString(),
+    },
+    {merge: true},
+  );
+  return clean;
+}
+
+export async function createCartOrderInFirestore(
+  input: CreateCartOrderInput,
+): Promise<StoreOrder> {
+  if (input.cartItems.length === 0) {
+    throw new Error('আপনার ব্যাগে কোনো পণ্য নেই।');
+  }
+
+  const areaOption =
+    DELIVERY_AREAS.find((a) => a.id === input.deliveryAreaId) ??
+    DELIVERY_AREAS[1];
+
+  const orderItems: OrderLineItem[] = input.cartItems.map((line) => ({
+    productId: line.item.id,
+    name: line.item.name,
+    sellerName: line.item.sellerName,
+    imageUrl: line.item.imageUrl,
+    quantity: Math.max(1, Math.round(line.quantity)),
+    unitPrice: Math.max(1, Math.round(line.unitPrice)),
+    ...(line.selectedSize ? {selectedSize: line.selectedSize} : {}),
+    ...(line.selectedColor ? {selectedColor: line.selectedColor} : {}),
+    ...(line.selectedYards ? {selectedYards: line.selectedYards} : {}),
+  }));
+
+  const totalQty = orderItems.reduce((sum, line) => sum + line.quantity, 0);
+  const rawSubtotal = orderItems.reduce(
+    (sum, line) => sum + line.unitPrice * line.quantity,
+    0,
+  );
+  const discountAmount = Math.min(
+    Math.max(0, Math.round(input.discountAmount || 0)),
+    rawSubtotal,
+  );
+  const deliveryCharge =
+    typeof input.deliveryChargeOverride === 'number'
+      ? Math.max(0, Math.round(input.deliveryChargeOverride))
+      : areaOption.charge;
+  const totalAmount = Math.max(0, rawSubtotal - discountAmount + deliveryCharge);
+  const firstItem = orderItems[0];
+  const suffix = Math.floor(1000 + Math.random() * 9000);
+
+  const summaryName =
+    orderItems.length === 1
+      ? firstItem.name
+      : `${firstItem.name} + আরও ${orderItems.length - 1}টি পণ্য`;
+
+  const payload: Omit<StoreOrder, 'id'> = {
+    orderNumber: `ORY-${suffix}`,
+    productCategory: 'clothing',
+    itemId: firstItem.productId,
+    itemName: summaryName,
+    itemImageUrl: firstItem.imageUrl,
+    sellerName: firstItem.sellerName,
+    unitPrice: firstItem.unitPrice,
+    quantity: totalQty,
+    ...(orderItems.length === 1 && firstItem.selectedSize
+      ? {selectedSize: firstItem.selectedSize}
       : {}),
+    ...(orderItems.length === 1 && firstItem.selectedColor
+      ? {selectedColor: firstItem.selectedColor}
+      : {}),
+    ...(orderItems.length === 1 && firstItem.selectedYards
+      ? {selectedYards: firstItem.selectedYards}
+      : {}),
+    items: orderItems,
+    deliveryAreaId: input.deliveryAreaId,
+    deliveryArea:
+      input.deliveryAreaLabelOverride?.trim() || areaOption.shortBn,
+    deliveryCharge,
+    subtotalAmount: rawSubtotal,
+    ...(discountAmount > 0 ? {discountAmount} : {}),
+    ...(discountAmount > 0 && input.promoCode
+      ? {promoCode: input.promoCode}
+      : {}),
+    totalAmount,
+    paymentMethod: 'cod',
+    advanceAmount: 0,
+    remainingAmount: totalAmount,
     customerName: input.customerName.trim(),
     phoneNumber: input.phoneNumber.trim(),
     fullAddress: input.fullAddress.trim(),
@@ -599,13 +794,31 @@ export async function fetchOrdersFromFirestore(): Promise<StoreOrder[]> {
           : null;
 
       const deliveryCharge = Number(data.deliveryCharge) || 60;
+      const validIds = new Set<string>([
+        'joydebpur_0_3',
+        'chowrasta_3_8',
+        'tongi_8_15',
+        'sreepur_15_plus',
+        'outside_gazipur',
+        'gps_distance',
+        'inside_gazipur',
+      ]);
       const deliveryAreaId: DeliveryAreaId =
-        data.deliveryAreaId === 'outside_gazipur' || deliveryCharge >= 100
-          ? 'outside_gazipur'
-          : 'inside_gazipur';
+        typeof data.deliveryAreaId === 'string' &&
+        validIds.has(data.deliveryAreaId)
+          ? (data.deliveryAreaId as DeliveryAreaId)
+          : deliveryCharge >= 120
+            ? 'outside_gazipur'
+            : deliveryCharge >= 100
+              ? 'sreepur_15_plus'
+              : deliveryCharge >= 80
+                ? 'tongi_8_15'
+                : deliveryCharge <= 40
+                  ? 'joydebpur_0_3'
+                  : 'chowrasta_3_8';
       const fallbackArea =
         DELIVERY_AREAS.find((a) => a.id === deliveryAreaId)?.shortBn ||
-        'গাজীপুরের ভেতরে';
+        'গাজীপুর চৌরাস্তা / বোর্ডবাজার / সালনা (৩–৮ কিমি)';
 
       const totalAmount = Number(data.totalAmount) || 0;
       const subtotalAmount =
@@ -639,6 +852,48 @@ export async function fetchOrdersFromFirestore(): Promise<StoreOrder[]> {
           : typeof firstLineItem?.imageUrl === 'string'
             ? firstLineItem.imageUrl
             : '';
+
+      const parsedItems: OrderLineItem[] | undefined = Array.isArray(data.items)
+        ? data.items
+            .filter(
+              (entry): entry is Record<string, unknown> =>
+                typeof entry === 'object' && entry !== null,
+            )
+            .map((entry) => ({
+              productId:
+                typeof entry.productId === 'string' ? entry.productId : '',
+              name: typeof entry.name === 'string' ? entry.name : 'পোশাক',
+              sellerName:
+                typeof entry.sellerName === 'string'
+                  ? entry.sellerName
+                  : 'Oriyelle.com শপ',
+              imageUrl:
+                typeof entry.imageUrl === 'string' ? entry.imageUrl : '',
+              quantity: Math.max(1, Number(entry.quantity) || 1),
+              unitPrice: Math.max(0, Number(entry.unitPrice) || 0),
+              selectedSize:
+                typeof entry.selectedSize === 'string'
+                  ? entry.selectedSize
+                  : undefined,
+              selectedColor:
+                typeof entry.selectedColor === 'string'
+                  ? entry.selectedColor
+                  : undefined,
+              selectedYards:
+                typeof entry.selectedYards === 'number'
+                  ? entry.selectedYards
+                  : undefined,
+            }))
+        : undefined;
+
+      const discountAmount =
+        typeof data.discountAmount === 'number' && data.discountAmount > 0
+          ? data.discountAmount
+          : undefined;
+      const promoCode =
+        typeof data.promoCode === 'string' && data.promoCode.trim()
+          ? data.promoCode.trim()
+          : undefined;
 
       orders.push({
         id: d.id,
@@ -677,6 +932,7 @@ export async function fetchOrdersFromFirestore(): Promise<StoreOrder[]> {
           typeof data.selectedColor === 'string'
             ? data.selectedColor
             : undefined,
+        items: parsedItems,
         deliveryAreaId,
         deliveryArea:
           typeof data.deliveryArea === 'string' && data.deliveryArea.trim()
@@ -684,6 +940,8 @@ export async function fetchOrdersFromFirestore(): Promise<StoreOrder[]> {
             : fallbackArea,
         deliveryCharge,
         subtotalAmount,
+        discountAmount,
+        promoCode,
         totalAmount,
         paymentMethod: isAdvance ? 'advance_25_trx' : 'cod',
         advanceAmount,

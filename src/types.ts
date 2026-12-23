@@ -11,10 +11,17 @@ export type OrderStatus =
   | 'Delivered'
   | 'Cancelled';
 
-export type DeliveryAreaId = 'inside_gazipur' | 'outside_gazipur';
+export type DeliveryAreaId =
+  | 'joydebpur_0_3'
+  | 'chowrasta_3_8'
+  | 'tongi_8_15'
+  | 'sreepur_15_plus'
+  | 'outside_gazipur'
+  | 'gps_distance'
+  | 'inside_gazipur';
 
 export interface DeliveryAreaOption {
-  id: DeliveryAreaId;
+  id: Exclude<DeliveryAreaId, 'gps_distance' | 'inside_gazipur'>;
   labelEn: string;
   labelBn: string;
   shortEn: string;
@@ -24,38 +31,67 @@ export interface DeliveryAreaOption {
 
 export const DELIVERY_AREAS: DeliveryAreaOption[] = [
   {
-    id: 'inside_gazipur',
-    labelEn: 'Inside Gazipur (৳60)',
-    labelBn: 'গাজীপুরের ভেতরে (৬০ টাকা)',
-    shortEn: 'Inside Gazipur',
-    shortBn: 'গাজীপুরের ভেতরে',
+    id: 'joydebpur_0_3',
+    labelEn: 'Joydebpur / Shib Bari / Rajbari (0–3 km) — ৳40',
+    labelBn: 'জয়দেবপুর / শিববাড়ী / রাজবাড়ী (০–৩ কিমি) — ৳৪০',
+    shortEn: 'Joydebpur / Shib Bari (0–3 km)',
+    shortBn: 'জয়দেবপুর / শিববাড়ী / রাজবাড়ী (০–৩ কিমি)',
+    charge: 40,
+  },
+  {
+    id: 'chowrasta_3_8',
+    labelEn: 'Gazipur Chowrasta / Boardbazar / Salna (3–8 km) — ৳60',
+    labelBn: 'গাজীপুর চৌরাস্তা / বোর্ডবাজার / সালনা (৩–৮ কিমি) — ৳৬০',
+    shortEn: 'Chowrasta / Boardbazar (3–8 km)',
+    shortBn: 'গাজীপুর চৌরাস্তা / বোর্ডবাজার / সালনা (৩–৮ কিমি)',
     charge: 60,
   },
   {
-    id: 'outside_gazipur',
-    labelEn: 'Outside Gazipur (৳100)',
-    labelBn: 'গাজীপুরের বাইরে (১০০ টাকা)',
-    shortEn: 'Outside Gazipur',
-    shortBn: 'গাজীপুরের বাইরে',
+    id: 'tongi_8_15',
+    labelEn: 'Tongi / Konabari / Kashimpur (8–15 km) — ৳80',
+    labelBn: 'টঙ্গী / কোনাবাড়ী / কাশিমপুর (৮–১৫ কিমি) — ৳৮০',
+    shortEn: 'Tongi / Konabari (8–15 km)',
+    shortBn: 'টঙ্গী / কোনাবাড়ী / কাশিমপুর (৮–১৫ কিমি)',
+    charge: 80,
+  },
+  {
+    id: 'sreepur_15_plus',
+    labelEn: 'Sreepur / Kaliakoir / Kapasia / Kaliganj (15+ km) — ৳100',
+    labelBn: 'শ্রীপুর / কালিয়াকৈর / কাপাসিয়া / কালীগঞ্জ (১৫+ কিমি) — ৳১০০',
+    shortEn: 'Sreepur / Kaliakoir (15+ km)',
+    shortBn: 'শ্রীপুর / কালিয়াকৈর / কাপাসিয়া / কালীগঞ্জ (১৫+ কিমি)',
     charge: 100,
+  },
+  {
+    id: 'outside_gazipur',
+    labelEn: 'Outside Gazipur / All Bangladesh — ৳120',
+    labelBn: 'গাজীপুরের বাইরে / সারা বাংলাদেশ — ৳১২০',
+    shortEn: 'Outside Gazipur / All BD',
+    shortBn: 'গাজীপুরের বাইরে / সারা বাংলাদেশ',
+    charge: 120,
   },
 ];
 
-// ৬টি নির্দিষ্ট ক্যাটাগরি ফিল্টার (ইংরেজি Womenswear / Menswear নেই)
+export const DEFAULT_DELIVERY_AREA_ID: DeliveryAreaId = 'chowrasta_3_8';
+
 export const CLOTHING_CATEGORY_FILTERS = [
   'সব',
-  'থান/গজ কাপড়',
-  'রেডিমেড (থ্রি-পিস, ওড়না, বোরকা)',
-  'মেয়েদের পোশাক',
+  'শীতের পোশাক',
   'ছেলেদের পোশাক',
+  'মেয়েদের ওড়না',
+  'থান/গজ কাপড়',
+  'মেয়েদের পোশাক',
+  'রেডিমেড (থ্রি-পিস, ওড়না, বোরকা)',
   'বাচ্চাদের পোশাক',
 ] as const;
 
 export const CLOTHING_CATEGORIES = [
-  'থান/গজ কাপড়',
-  'রেডিমেড (থ্রি-পিস, ওড়না, বোরকা)',
-  'মেয়েদের পোশাক',
+  'শীতের পোশাক',
   'ছেলেদের পোশাক',
+  'মেয়েদের ওড়না',
+  'থান/গজ কাপড়',
+  'মেয়েদের পোশাক',
+  'রেডিমেড (থ্রি-পিস, ওড়না, বোরকা)',
   'বাচ্চাদের পোশাক',
 ] as const;
 
@@ -69,15 +105,10 @@ export interface TopNavCategoryItem {
 
 export const TOP_NAV_CATEGORIES: TopNavCategoryItem[] = [
   {value: 'সব', labelBn: 'সব', labelEn: 'All'},
-  {value: 'থান/গজ কাপড়', labelBn: 'থান/গজ কাপড়', labelEn: 'Fabric'},
-  {
-    value: 'রেডিমেড (থ্রি-পিস, ওড়না, বোরকা)',
-    labelBn: 'রেডিমেড',
-    labelEn: 'Readymade',
-  },
-  {value: 'মেয়েদের পোশাক', labelBn: 'মেয়েদের', labelEn: 'Women'},
+  {value: 'শীতের পোশাক', labelBn: 'শীতের পোশাক', labelEn: 'Winter'},
   {value: 'ছেলেদের পোশাক', labelBn: 'ছেলেদের', labelEn: 'Men'},
-  {value: 'বাচ্চাদের পোশাক', labelBn: 'বাচ্চাদের', labelEn: 'Kids'},
+  {value: 'মেয়েদের ওড়না', labelBn: 'ওড়না', labelEn: 'Orna'},
+  {value: 'থান/গজ কাপড়', labelBn: 'গজ কাপড়', labelEn: 'Fabrics'},
 ];
 
 export interface YardOption {
@@ -88,6 +119,12 @@ export interface YardOption {
 }
 
 export const YARD_OPTIONS: YardOption[] = [
+  {
+    yards: 1,
+    labelBn: '১ গজ (হাতা/বর্ডার/ব্লাউজ)',
+    labelEn: '1 yd (Sleeve/Blouse)',
+    shortBn: '১ গজ',
+  },
   {
     yards: 2,
     labelBn: '২ গজ (কুর্তি/ছোট জামা)',
@@ -135,12 +172,36 @@ export const CLOTHING_SIZES = [
   'L',
   'XL',
   'XXL',
+  '30',
+  '32',
+  '34',
+  '36',
   '৫২',
   '৫৪',
   '৫৬',
   '২.৫ গজ দৈর্ঘ্য',
   'ওড়না কম্বো',
 ] as const;
+
+export type ClothingCollectionTag = 'new' | 'best' | 'limited';
+
+export type OfferMode = 'manual' | 'fixed' | 'percent';
+
+export interface OfferSettings {
+  enabled: boolean;
+  minItems: number;
+  mode: OfferMode;
+  value: number;
+  noteBn?: string;
+}
+
+export const DEFAULT_OFFER_SETTINGS: OfferSettings = {
+  enabled: true,
+  minItems: 2,
+  mode: 'manual',
+  value: 0,
+  noteBn: 'অর্ডার কনফার্ম করার সময় সেলার সেরা ডিসকাউন্ট জানিয়ে দেবেন।',
+};
 
 export interface ClothingItem {
   id: string;
@@ -154,6 +215,8 @@ export interface ClothingItem {
   imageUrl: string;
   availability: ClothingAvailability;
   createdAt: string;
+  collectionTag?: ClothingCollectionTag;
+  specNote?: string;
   // থান/গজ কাপড়ের তথ্য
   widthInfo?: string;
   fabricType?: string;
@@ -173,6 +236,28 @@ export interface ClothingOrderSelection {
   calculatedSubtotal: number;
 }
 
+export interface CartLineItem {
+  key: string;
+  item: ClothingItem;
+  quantity: number;
+  selectedSize: string;
+  selectedColor: string;
+  selectedYards?: number;
+  unitPrice: number;
+}
+
+export interface OrderLineItem {
+  productId: string;
+  name: string;
+  sellerName: string;
+  imageUrl: string;
+  quantity: number;
+  unitPrice: number;
+  selectedSize?: string;
+  selectedColor?: string;
+  selectedYards?: number;
+}
+
 export interface StoreOrder {
   id: string;
   orderNumber: string;
@@ -187,10 +272,13 @@ export interface StoreOrder {
   selectedAgeRange?: string;
   selectedSize?: string;
   selectedColor?: string;
+  items?: OrderLineItem[];
   deliveryAreaId: DeliveryAreaId;
   deliveryArea: string;
   deliveryCharge: number;
   subtotalAmount: number;
+  discountAmount?: number;
+  promoCode?: string;
   totalAmount: number;
   paymentMethod: 'advance_25_trx' | 'cod';
   advanceAmount: number;

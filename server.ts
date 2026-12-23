@@ -77,10 +77,19 @@ async function startServer() {
           next();
           return;
         }
-        const patchedCode = result.code.replace(
-          'transport.connect(createHMRHandler(handleMessage));',
-          '/* WebSocket disabled in middleware mode (hmr: false, ws: false) */',
-        );
+        const patchedCode = result.code
+          .replace(
+            'transport.connect(createHMRHandler(handleMessage));',
+            '/* WebSocket disabled in middleware mode (hmr: false, ws: false) */',
+          )
+          .replace(
+            'else throw new SendBeforeConnectError("send was called before connect");',
+            'else return;',
+          )
+          .replace(
+            'else throw new SendBeforeConnectError("invoke was called before connect");',
+            'else return;',
+          );
         res
           .status(200)
           .set({

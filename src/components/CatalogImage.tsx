@@ -28,7 +28,7 @@ export function CatalogImage({
         role="img"
         aria-label={alt}
       >
-        <Shirt className="w-7 h-7 text-[#6D1D3A]/60 mb-2" strokeWidth={1.5} />
+        <Shirt className="w-7 h-7 text-[#065F46]/60 mb-2" strokeWidth={1.5} />
         <span className="text-xs font-medium text-[#52525B] line-clamp-2 max-w-[180px]">
           {fallbackTitle || alt}
         </span>
