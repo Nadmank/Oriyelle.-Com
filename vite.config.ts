@@ -22,15 +22,21 @@ export default defineConfig(() => {
         manifest: {
           id: '/',
           name: 'Oriyelle.com — Owner App',
-          short_name: 'Oriyelle',
+          short_name: 'Oriyelle.com',
           description:
             'Oriyelle.com Owner & Seller control app for uploading products, managing stock, and tracking orders.',
-          theme_color: '#065F46',
-          background_color: '#F9FAFB',
+          theme_color: '#1C1E21',
+          background_color: '#FFFFFF',
           display: 'standalone',
           start_url: '/?panel=nadman-control',
           scope: '/',
           icons: [
+            {
+              src: '/assets/aistudio/image_c8c9f7ce_e064d4d3.jpg',
+              sizes: '1024x1024',
+              type: 'image/jpeg',
+              purpose: 'any',
+            },
             {
               src: '/pwa-192x192.png',
               sizes: '192x192',

@@ -4,6 +4,11 @@ export const ORDER_PHONE = '8801974526899';
 // সব পণ্যে ১০০% ক্যাশ অন ডেলিভারি (COD) প্রযোজ্য — কোনো অগ্রিম পেমেন্ট নেই
 export const BKASH_NAGAD_NUMBER = '01974526899';
 
+// Oriyelle.com অফিশিয়াল ব্র্যান্ড লোগো, ইমেইল (Zoho Mail) ও ফেসবুক পেজ
+export const OFFICIAL_LOGO_URL = '/assets/aistudio/image_c8c9f7ce_e064d4d3.jpg';
+export const SUPPORT_EMAIL = 'support@oriyelle.com';
+export const OFFICIAL_FACEBOOK_URL = 'https://www.facebook.com/share/1EKFyoVNM1/';
+
 export interface GeoCoordinates {
   lat: number;
   lng: number;

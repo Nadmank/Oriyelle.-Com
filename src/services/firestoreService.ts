@@ -11,6 +11,7 @@ import {
 } from 'firebase/firestore';
 import {db, handleFirestoreError, OperationType} from '../firebase';
 import {
+  CLOTHING_CATEGORIES,
   DEFAULT_OFFER_SETTINGS,
   DELIVERY_AREAS,
   type CartLineItem,
@@ -189,63 +190,92 @@ const SAMPLE_SEED_CLOTHING: Omit<ClothingItem, 'id'>[] = [
   },
 ];
 
+const LEGACY_WOMENS_SWEATER_LOCAL_IMAGE =
+  '/assets/aistudio/image_617cc063_e89310be.jpg';
+
+const USER_UPLOADED_WOMENS_SWEATER: Omit<ClothingItem, 'id'> = {
+  name: 'মেয়েদের ফ্লোরাল নিটেড শীতের গেঞ্জি (Esmara)',
+  sellerName: 'বিসমিল্লাহ স্টোর',
+  shopName: 'বিসমিল্লাহ স্টোর',
+  category: 'মেয়েদের শীতের গেঞ্জি',
+  sizes: ['M', 'L', 'XL'],
+  colors: ['টিল ও গোলাপি'],
+  price: 950,
+  specNote: 'সাইজ: M, L, XL · নরম নিটেড কটন ব্লেন্ড',
+  description:
+    'আকর্ষণীয় টিল ও গোলাপি ফ্লোরাল ডিজাইনের নরম ও আরামদায়ক মেয়েদের নিটেড শীতের গেঞ্জি (Esmara)। হালকা ও মাঝারি শীতের জন্য উপযোগী।',
+  imageUrl:
+    'https://res.cloudinary.com/vgwrkect/image/upload/v1798192125/eqr2dz8paxnppfk2ue56.jpg',
+  availability: 'Available',
+  collectionTag: 'new',
+  createdAt: '2026-12-25T00:00:00.000Z',
+};
+
+const EXPORT_FABRICS_VELVET_HOODIE: Omit<ClothingItem, 'id'> = {
+  name: 'ছেলেদের প্রিমিয়াম ভেলভেট ফ্লিস হুডি (গোল্ডেন বেজ)',
+  sellerName: 'Export Fabrics',
+  shopName: 'Export Fabrics',
+  category: 'শীতের পোশাক',
+  sizes: ['M', 'L', 'XL', 'XXL'],
+  colors: ['গোল্ডেন বেজ'],
+  price: 1350,
+  originalPrice: 1499,
+  specNote: 'সাইজ: M, L, XL, XXL · সফট ভেলভেট ফ্লিস',
+  description:
+    'নরম ও আরামদায়ক গোল্ডেন বেজ ভেলভেট ফ্লিস কাপড়ের স্টাইলিশ শীতের হুডি। ভেতরে উষ্ণ ব্ল্যাক ফ্লিস লাইনিং, মজবুত ড্রস্ট্রিং ও ক্যাঙ্গারু পকেট থাকায় প্রতিদিনের শীতের ফ্যাশনে দারুণ মানানসই।',
+  imageUrl:
+    'https://res.cloudinary.com/vgwrkect/image/upload/v1798193781/ubpo9a7iknybebhauezh.jpg',
+  availability: 'Available',
+  collectionTag: 'new',
+  createdAt: '2026-12-25T02:00:00.000Z',
+};
+
+const LEGACY_CATEGORY_ALIASES: Record<string, string> = {
+  'winter': 'শীতের পোশাক',
+  'winter wear': 'শীতের পোশাক',
+  'winter collection': 'শীতের পোশাক',
+  'hoodie': 'শীতের পোশাক',
+  'jacket': 'শীতের পোশাক',
+  'women winter': 'মেয়েদের শীতের গেঞ্জি',
+  'womens winter': 'মেয়েদের শীতের গেঞ্জি',
+  'women sweater': 'মেয়েদের শীতের গেঞ্জি',
+  'womens sweater': 'মেয়েদের শীতের গেঞ্জি',
+  'fabric': 'থান/গজ কাপড়',
+  'fabrics': 'থান/গজ কাপড়',
+  'yardage': 'থান/গজ কাপড়',
+  'yardage fabrics': 'থান/গজ কাপড়',
+  'orna': 'মেয়েদের ওড়না',
+  'readymade': 'রেডিমেড (থ্রি-পিস, ওড়না, বোরকা)',
+  'borka': 'রেডিমেড (থ্রি-পিস, ওড়না, বোরকা)',
+  'three-piece': 'রেডিমেড (থ্রি-পিস, ওড়না, বোরকা)',
+  'women': 'মেয়েদের পোশাক',
+  'womens': 'মেয়েদের পোশাক',
+  'kurti': 'মেয়েদের পোশাক',
+  'sharee': 'মেয়েদের পোশাক',
+  'kids': 'বাচ্চাদের পোশাক',
+  'child': 'বাচ্চাদের পোশাক',
+  'men': 'ছেলেদের পোশাক',
+  'mens': 'ছেলেদের পোশাক',
+  'panjabi': 'ছেলেদের পোশাক',
+  'shirt': 'ছেলেদের পোশাক',
+  'pant': 'ছেলেদের পোশাক',
+  'casual': 'ছেলেদের পোশাক',
+};
+
 function normalizeCategoryName(raw: unknown): string {
   const val = typeof raw === 'string' ? raw.trim() : '';
   if (!val) return 'ছেলেদের পোশাক';
 
+  if ((CLOTHING_CATEGORIES as readonly string[]).includes(val)) {
+    return val;
+  }
+
   const lower = val.toLowerCase();
-  if (
-    lower.includes('শীত') ||
-    lower.includes('winter') ||
-    lower.includes('হুডি') ||
-    lower.includes('hoodie') ||
-    lower.includes('জ্যাকেট') ||
-    lower.includes('jacket')
-  ) {
-    return 'শীতের পোশাক';
+  if (LEGACY_CATEGORY_ALIASES[lower]) {
+    return LEGACY_CATEGORY_ALIASES[lower];
   }
-  if (lower.includes('থান') || lower.includes('গজ') || lower.includes('fabric')) {
-    return 'থান/গজ কাপড়';
-  }
-  if (
-    (lower.includes('ওড়না') || lower.includes('orna')) &&
-    !lower.includes('থ্রি-পিস') &&
-    !lower.includes('বোরকা')
-  ) {
-    return 'মেয়েদের ওড়না';
-  }
-  if (
-    lower.includes('রেডিমেড') ||
-    lower.includes('বোরকা') ||
-    lower.includes('থ্রি-পিস')
-  ) {
-    return 'রেডিমেড (থ্রি-পিস, ওড়না, বোরকা)';
-  }
-  if (
-    lower.includes('মেয়ে') ||
-    lower.includes('women') ||
-    lower === 'kurti' ||
-    lower === 'sharee'
-  ) {
-    return 'মেয়েদের পোশাক';
-  }
-  if (
-    lower.includes('বাচ্চা') ||
-    lower.includes('kids') ||
-    lower.includes('child')
-  ) {
-    return 'বাচ্চাদের পোশাক';
-  }
-  if (
-    lower.includes('ছেলে') ||
-    lower.includes('men') ||
-    lower === 'panjabi' ||
-    lower === 'shirt' ||
-    lower === 'pant' ||
-    lower === 'casual'
-  ) {
-    return 'ছেলেদের পোশাক';
-  }
+
+  // Preserve custom seller-created categories verbatim so they auto-appear on the storefront
   return val;
 }
 
@@ -307,6 +337,14 @@ function mapDocToClothing(
   return {
     id,
     name: typeof data.name === 'string' && data.name.trim() ? data.name : 'পোশাক',
+    nameBn:
+      typeof data.nameBn === 'string' && data.nameBn.trim()
+        ? data.nameBn.trim()
+        : undefined,
+    nameEn:
+      typeof data.nameEn === 'string' && data.nameEn.trim()
+        ? data.nameEn.trim()
+        : undefined,
     sellerName: shopName,
     sellerId:
       typeof data.sellerId === 'string' && data.sellerId.trim()
@@ -317,15 +355,37 @@ function mapDocToClothing(
     sizes: rawSizes.length > 0 ? rawSizes : ['M', 'L', 'XL'],
     colors: rawColors.length > 0 ? rawColors : ['স্ট্যান্ডার্ড'],
     price: Math.max(0, Number(data.price) || 0),
+    originalPrice:
+      typeof data.originalPrice === 'number' &&
+      Number.isFinite(data.originalPrice) &&
+      data.originalPrice > 0
+        ? Math.round(data.originalPrice)
+        : undefined,
     description:
       typeof data.description === 'string'
         ? data.description
         : 'আরামদায়ক ও মানসম্মত পোশাক।',
+    descriptionBn:
+      typeof data.descriptionBn === 'string' && data.descriptionBn.trim()
+        ? data.descriptionBn.trim()
+        : undefined,
+    descriptionEn:
+      typeof data.descriptionEn === 'string' && data.descriptionEn.trim()
+        ? data.descriptionEn.trim()
+        : undefined,
     imageUrl: typeof data.imageUrl === 'string' ? data.imageUrl : '',
     availability: normalizeClothingAvailability(data.availability),
     createdAt,
     collectionTag,
     specNote: typeof data.specNote === 'string' ? data.specNote : undefined,
+    specNoteBn:
+      typeof data.specNoteBn === 'string' && data.specNoteBn.trim()
+        ? data.specNoteBn.trim()
+        : undefined,
+    specNoteEn:
+      typeof data.specNoteEn === 'string' && data.specNoteEn.trim()
+        ? data.specNoteEn.trim()
+        : undefined,
     widthInfo: typeof data.widthInfo === 'string' ? data.widthInfo : undefined,
     fabricType:
       typeof data.fabricType === 'string' ? data.fabricType : undefined,
@@ -341,11 +401,19 @@ export async function fetchClothingWithAutoSeed(): Promise<ClothingItem[]> {
     const snapshot = await getDocs(query(clothingRef, limit(120)));
 
     let cleared = false;
+    let womensWinterGenjiSeeded = false;
+    let exportFabricsHoodieSeeded = false;
     const productDocs = snapshot.docs.filter((d) => {
       const data = d.data() as Record<string, unknown>;
       if (d.id === CATALOG_META_DOC_ID || data.__isMetaConfig === true) {
         if (data.demoCleared === true) {
           cleared = true;
+        }
+        if (data.seededWomensWinterGenjiV1 === true) {
+          womensWinterGenjiSeeded = true;
+        }
+        if (data.seededExportFabricsHoodieV1 === true) {
+          exportFabricsHoodieSeeded = true;
         }
         return false;
       }
@@ -358,6 +426,24 @@ export async function fetchClothingWithAutoSeed(): Promise<ClothingItem[]> {
       for (const sample of SAMPLE_SEED_CLOTHING) {
         const docRef = await addDoc(clothingRef, sample);
         seeded.push({id: docRef.id, ...sample});
+      }
+      const sweaterRef = await addDoc(clothingRef, USER_UPLOADED_WOMENS_SWEATER);
+      seeded.push({id: sweaterRef.id, ...USER_UPLOADED_WOMENS_SWEATER});
+      const hoodieRef = await addDoc(clothingRef, EXPORT_FABRICS_VELVET_HOODIE);
+      seeded.push({id: hoodieRef.id, ...EXPORT_FABRICS_VELVET_HOODIE});
+      try {
+        await setDoc(
+          doc(db, CLOTHING_COLLECTION, CATALOG_META_DOC_ID),
+          {
+            __isMetaConfig: true,
+            seededWomensWinterGenjiV1: true,
+            seededExportFabricsHoodieV1: true,
+            updatedAt: new Date().toISOString(),
+          },
+          {merge: true},
+        );
+      } catch {
+        // Non-blocking fallback if rules reject meta write
       }
       return seeded.sort(
         (a, b) =>
@@ -386,6 +472,87 @@ export async function fetchClothingWithAutoSeed(): Promise<ClothingItem[]> {
           const docRef = await addDoc(clothingRef, sample);
           existing.push({id: docRef.id, ...sample});
         }
+      }
+    }
+
+    // Seed the user's attached unedited sweater photo once under 'মেয়েদের শীতের গেঞ্জি'
+    const matchingSweater = existing.find(
+      (item) =>
+        item.imageUrl === USER_UPLOADED_WOMENS_SWEATER.imageUrl ||
+        item.imageUrl === LEGACY_WOMENS_SWEATER_LOCAL_IMAGE ||
+        item.name === USER_UPLOADED_WOMENS_SWEATER.name,
+    );
+    if (matchingSweater) {
+      // Ensure previously seeded doc uses shop 'বিসমিল্লাহ স্টোর' and Cloudinary URL
+      const patch: Record<string, string> = {};
+      if (
+        matchingSweater.sellerName === 'Oriyelle.com স্টুডিও' ||
+        matchingSweater.shopName === 'Oriyelle.com স্টুডিও'
+      ) {
+        matchingSweater.sellerName = 'বিসমিল্লাহ স্টোর';
+        matchingSweater.shopName = 'বিসমিল্লাহ স্টোর';
+        patch.sellerName = 'বিসমিল্লাহ স্টোর';
+        patch.shopName = 'বিসমিল্লাহ স্টোর';
+      }
+      if (matchingSweater.imageUrl === LEGACY_WOMENS_SWEATER_LOCAL_IMAGE) {
+        matchingSweater.imageUrl = USER_UPLOADED_WOMENS_SWEATER.imageUrl;
+        patch.imageUrl = USER_UPLOADED_WOMENS_SWEATER.imageUrl;
+      }
+      if (Object.keys(patch).length > 0) {
+        try {
+          await updateDoc(
+            doc(db, CLOTHING_COLLECTION, matchingSweater.id),
+            patch,
+          );
+        } catch {
+          // Keep updated fields in memory even if write fails
+        }
+      }
+    } else if (!womensWinterGenjiSeeded) {
+      try {
+        const docRef = await addDoc(clothingRef, USER_UPLOADED_WOMENS_SWEATER);
+        existing.push({id: docRef.id, ...USER_UPLOADED_WOMENS_SWEATER});
+        await setDoc(
+          doc(db, CLOTHING_COLLECTION, CATALOG_META_DOC_ID),
+          {
+            __isMetaConfig: true,
+            seededWomensWinterGenjiV1: true,
+            updatedAt: new Date().toISOString(),
+          },
+          {merge: true},
+        );
+      } catch {
+        existing.push({
+          id: 'user-womens-winter-genji-esmara',
+          ...USER_UPLOADED_WOMENS_SWEATER,
+        });
+      }
+    }
+
+    // Seed Export Fabrics golden beige velvet hoodie once inside 'শীতের পোশাক'
+    const alreadyHasExportHoodie = existing.some(
+      (item) =>
+        item.imageUrl === EXPORT_FABRICS_VELVET_HOODIE.imageUrl ||
+        item.name === EXPORT_FABRICS_VELVET_HOODIE.name,
+    );
+    if (!exportFabricsHoodieSeeded && !alreadyHasExportHoodie) {
+      try {
+        const docRef = await addDoc(clothingRef, EXPORT_FABRICS_VELVET_HOODIE);
+        existing.push({id: docRef.id, ...EXPORT_FABRICS_VELVET_HOODIE});
+        await setDoc(
+          doc(db, CLOTHING_COLLECTION, CATALOG_META_DOC_ID),
+          {
+            __isMetaConfig: true,
+            seededExportFabricsHoodieV1: true,
+            updatedAt: new Date().toISOString(),
+          },
+          {merge: true},
+        );
+      } catch {
+        existing.push({
+          id: 'export-fabrics-velvet-hoodie-golden-beige',
+          ...EXPORT_FABRICS_VELVET_HOODIE,
+        });
       }
     }
 
@@ -652,14 +819,18 @@ export async function fetchOfferSettingsFromFirestore(): Promise<OfferSettings> 
       raw.mode === 'fixed' || raw.mode === 'percent' || raw.mode === 'manual'
         ? raw.mode
         : 'manual';
+    const rawNote = typeof raw.noteBn === 'string' ? raw.noteBn.trim() : '';
+    const isLegacySellerNote =
+      rawNote.includes('সেলার সেরা ডিসকাউন্ট') ||
+      rawNote.includes('সেলার কল করে');
     return {
       enabled: typeof raw.enabled === 'boolean' ? raw.enabled : true,
       minItems: Math.max(1, Math.round(Number(raw.minItems) || 2)),
       mode,
       value: Math.max(0, Number(raw.value) || 0),
       noteBn:
-        typeof raw.noteBn === 'string' && raw.noteBn.trim()
-          ? raw.noteBn.trim()
+        rawNote && !isLegacySellerNote
+          ? rawNote
           : DEFAULT_OFFER_SETTINGS.noteBn,
     };
   } catch {

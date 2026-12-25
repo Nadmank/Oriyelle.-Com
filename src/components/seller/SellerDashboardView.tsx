@@ -2,7 +2,9 @@ import React, {useEffect, useRef, useState} from 'react';
 import {
   Check,
   ClipboardList,
+  ExternalLink,
   ImagePlus,
+  Languages,
   Loader2,
   LogOut,
   MapPin,
@@ -26,11 +28,15 @@ import {
   deleteSellerProduct,
   subscribeSellerOrders,
   subscribeSellerProducts,
+  translateProductText,
   updateSellerOrderStatus,
   updateSellerProductPrice,
 } from '../../services/sellerPortalService';
 import {uploadProductImageToCloudinary} from '../../utils/cloudinaryUpload';
 import {formatBdt} from '../../utils/imageUtils';
+import {localizeCategory, localizeProductName} from '../../i18n/catalogText';
+import {OFFICIAL_LOGO_URL} from '../../config/storeConfig';
+import {SizePicker, getDefaultSizesForCategory} from './SizePicker';
 
 interface SellerDashboardViewProps {
   seller: SellerSession;
@@ -76,8 +82,13 @@ export function SellerDashboardView({
   const [showAddForm, setShowAddForm] = useState(true);
   const [productName, setProductName] = useState('');
   const [productPrice, setProductPrice] = useState('');
+  const [productOriginalPrice, setProductOriginalPrice] = useState('');
   const [productCategory, setProductCategory] = useState<string>(
     CLOTHING_CATEGORIES[1],
+  );
+  const [customCategory, setCustomCategory] = useState('');
+  const [productSizes, setProductSizes] = useState<string[]>(() =>
+    getDefaultSizesForCategory(CLOTHING_CATEGORIES[1]),
   );
   const [productDesc, setProductDesc] = useState('');
   const [imageFile, setImageFile] = useState<File | null>(null);
@@ -169,6 +180,10 @@ export function SellerDashboardView({
   const resetAddForm = () => {
     setProductName('');
     setProductPrice('');
+    setProductOriginalPrice('');
+    const nextCat =
+      productCategory === '__custom__' ? customCategory.trim() : productCategory;
+    setProductSizes(getDefaultSizesForCategory(nextCat));
     setProductDesc('');
     setImageFile(null);
     if (imagePreviewUrl) {
@@ -209,22 +224,70 @@ export function SellerDashboardView({
       return;
     }
 
+    const resolvedCategory =
+      productCategory === '__custom__'
+        ? customCategory.trim()
+        : productCategory;
+    if (!resolvedCategory) {
+      setFormError(
+        isBn
+          ? 'নতুন ক্যাটাগরির নাম লিখুন অথবা তালিকা থেকে বেছে নিন।'
+          : 'Please enter a new category name or pick one from the list.',
+      );
+      return;
+    }
+
     setUploading(true);
     try {
-      const secureUrl = await uploadProductImageToCloudinary(imageFile);
+      const effectiveSizes =
+        productSizes.length > 0
+          ? productSizes
+          : getDefaultSizesForCategory(resolvedCategory);
+      const rawSpecNote = `সাইজ: ${effectiveSizes.join(', ')}`;
+      const cleanDesc = productDesc.trim();
+
+      const [secureUrl, translated] = await Promise.all([
+        uploadProductImageToCloudinary(imageFile),
+        translateProductText({
+          name: trimmedName,
+          description: cleanDesc,
+          specNote: rawSpecNote,
+          category: resolvedCategory,
+        }),
+      ]);
+
+      const parsedOrig = productOriginalPrice.trim()
+        ? Number(productOriginalPrice)
+        : undefined;
       await createSellerProduct({
         seller,
         name: trimmedName,
         price: numericPrice,
-        category: productCategory,
+        originalPrice:
+          parsedOrig && Number.isFinite(parsedOrig) && parsedOrig > numericPrice
+            ? parsedOrig
+            : undefined,
+        category: resolvedCategory,
+        sizes: effectiveSizes,
+        specNote: rawSpecNote,
         imageUrl: secureUrl,
-        description: productDesc,
+        description: cleanDesc || undefined,
+        nameBn: translated.nameBn,
+        nameEn: translated.nameEn,
+        descriptionBn: cleanDesc ? translated.descriptionBn : undefined,
+        descriptionEn: cleanDesc ? translated.descriptionEn : undefined,
+        specNoteBn: translated.specNoteBn,
+        specNoteEn: translated.specNoteEn,
       });
       resetAddForm();
       showSuccessToast(
-        isBn
-          ? 'পণ্যটি সফলভাবে যুক্ত হয়েছে!'
-          : 'Product added successfully!',
+        translated.translated
+          ? isBn
+            ? 'বাংলা ও ইংরেজিতে অটোমেটিক প্রকাশ হয়েছে!'
+            : 'Published in Bangla & English!'
+          : isBn
+            ? 'পণ্যটি সফলভাবে যুক্ত হয়েছে!'
+            : 'Product added successfully!',
       );
     } catch (err) {
       setFormError(
@@ -340,13 +403,20 @@ export function SellerDashboardView({
       {/* Sticky Top Header */}
       <header className="sticky top-0 z-30 bg-white border-b border-gray-200">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <h1 className="text-base sm:text-lg font-semibold text-[#111827] truncate">
-              {seller.shopName}
-            </h1>
-            <p className="text-[11px] sm:text-xs font-medium text-[#065F46]">
-              {isBn ? 'Oriyelle.com সেলার ড্যাশবোর্ড' : 'Oriyelle.com Seller Dashboard'}
-            </p>
+          <div className="flex items-center gap-2.5 min-w-0">
+            <img
+              src={OFFICIAL_LOGO_URL}
+              alt="Oriyelle.com logo"
+              className="w-8 h-8 object-contain mix-blend-multiply shrink-0"
+            />
+            <div className="min-w-0">
+              <h1 className="text-base sm:text-lg font-semibold text-[#111827] truncate">
+                {seller.shopName}
+              </h1>
+              <p className="text-[11px] sm:text-xs font-medium text-[#065F46]">
+                {isBn ? 'Oriyelle.com সেলার ড্যাশবোর্ড' : 'Oriyelle.com Seller Dashboard'}
+              </p>
+            </div>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
@@ -494,54 +564,132 @@ export function SellerDashboardView({
                         disabled={uploading}
                         value={productPrice}
                         onChange={(e) => setProductPrice(e.target.value)}
-                        placeholder={isBn ? 'যেমন: 650' : 'e.g. 650'}
+                        placeholder={isBn ? 'যেমন: 1350' : 'e.g. 1350'}
                         className="w-full min-h-[46px] px-3.5 py-2.5 text-base font-mono bg-white border border-gray-300 rounded-xl focus:border-[#065F46] focus:outline-none disabled:bg-gray-50"
                       />
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label
-                        htmlFor="seller-product-category"
-                        className="block text-xs font-semibold text-[#111827] mb-1.5"
-                      >
-                        {isBn ? 'ক্যাটাগরি' : 'Category'}
-                      </label>
-                      <select
-                        id="seller-product-category"
-                        disabled={uploading}
-                        value={productCategory}
-                        onChange={(e) => setProductCategory(e.target.value)}
-                        className="w-full min-h-[46px] px-3.5 py-2.5 text-base bg-white border border-gray-300 rounded-xl focus:border-[#065F46] focus:outline-none disabled:bg-gray-50"
-                      >
-                        {CLOTHING_CATEGORIES.map((cat) => (
-                          <option key={cat} value={cat}>
-                            {cat}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+                  <div>
+                    <label
+                      htmlFor="seller-product-original-price"
+                      className="block text-xs font-semibold text-[#111827] mb-1.5"
+                    >
+                      {isBn
+                        ? 'আগের/কাটা দাম (অপশনাল, ছাড়ের জন্য)'
+                        : 'Original Price (Optional, for % OFF badge)'}
+                    </label>
+                    <input
+                      id="seller-product-original-price"
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      disabled={uploading}
+                      value={productOriginalPrice}
+                      onChange={(e) => setProductOriginalPrice(e.target.value)}
+                      placeholder={isBn ? 'যেমন: 1499' : 'e.g. 1499'}
+                      className="w-full min-h-[46px] px-3.5 py-2.5 text-base font-mono bg-white border border-gray-300 rounded-xl focus:border-[#065F46] focus:outline-none disabled:bg-gray-50"
+                    />
+                  </div>
 
-                    <div>
+                  <div className="space-y-2.5">
+                    <label
+                      htmlFor="seller-product-category"
+                      className="block text-xs font-semibold text-[#111827]"
+                    >
+                      {isBn ? 'ক্যাটাগরি *' : 'Category *'}
+                    </label>
+                    <select
+                      id="seller-product-category"
+                      disabled={uploading}
+                      value={productCategory}
+                      onChange={(e) => {
+                        const nextCat = e.target.value;
+                        setProductCategory(nextCat);
+                        if (nextCat !== '__custom__') {
+                          setProductSizes(getDefaultSizesForCategory(nextCat));
+                        }
+                      }}
+                      className="w-full min-h-[46px] px-3.5 py-2.5 text-base bg-white border border-gray-300 rounded-xl focus:border-[#065F46] focus:outline-none disabled:bg-gray-50"
+                    >
+                      {CLOTHING_CATEGORIES.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {localizeCategory(cat, lang)}
+                        </option>
+                      ))}
+                      <option value="__custom__">
+                        {isBn
+                          ? '+ নতুন ক্যাটাগরি তৈরি করুন'
+                          : '+ Create New Category'}
+                      </option>
+                    </select>
+                    {productCategory === '__custom__' && (
+                      <input
+                        type="text"
+                        required
+                        disabled={uploading}
+                        value={customCategory}
+                        onChange={(e) => setCustomCategory(e.target.value)}
+                        placeholder={
+                          isBn
+                            ? 'যেমন: হিজাব, পাঞ্জাবি, ব্যাগ, জুতা'
+                            : 'e.g. Hijab, Panjabi, Bags, Shoes'
+                        }
+                        className="w-full min-h-[46px] px-3.5 py-2.5 text-base bg-white border border-[#065F46] rounded-xl focus:outline-none disabled:bg-gray-50"
+                      />
+                    )}
+                    <p className="text-[11px] text-[#6B7280] leading-relaxed">
+                      {isBn
+                        ? 'প্রকাশ করলেই পণ্যটি অটোমেটিক এই ক্যাটাগরিতে যোগ হবে। হোমপেজের ক্যাটাগরির ছবিগুলো অপরিবর্তিত থাকবে।'
+                        : 'Your product automatically appears in this category. Homepage category cover photos remain unchanged.'}
+                    </p>
+                  </div>
+
+                  {/* Interactive Size Picker */}
+                  <div className="p-3.5 rounded-xl bg-[#F9FAFB] border border-gray-200">
+                    <SizePicker
+                      category={
+                        productCategory === '__custom__'
+                          ? customCategory.trim()
+                          : productCategory
+                      }
+                      selectedSizes={productSizes}
+                      onChange={setProductSizes}
+                      lang={lang}
+                      disabled={uploading}
+                      idPrefix="dashboard"
+                    />
+                  </div>
+
+                  {/* Multi-line Product Description */}
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
                       <label
                         htmlFor="seller-product-desc"
-                        className="block text-xs font-semibold text-[#111827] mb-1.5"
+                        className="block text-xs font-semibold text-[#111827]"
                       >
-                        {isBn ? 'সংক্ষিপ্ত বিবরণ (ঐচ্ছিক)' : 'Short Description (Optional)'}
+                        {isBn
+                          ? 'পণ্যের বিবরণ (যে ভাষাতেই লিখুন)'
+                          : 'Product Description (Bangla or English)'}
                       </label>
-                      <input
-                        id="seller-product-desc"
-                        type="text"
-                        disabled={uploading}
-                        value={productDesc}
-                        onChange={(e) => setProductDesc(e.target.value)}
-                        placeholder={
-                          isBn ? 'কাপড়ের ধরন বা সাইজ তথ্য' : 'Fabric or sizing info'
-                        }
-                        className="w-full min-h-[46px] px-3.5 py-2.5 text-base bg-white border border-gray-300 rounded-xl focus:border-[#065F46] focus:outline-none disabled:bg-gray-50"
-                      />
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#065F46]">
+                        <Languages className="w-3.5 h-3.5 shrink-0" />
+                        <span>{isBn ? 'অটো EN/বাং' : 'Auto EN/BN'}</span>
+                      </span>
                     </div>
+                    <textarea
+                      id="seller-product-desc"
+                      rows={3}
+                      disabled={uploading}
+                      value={productDesc}
+                      onChange={(e) => setProductDesc(e.target.value)}
+                      placeholder={
+                        isBn
+                          ? 'কাপড়ের মান, ফিটিং বা বিশেষ তথ্য লিখুন। বাংলা, ইংরেজি বা বাংলিশে লিখলেই সাইটের ভাষা অনুযায়ী বদলে যাবে।'
+                          : 'Describe fabric, fit, or key details in Bangla, English, or Banglish — it auto-translates for both site languages.'
+                      }
+                      className="w-full px-3.5 py-2.5 text-sm sm:text-base bg-white border border-gray-300 rounded-xl focus:border-[#065F46] focus:outline-none disabled:bg-gray-50 resize-y leading-relaxed"
+                    />
                   </div>
 
                   {/* Image Picker + Preview */}
@@ -629,8 +777,8 @@ export function SellerDashboardView({
                         <Loader2 className="w-4 h-4 animate-spin" />
                         <span>
                           {isBn
-                            ? 'ছবি আপলোড ও সেভ হচ্ছে...'
-                            : 'Uploading image & saving...'}
+                            ? 'আপলোড ও বাংলা-ইংরেজি অনুবাদ হচ্ছে...'
+                            : 'Uploading & auto-translating...'}
                         </span>
                       </>
                     ) : (
@@ -702,14 +850,29 @@ export function SellerDashboardView({
                           />
                           <div className="min-w-0 flex-1 space-y-1">
                             <p className="text-[11px] font-medium text-[#6B7280] truncate">
-                              {item.category}
+                              {localizeCategory(item.category, lang)}
                             </p>
                             <h3 className="text-sm font-semibold text-[#111827] leading-snug line-clamp-2">
-                              {item.name}
+                              {localizeProductName(item.name, lang, item)}
                             </h3>
-                            <p className="text-base font-mono font-bold text-[#065F46]">
-                              {formatBdt(item.price)}
-                            </p>
+                            <div className="flex flex-wrap items-baseline justify-between gap-2">
+                              <p className="text-base font-mono font-bold text-[#065F46] flex items-baseline gap-1.5">
+                                <span>{formatBdt(item.price)}</span>
+                                {item.originalPrice &&
+                                  item.originalPrice > item.price && (
+                                    <span className="text-xs font-normal text-[#6B7280] line-through">
+                                      {formatBdt(item.originalPrice)}
+                                    </span>
+                                  )}
+                              </p>
+                              <a
+                                href={`/product/${encodeURIComponent(item.id)}`}
+                                className="text-[11px] font-semibold text-[#065F46] hover:underline inline-flex items-center gap-1"
+                              >
+                                <ExternalLink className="w-3 h-3" />
+                                <span>{isBn ? 'স্টোরে দেখুন' : 'View'}</span>
+                              </a>
+                            </div>
                           </div>
                         </div>
 

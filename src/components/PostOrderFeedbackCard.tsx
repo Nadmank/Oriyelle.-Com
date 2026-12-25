@@ -55,16 +55,16 @@ export function PostOrderFeedbackCard({
 
   if (submitted) {
     return (
-      <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-5 text-center space-y-1.5">
-        <div className="w-8 h-8 rounded-full bg-emerald-600 text-white flex items-center justify-center mx-auto">
+      <div className="bg-[#F3F4F6] border border-[#1C1E21] rounded-[2px] p-5 text-center space-y-1.5">
+        <div className="w-8 h-8 rounded-[2px] bg-[#E05248] text-white flex items-center justify-center mx-auto">
           <Check className="w-4 h-4" />
         </div>
-        <p className="text-sm font-semibold text-emerald-900">
+        <p className="text-sm font-bold text-[#1A1A1A]">
           {lang === 'bn'
             ? 'ধন্যবাদ! আপনার মূল্যবান মতামত সংরক্ষিত হয়েছে।'
             : 'Thank you! Your feedback has been saved.'}
         </p>
-        <p className="text-xs text-emerald-800">
+        <p className="text-xs text-[#6B7280]">
           {lang === 'bn'
             ? 'আপনার চাহিদা অনুযায়ী খুব শীঘ্রই নতুন সেবা যুক্ত করতে চেষ্টা করবো।'
             : 'We will prioritize the services customers request most.'}
@@ -76,17 +76,17 @@ export function PostOrderFeedbackCard({
   return (
     <form
       onSubmit={handleSubmit}
-      className="bg-[#FAFAFA] border border-zinc-200 rounded-xl p-5 space-y-4 text-left"
+      className="bg-[#F3F4F6] border border-[#E5E7EB] rounded-[2px] p-5 space-y-4 text-left"
     >
       <div className="flex items-start gap-2.5">
-        <MessageSquareHeart className="w-5 h-5 text-[#065F46] shrink-0 mt-0.5" />
+        <MessageSquareHeart className="w-5 h-5 text-[#E05248] shrink-0 mt-0.5" />
         <div className="space-y-0.5">
-          <h3 className="text-sm font-semibold text-[#18181B]">
+          <h3 className="text-sm font-bold text-[#1A1A1A]">
             {lang === 'bn'
               ? 'ভবিষ্যতে Oriyelle.com-এ আপনি আর কোন সেবা বা পণ্য দেখতে চান?'
               : 'What services or products would you like to see next on Oriyelle.com?'}
           </h3>
-          <p className="text-xs text-[#52525B]">
+          <p className="text-xs text-[#6B7280]">
             {lang === 'bn'
               ? 'একাধিক অপশন বেছে নিতে পারেন (ঐচ্ছিক)'
               : 'Select one or more options (optional)'}
@@ -103,10 +103,10 @@ export function PostOrderFeedbackCard({
               type="button"
               aria-pressed={active}
               onClick={() => toggleTopic(opt.id)}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border transition-colors ${
+              className={`inline-flex items-center gap-1.5 px-3 py-2 min-h-[40px] text-xs font-semibold rounded-[2px] border transition-colors ${
                 active
-                  ? 'bg-[#065F46] text-white border-[#065F46]'
-                  : 'bg-white text-[#18181B] border-zinc-200 hover:border-[#065F46]/50'
+                  ? 'bg-[#1C1E21] text-white border-[#1C1E21]'
+                  : 'bg-white text-[#1A1A1A] border-[#E5E7EB] hover:border-[#1C1E21]'
               }`}
             >
               {active && <Check className="w-3.5 h-3.5 shrink-0" />}
@@ -132,7 +132,7 @@ export function PostOrderFeedbackCard({
               ? 'অন্য কোনো পরামর্শ বা পছন্দের পণ্য লিখুন...'
               : 'Any other service or product suggestion...'
           }
-          className="w-full px-3.5 py-2.5 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
+          className="w-full px-3.5 py-2.5 min-h-[44px] text-sm bg-white border border-[#E5E7EB] rounded-[2px] focus:border-[#1C1E21] focus:outline-none"
         />
       </div>
 
@@ -144,7 +144,7 @@ export function PostOrderFeedbackCard({
         <button
           type="submit"
           disabled={saving}
-          className="px-4 py-2 text-xs sm:text-sm font-medium text-white bg-[#18181B] hover:bg-[#27272A] rounded-lg transition-colors disabled:opacity-60"
+          className="px-5 py-2.5 min-h-[40px] text-xs font-bold uppercase tracking-wider text-white bg-[#1C1E21] hover:bg-[#E05248] rounded-[2px] transition-colors disabled:opacity-60"
         >
           {saving
             ? lang === 'bn'

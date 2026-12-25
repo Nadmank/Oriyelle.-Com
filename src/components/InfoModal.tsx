@@ -106,60 +106,60 @@ export function InfoModal({
         className="fixed inset-0 bg-black/45 backdrop-blur-[1px]"
         onClick={onClose}
       />
-      <div className="relative z-10 w-full sm:max-w-lg max-h-[92dvh] overflow-y-auto bg-white rounded-t-2xl sm:rounded-2xl border border-gray-200 shadow-2xl p-5 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-5">
-        <div className="flex items-start justify-between gap-4 pb-3 border-b border-gray-100">
-          <h2 className="font-display text-lg font-semibold text-[#111827]">
+      <div className="relative z-10 w-full sm:max-w-lg max-h-[92dvh] overflow-y-auto bg-white rounded-none sm:rounded-[2px] border border-[#E5E7EB] shadow-2xl p-5 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-5">
+        <div className="flex items-start justify-between gap-4 pb-3 border-b border-[#E5E7EB]">
+          <h2 className="font-display text-lg font-extrabold text-[#1A1A1A]">
             {title}
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label={lang === 'bn' ? 'বন্ধ করুন' : 'Close'}
-            className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#4B5563] hover:text-[#111827] hover:bg-gray-100 rounded-lg"
+            className="min-w-[44px] min-h-[44px] -mr-2 -mt-2 flex items-center justify-center text-[#6B7280] hover:text-[#1A1A1A] hover:bg-[#F3F4F6] rounded-[2px]"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {isSizeGuide ? (
-          <div className="space-y-5 text-xs sm:text-sm text-[#4B5563]">
+          <div className="space-y-5 text-xs sm:text-sm text-[#6B7280]">
             <div className="space-y-2">
-              <h3 className="text-sm font-semibold text-[#111827]">
+              <h3 className="text-sm font-bold text-[#1A1A1A]">
                 {lang === 'bn'
                   ? 'শার্ট, টি-শার্ট ও শীতের পোশাক (ইঞ্চি)'
                   : 'Shirts, T-Shirts & Winter Wear (inches)'}
               </h3>
-              <div className="border border-gray-200 rounded-lg overflow-hidden">
+              <div className="border border-[#E5E7EB] rounded-[2px] overflow-hidden">
                 <table className="w-full text-left">
-                  <thead className="bg-[#F9FAFB] text-[#111827]">
+                  <thead className="bg-[#F3F4F6] text-[#1A1A1A]">
                     <tr>
-                      <th className="px-3 py-2 font-semibold">Size</th>
-                      <th className="px-3 py-2 font-semibold">
+                      <th className="px-3 py-2 font-bold">Size</th>
+                      <th className="px-3 py-2 font-bold">
                         {lang === 'bn' ? 'বুক (Chest)' : 'Chest'}
                       </th>
-                      <th className="px-3 py-2 font-semibold">
+                      <th className="px-3 py-2 font-bold">
                         {lang === 'bn' ? 'লম্বা (Length)' : 'Length'}
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-100 font-mono tabular-nums">
+                  <tbody className="divide-y divide-[#E5E7EB] font-mono tabular-nums">
                     <tr>
-                      <td className="px-3 py-2 font-semibold text-[#111827]">M</td>
+                      <td className="px-3 py-2 font-bold text-[#1A1A1A]">M</td>
                       <td className="px-3 py-2">38–40"</td>
                       <td className="px-3 py-2">27"</td>
                     </tr>
                     <tr>
-                      <td className="px-3 py-2 font-semibold text-[#111827]">L</td>
+                      <td className="px-3 py-2 font-bold text-[#1A1A1A]">L</td>
                       <td className="px-3 py-2">40–42"</td>
                       <td className="px-3 py-2">28"</td>
                     </tr>
                     <tr>
-                      <td className="px-3 py-2 font-semibold text-[#111827]">XL</td>
+                      <td className="px-3 py-2 font-bold text-[#1A1A1A]">XL</td>
                       <td className="px-3 py-2">42–44"</td>
                       <td className="px-3 py-2">29"</td>
                     </tr>
                     <tr>
-                      <td className="px-3 py-2 font-semibold text-[#111827]">XXL</td>
+                      <td className="px-3 py-2 font-bold text-[#1A1A1A]">XXL</td>
                       <td className="px-3 py-2">44–46"</td>
                       <td className="px-3 py-2">30"</td>
                     </tr>
@@ -169,18 +169,18 @@ export function InfoModal({
             </div>
 
             <div className="space-y-2">
-              <h3 className="text-sm font-semibold text-[#111827]">
+              <h3 className="text-sm font-bold text-[#1A1A1A]">
                 {lang === 'bn'
                   ? 'ছেলেদের প্যান্ট (ওয়েস্ট মাপ)'
                   : "Men's Pants (Waist Size)"}
               </h3>
-              <p className="font-mono text-xs sm:text-sm text-[#111827] bg-[#F9FAFB] border border-gray-200 rounded-lg px-3.5 py-2.5">
+              <p className="font-mono text-xs sm:text-sm text-[#1A1A1A] bg-[#F3F4F6] border border-[#E5E7EB] rounded-[2px] px-3.5 py-2.5">
                 30 · 32 · 34 · 36 (Regular / Slim Fit, Length 39–41")
               </p>
             </div>
 
             <div className="space-y-2">
-              <h3 className="text-sm font-semibold text-[#111827]">
+              <h3 className="text-sm font-bold text-[#1A1A1A]">
                 {lang === 'bn'
                   ? 'ওড়না ও গজ কাপড়ের ধারণা'
                   : 'Orna & Yardage Fabric Guide'}
@@ -200,7 +200,7 @@ export function InfoModal({
             </div>
           </div>
         ) : (
-          <div className="space-y-3 text-sm text-[#4B5563] leading-relaxed">
+          <div className="space-y-3 text-sm text-[#6B7280] leading-relaxed">
             {POLICY_COPY[kind][lang].body.map((para, i) => (
               <p key={i}>{para}</p>
             ))}
@@ -212,7 +212,7 @@ export function InfoModal({
             <button
               type="button"
               onClick={onReportIssue}
-              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 py-2.5 text-sm font-semibold text-[#065F46] bg-[#ECFDF5] border border-[#065F46]/25 hover:bg-[#D1FAE5] rounded-lg transition-colors"
+              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 py-2.5 text-xs font-bold uppercase tracking-wider text-[#1A1A1A] bg-white border border-[#1C1E21] hover:bg-[#1C1E21] hover:text-white rounded-[2px] transition-colors"
             >
               <MessageCircle className="w-4 h-4 shrink-0" />
               <span>
@@ -225,7 +225,7 @@ export function InfoModal({
           <button
             type="button"
             onClick={onClose}
-            className="w-full min-h-[44px] py-2.5 text-sm font-semibold text-white bg-[#065F46] hover:bg-[#064E3B] rounded-lg transition-colors"
+            className="w-full min-h-[44px] py-2.5 text-xs font-bold uppercase tracking-wider text-white bg-[#E05248] hover:bg-[#C9433A] rounded-[2px] transition-colors"
           >
             {lang === 'bn' ? 'বুঝেছি' : 'Got it'}
           </button>

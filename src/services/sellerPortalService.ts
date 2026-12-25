@@ -221,7 +221,7 @@ export async function loginSeller(
       shopName:
         typeof data.shopName === 'string' && data.shopName.trim()
           ? data.shopName.trim()
-          : 'Oriyelle Shop',
+          : 'Oriyelle.com Shop',
       phone: normalizedPhone,
     };
   } catch (error) {
@@ -256,13 +256,21 @@ export function subscribeSellerProducts(
             ? data.shopName.trim()
             : typeof data.sellerName === 'string' && data.sellerName.trim()
               ? data.sellerName.trim()
-              : 'Oriyelle Shop';
+              : 'Oriyelle.com Shop';
         return {
           id: d.id,
           name:
             typeof data.name === 'string' && data.name.trim()
               ? data.name.trim()
               : 'পণ্য',
+          nameBn:
+            typeof data.nameBn === 'string' && data.nameBn.trim()
+              ? data.nameBn.trim()
+              : undefined,
+          nameEn:
+            typeof data.nameEn === 'string' && data.nameEn.trim()
+              ? data.nameEn.trim()
+              : undefined,
           sellerName: shopName,
           sellerId:
             typeof data.sellerId === 'string' ? data.sellerId : sellerId,
@@ -278,8 +286,34 @@ export function subscribeSellerProducts(
             ? data.colors.filter((c): c is string => typeof c === 'string')
             : ['স্ট্যান্ডার্ড'],
           price: Math.max(0, Number(data.price) || 0),
+          originalPrice:
+            typeof data.originalPrice === 'number' &&
+            Number.isFinite(data.originalPrice) &&
+            data.originalPrice > 0
+              ? Math.round(data.originalPrice)
+              : undefined,
           description:
             typeof data.description === 'string' ? data.description : '',
+          descriptionBn:
+            typeof data.descriptionBn === 'string' && data.descriptionBn.trim()
+              ? data.descriptionBn.trim()
+              : undefined,
+          descriptionEn:
+            typeof data.descriptionEn === 'string' && data.descriptionEn.trim()
+              ? data.descriptionEn.trim()
+              : undefined,
+          specNote:
+            typeof data.specNote === 'string' && data.specNote.trim()
+              ? data.specNote.trim()
+              : undefined,
+          specNoteBn:
+            typeof data.specNoteBn === 'string' && data.specNoteBn.trim()
+              ? data.specNoteBn.trim()
+              : undefined,
+          specNoteEn:
+            typeof data.specNoteEn === 'string' && data.specNoteEn.trim()
+              ? data.specNoteEn.trim()
+              : undefined,
           imageUrl: typeof data.imageUrl === 'string' ? data.imageUrl : '',
           availability:
             data.availability === 'Out of Stock' ? 'Out of Stock' : 'Available',
@@ -302,13 +336,100 @@ export function subscribeSellerProducts(
   );
 }
 
+export interface TranslatedProductFields {
+  translated: boolean;
+  nameBn: string;
+  nameEn: string;
+  descriptionBn: string;
+  descriptionEn: string;
+  specNoteBn: string;
+  specNoteEn: string;
+}
+
+export async function translateProductText(input: {
+  name: string;
+  description?: string;
+  specNote?: string;
+  category: string;
+}): Promise<TranslatedProductFields> {
+  const cleanName = input.name.trim();
+  const cleanDesc = (input.description || '').trim();
+  const cleanSpec = (input.specNote || '').trim();
+
+  try {
+    const response = await fetch('/api/translate-product', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        name: cleanName,
+        description: cleanDesc,
+        specNote: cleanSpec,
+        category: input.category,
+      }),
+    });
+
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
+    }
+
+    const data = (await response.json()) as Record<string, unknown>;
+    return {
+      translated: true,
+      nameBn:
+        typeof data.nameBn === 'string' && data.nameBn.trim()
+          ? data.nameBn.trim()
+          : cleanName,
+      nameEn:
+        typeof data.nameEn === 'string' && data.nameEn.trim()
+          ? data.nameEn.trim()
+          : cleanName,
+      descriptionBn:
+        typeof data.descriptionBn === 'string'
+          ? data.descriptionBn.trim()
+          : cleanDesc,
+      descriptionEn:
+        typeof data.descriptionEn === 'string'
+          ? data.descriptionEn.trim()
+          : cleanDesc,
+      specNoteBn:
+        typeof data.specNoteBn === 'string'
+          ? data.specNoteBn.trim()
+          : cleanSpec,
+      specNoteEn:
+        typeof data.specNoteEn === 'string'
+          ? data.specNoteEn.trim()
+          : cleanSpec,
+    };
+  } catch {
+    // Graceful fallback if static hosting has no /api/translate-product server
+    return {
+      translated: false,
+      nameBn: cleanName,
+      nameEn: cleanName,
+      descriptionBn: cleanDesc,
+      descriptionEn: cleanDesc,
+      specNoteBn: cleanSpec,
+      specNoteEn: cleanSpec,
+    };
+  }
+}
+
 export interface CreateSellerProductInput {
   seller: SellerSession;
   name: string;
   price: number;
+  originalPrice?: number;
   category: string;
   imageUrl: string;
   description?: string;
+  sizes?: string[];
+  specNote?: string;
+  nameBn?: string;
+  nameEn?: string;
+  descriptionBn?: string;
+  descriptionEn?: string;
+  specNoteBn?: string;
+  specNoteEn?: string;
 }
 
 /**
@@ -322,6 +443,12 @@ export async function createSellerProduct(
   const cleanName = input.name.trim();
   const cleanShopName = input.seller.shopName.trim();
   const cleanPrice = Math.max(1, Math.round(input.price));
+  const cleanOriginalPrice =
+    typeof input.originalPrice === 'number' &&
+    Number.isFinite(input.originalPrice) &&
+    Math.round(input.originalPrice) > cleanPrice
+      ? Math.round(input.originalPrice)
+      : undefined;
   const cleanCategory = input.category.trim() || 'ছেলেদের পোশাক';
 
   const isYardage = cleanCategory === 'থান/গজ কাপড়';
@@ -330,18 +457,38 @@ export async function createSellerProduct(
     : cleanCategory === 'মেয়েদের ওড়না'
       ? ['২.৫ গজ দৈর্ঘ্য']
       : ['M', 'L', 'XL'];
+  const cleanSizes = Array.isArray(input.sizes)
+    ? input.sizes.map((s) => s.trim()).filter(Boolean)
+    : [];
+  const finalSizes = cleanSizes.length > 0 ? cleanSizes : defaultSizes;
+  const cleanDesc =
+    input.description?.trim() || `${cleanShopName} থেকে সংগৃহীত মানসম্মত পণ্য।`;
+  const cleanSpecNote =
+    input.specNote?.trim() || `সাইজ: ${finalSizes.join(', ')}`;
 
   try {
     const docRef = await addDoc(collection(db, CLOTHING_COLLECTION), {
       name: cleanName,
+      ...(input.nameBn?.trim() ? {nameBn: input.nameBn.trim()} : {}),
+      ...(input.nameEn?.trim() ? {nameEn: input.nameEn.trim()} : {}),
       price: cleanPrice,
+      ...(cleanOriginalPrice ? {originalPrice: cleanOriginalPrice} : {}),
       category: cleanCategory,
       imageUrl: input.imageUrl,
-      description:
-        input.description?.trim() || `${cleanShopName} থেকে সংগৃহীত মানসম্মত পণ্য।`,
-      sizes: defaultSizes,
+      description: cleanDesc,
+      ...(input.descriptionBn?.trim()
+        ? {descriptionBn: input.descriptionBn.trim()}
+        : {}),
+      ...(input.descriptionEn?.trim()
+        ? {descriptionEn: input.descriptionEn.trim()}
+        : {}),
+      specNote: cleanSpecNote,
+      ...(input.specNoteBn?.trim() ? {specNoteBn: input.specNoteBn.trim()} : {}),
+      ...(input.specNoteEn?.trim() ? {specNoteEn: input.specNoteEn.trim()} : {}),
+      sizes: finalSizes,
       colors: ['স্ট্যান্ডার্ড'],
       availability: 'Available',
+      collectionTag: 'new',
       sellerId: input.seller.sellerId,
       shopName: cleanShopName,
       // Compatibility field strictly populated with PUBLIC shopName (never private name/phone)
@@ -349,6 +496,119 @@ export async function createSellerProduct(
       createdAt: serverTimestamp(),
     });
     return docRef.id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, CLOTHING_COLLECTION);
+  }
+}
+
+export interface CreateQuickSellerProductInput {
+  sellerName: string;
+  phone?: string;
+  shopName: string;
+  name: string;
+  price: number;
+  originalPrice?: number;
+  category: string;
+  imageUrl: string;
+  description?: string;
+  sizes?: string[];
+  specNote?: string;
+  nameBn?: string;
+  nameEn?: string;
+  descriptionBn?: string;
+  descriptionEn?: string;
+  specNoteBn?: string;
+  specNoteEn?: string;
+}
+
+export async function createQuickSellerProduct(
+  input: CreateQuickSellerProductInput,
+): Promise<{productId: string; shopName: string}> {
+  const cleanSellerName = input.sellerName.trim();
+  const cleanShopName = input.shopName.trim();
+  const rawPhone = (input.phone || '').trim();
+  const cleanName = input.name.trim();
+  const cleanPrice = Math.max(1, Math.round(input.price));
+  const cleanOriginalPrice =
+    typeof input.originalPrice === 'number' &&
+    Number.isFinite(input.originalPrice) &&
+    Math.round(input.originalPrice) > cleanPrice
+      ? Math.round(input.originalPrice)
+      : undefined;
+  const cleanCategory = input.category.trim() || 'ছেলেদের পোশাক';
+
+  if (!cleanSellerName) {
+    throw new Error('সেলারের নাম লিখুন। / Please enter seller name.');
+  }
+  if (!cleanShopName) {
+    throw new Error('সেলার শপের নাম লিখুন। / Please enter shop name.');
+  }
+  if (rawPhone && !isValidBdPhone(rawPhone)) {
+    throw new Error(
+      'সঠিক ১১ ডিজিটের ফোন নম্বর দিন অথবা ফাঁকা রাখুন। / Enter a valid 11-digit BD phone or leave blank.',
+    );
+  }
+  if (!cleanName) {
+    throw new Error('পণ্যের নাম লিখুন। / Please enter product name.');
+  }
+  if (!input.imageUrl.startsWith('https://res.cloudinary.com/')) {
+    throw new Error(
+      'ছবিটি Cloudinary-তে আপলোড হয়নি। আবার চেষ্টা করুন। / Image must be uploaded to Cloudinary first.',
+    );
+  }
+
+  const slug = cleanShopName
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 32);
+  const sellerId = `quick_${slug || 'shop'}`;
+
+  const isYardage = cleanCategory === 'থান/গজ কাপড়';
+  const defaultSizes = isYardage
+    ? ['২.৫ গজ দৈর্ঘ্য']
+    : cleanCategory === 'মেয়েদের ওড়না'
+      ? ['২.৫ গজ দৈর্ঘ্য']
+      : ['M', 'L', 'XL'];
+  const cleanSizes = Array.isArray(input.sizes)
+    ? input.sizes.map((s) => s.trim()).filter(Boolean)
+    : [];
+  const finalSizes = cleanSizes.length > 0 ? cleanSizes : defaultSizes;
+  const cleanDesc =
+    input.description?.trim() || `${cleanShopName} থেকে সংগৃহীত মানসম্মত পণ্য।`;
+  const cleanSpecNote =
+    input.specNote?.trim() || `সাইজ: ${finalSizes.join(', ')}`;
+
+  try {
+    const docRef = await addDoc(collection(db, CLOTHING_COLLECTION), {
+      name: cleanName,
+      ...(input.nameBn?.trim() ? {nameBn: input.nameBn.trim()} : {}),
+      ...(input.nameEn?.trim() ? {nameEn: input.nameEn.trim()} : {}),
+      price: cleanPrice,
+      ...(cleanOriginalPrice ? {originalPrice: cleanOriginalPrice} : {}),
+      category: cleanCategory,
+      imageUrl: input.imageUrl,
+      description: cleanDesc,
+      ...(input.descriptionBn?.trim()
+        ? {descriptionBn: input.descriptionBn.trim()}
+        : {}),
+      ...(input.descriptionEn?.trim()
+        ? {descriptionEn: input.descriptionEn.trim()}
+        : {}),
+      specNote: cleanSpecNote,
+      ...(input.specNoteBn?.trim() ? {specNoteBn: input.specNoteBn.trim()} : {}),
+      ...(input.specNoteEn?.trim() ? {specNoteEn: input.specNoteEn.trim()} : {}),
+      sizes: finalSizes,
+      colors: ['স্ট্যান্ডার্ড'],
+      availability: 'Available',
+      collectionTag: 'new',
+      sellerId,
+      shopName: cleanShopName,
+      // Zero Data-Leak Rule: Public cards show shopName only (never private seller name/phone)
+      sellerName: cleanShopName,
+      createdAt: serverTimestamp(),
+    });
+    return {productId: docRef.id, shopName: cleanShopName};
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, CLOTHING_COLLECTION);
   }

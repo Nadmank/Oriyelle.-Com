@@ -69,6 +69,7 @@ export const DEFAULT_DELIVERY_AREA_ID: DeliveryAreaId = 'chowrasta_3_8';
 export const CLOTHING_CATEGORY_FILTERS = [
   'সব',
   'শীতের পোশাক',
+  'মেয়েদের শীতের গেঞ্জি',
   'ছেলেদের পোশাক',
   'মেয়েদের ওড়না',
   'থান/গজ কাপড়',
@@ -79,6 +80,7 @@ export const CLOTHING_CATEGORY_FILTERS = [
 
 export const CLOTHING_CATEGORIES = [
   'শীতের পোশাক',
+  'মেয়েদের শীতের গেঞ্জি',
   'ছেলেদের পোশাক',
   'মেয়েদের ওড়না',
   'থান/গজ কাপড়',
@@ -192,12 +194,14 @@ export const DEFAULT_OFFER_SETTINGS: OfferSettings = {
   minItems: 2,
   mode: 'manual',
   value: 0,
-  noteBn: 'অর্ডার কনফার্ম করার সময় সেলার সেরা ডিসকাউন্ট জানিয়ে দেবেন।',
+  noteBn: '২টি বা তার বেশি পণ্য অর্ডার করলে ডেলিভারি চার্জ সম্পূর্ণ ফ্রি!',
 };
 
 export interface ClothingItem {
   id: string;
   name: string;
+  nameBn?: string;
+  nameEn?: string;
   sellerName: string;
   sellerId?: string;
   shopName?: string;
@@ -205,12 +209,17 @@ export interface ClothingItem {
   sizes: string[];
   colors: string[];
   price: number;
+  originalPrice?: number;
   description: string;
+  descriptionBn?: string;
+  descriptionEn?: string;
   imageUrl: string;
   availability: ClothingAvailability;
   createdAt: string;
   collectionTag?: ClothingCollectionTag;
   specNote?: string;
+  specNoteBn?: string;
+  specNoteEn?: string;
   // থান/গজ কাপড়ের তথ্য
   widthInfo?: string;
   fabricType?: string;

@@ -43,6 +43,30 @@ export function formatBdt(amount: number): string {
   return `৳${Math.round(amount).toLocaleString('en-IN')}`;
 }
 
+export function getDiscountPercent(
+  price: number,
+  originalPrice?: number,
+): number {
+  if (
+    typeof originalPrice !== 'number' ||
+    !Number.isFinite(originalPrice) ||
+    originalPrice <= price ||
+    price <= 0
+  ) {
+    return 0;
+  }
+  return Math.round(((originalPrice - price) / originalPrice) * 100);
+}
+
+export function formatDiscountLabel(percent: number, lang: 'bn' | 'en'): string {
+  if (percent <= 0) return '';
+  if (lang === 'bn') {
+    const bnDigits = String(percent).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[Number(d)]);
+    return `${bnDigits}% ছাড়`;
+  }
+  return `${percent}% OFF`;
+}
+
 export function getMinDeliveryDate(): string {
   const tomorrow = new Date();
   tomorrow.setDate(tomorrow.getDate() + 1);

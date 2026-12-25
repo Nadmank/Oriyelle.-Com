@@ -1,5 +1,5 @@
 import {useMemo, useState} from 'react';
-import {ArrowLeft, MapPin, Phone, Search, ShoppingBag} from 'lucide-react';
+import {ArrowLeft, MapPin, Phone, Search, ShoppingBag, Star} from 'lucide-react';
 import {
   CLOTHING_CATEGORY_FILTERS,
   KIDS_AGE_FILTERS,
@@ -22,7 +22,11 @@ import {
   localizeTailor,
   localizeTailorDisclaimer,
 } from '../i18n/catalogText';
-import {formatBdt} from '../utils/imageUtils';
+import {
+  formatBdt,
+  formatDiscountLabel,
+  getDiscountPercent,
+} from '../utils/imageUtils';
 import {CatalogImage} from './CatalogImage';
 
 interface ClothingCatalogProps {
@@ -59,6 +63,22 @@ export function ClothingCatalog({
   const isYardageTab = selectedCategory === 'থান/গজ কাপড়';
   const isKidsTab = selectedCategory === 'বাচ্চাদের পোশাক';
 
+  const categoryTabs = useMemo(() => {
+    const base: string[] = [...CLOTHING_CATEGORY_FILTERS];
+    const seen = new Set<string>(base);
+    for (const item of clothing) {
+      const cat = item.category?.trim();
+      if (cat && !seen.has(cat)) {
+        seen.add(cat);
+        base.push(cat);
+      }
+    }
+    if (selectedCategory && selectedCategory !== 'সব' && !seen.has(selectedCategory)) {
+      base.push(selectedCategory);
+    }
+    return base;
+  }, [clothing, selectedCategory]);
+
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return clothing.filter((item) => {
@@ -75,7 +95,8 @@ export function ClothingCatalog({
       const publicShop = item.shopName || item.sellerName;
       return (
         item.name.toLowerCase().includes(q) ||
-        localizeProductName(item.name, 'en').toLowerCase().includes(q) ||
+        localizeProductName(item.name, 'en', item).toLowerCase().includes(q) ||
+        localizeProductName(item.name, 'bn', item).toLowerCase().includes(q) ||
         publicShop.toLowerCase().includes(q) ||
         localizeShopName(publicShop, 'en').toLowerCase().includes(q) ||
         item.category.toLowerCase().includes(q) ||
@@ -108,42 +129,42 @@ export function ClothingCatalog({
         <button
           type="button"
           onClick={onBackHome}
-          className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-[#4B5563] hover:text-[#111827] transition-colors py-1"
+          className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-[#6B7280] hover:text-[#1A1A1A] transition-colors py-1"
         >
           <ArrowLeft className="w-4 h-4" />
           {lang === 'bn' ? 'হোমপেজে ফিরুন' : 'Back to Home'}
         </button>
 
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 sm:gap-4">
-          <div className="space-y-1">
-            <h1 className="font-display text-xl sm:text-3xl font-semibold text-[#111827]">
+          <div key={selectedCategory} className="space-y-1 animate-fade-up-fast">
+            <h1 className="font-display text-xl sm:text-3xl font-extrabold text-[#1A1A1A] tracking-tight">
               {selectedCategory === 'সব'
                 ? lang === 'bn'
                   ? 'সব পোশাক ও কাপড়'
                   : 'All Clothing & Fabrics'
                 : localizeCategory(selectedCategory, lang)}
             </h1>
-            <p className="text-xs sm:text-sm text-[#4B5563]">
+            <p className="text-xs sm:text-sm text-[#6B7280]">
               {filteredItems.length}{' '}
               {lang === 'bn' ? 'টি পণ্য পাওয়া গেছে' : 'items available'}
             </p>
           </div>
 
           <div className="relative w-full md:w-72">
-            <Search className="w-4 h-4 text-[#4B5563] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-[#6B7280] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder={t.searchPlaceholder}
-              className="w-full pl-9 pr-3 py-2.5 min-h-[44px] text-base sm:text-sm bg-white border border-gray-200 rounded-lg focus:border-[#065F46] focus:outline-none"
+              className="w-full pl-9 pr-3 py-2.5 min-h-[44px] text-base sm:text-sm bg-[#F3F4F6] border border-[#E5E7EB] rounded-[2px] focus:bg-white focus:border-[#1C1E21] focus:outline-none"
             />
           </div>
         </div>
 
-        {/* Category Filter Tabs */}
+        {/* Category Filter Tabs (includes standard + any seller-added categories automatically) */}
         <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4 sm:mx-0 sm:px-0">
-          {CLOTHING_CATEGORY_FILTERS.map((cat) => {
+          {categoryTabs.map((cat) => {
             const active = selectedCategory === cat;
             return (
               <button
@@ -155,10 +176,10 @@ export function ClothingCatalog({
                     setSelectedKidsAge('সব বয়স');
                   }
                 }}
-                className={`px-3.5 py-2 min-h-[40px] text-xs sm:text-sm font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
+                className={`px-4 py-2 min-h-[40px] text-xs sm:text-sm font-semibold rounded-[2px] border transition-colors whitespace-nowrap shrink-0 ${
                   active
-                    ? 'bg-[#065F46] text-white border-[#065F46]'
-                    : 'bg-white text-[#4B5563] border-gray-200 hover:text-[#111827] hover:border-gray-300'
+                    ? 'bg-[#1C1E21] text-white border-[#1C1E21]'
+                    : 'bg-white text-[#1A1A1A] border-[#E5E7EB] hover:border-[#1C1E21]'
                 }`}
               >
                 {localizeCategory(cat, lang)}
@@ -177,10 +198,10 @@ export function ClothingCatalog({
                   key={age}
                   type="button"
                   onClick={() => setSelectedKidsAge(age)}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap ${
+                  className={`px-3 py-1.5 min-h-[36px] text-xs font-semibold rounded-[2px] border transition-colors whitespace-nowrap ${
                     active
-                      ? 'bg-[#111827] text-white border-[#111827]'
-                      : 'bg-white text-[#4B5563] border-gray-200 hover:border-gray-400'
+                      ? 'bg-[#E05248] text-white border-[#E05248]'
+                      : 'bg-white text-[#6B7280] border-[#E5E7EB] hover:border-[#1C1E21]'
                   }`}
                 >
                   {localizeKidsAge(age, lang)}
@@ -193,41 +214,36 @@ export function ClothingCatalog({
 
       {/* Product Grid: 2 cols mobile, 4 cols desktop, uniform 1:1 square images */}
       {loading ? (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-6">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-6">
           {Array.from({length: 8}).map((_, i) => (
-            <div
-              key={i}
-              className="bg-white border border-gray-200 rounded-xl overflow-hidden animate-pulse"
-            >
-              <div className="aspect-square bg-gray-200" />
-              <div className="p-2.5 sm:p-4 space-y-2.5">
-                <div className="h-4 bg-gray-200 rounded w-3/4" />
-                <div className="h-4 bg-gray-200 rounded w-1/3" />
-                <div className="h-9 bg-gray-200 rounded" />
-              </div>
+            <div key={i} className="bg-white animate-pulse space-y-2.5">
+              <div className="aspect-square bg-[#F3F4F6]" />
+              <div className="h-3 bg-gray-200 w-1/3" />
+              <div className="h-4 bg-gray-200 w-3/4" />
+              <div className="h-9 bg-gray-200 w-full" />
             </div>
           ))}
         </div>
       ) : error ? (
-        <div className="bg-white border border-red-200 rounded-xl p-10 text-center space-y-3">
-          <p className="text-base font-semibold text-[#111827]">
+        <div className="bg-white border border-red-200 rounded-[2px] p-10 text-center space-y-3">
+          <p className="text-base font-bold text-[#1A1A1A]">
             {t.loadErrorTitle}
           </p>
-          <p className="text-sm text-[#4B5563]">{error}</p>
+          <p className="text-sm text-[#6B7280]">{error}</p>
           <button
             type="button"
             onClick={() => void onRetry()}
-            className="px-5 py-2.5 text-sm font-semibold text-white bg-[#065F46] hover:bg-[#064E3B] rounded-lg"
+            className="px-5 py-2.5 min-h-[44px] text-xs font-bold uppercase tracking-wider text-white bg-[#E05248] hover:bg-[#C9433A] rounded-[2px]"
           >
             {t.retryBtn}
           </button>
         </div>
       ) : filteredItems.length === 0 ? (
-        <div className="bg-white border border-gray-200 rounded-xl p-12 text-center space-y-3">
-          <p className="text-base font-semibold text-[#111827]">
+        <div className="bg-white border border-[#E5E7EB] rounded-[2px] p-12 text-center space-y-3">
+          <p className="text-base font-bold text-[#1A1A1A]">
             {t.emptyTitle}
           </p>
-          <p className="text-sm text-[#4B5563]">{t.emptyBody}</p>
+          <p className="text-sm text-[#6B7280]">{t.emptyBody}</p>
           <button
             type="button"
             onClick={() => {
@@ -235,42 +251,59 @@ export function ClothingCatalog({
               onSearchChange('');
               setSelectedKidsAge('সব বয়স');
             }}
-            className="px-4 py-2 text-xs sm:text-sm font-medium text-[#065F46] bg-[#ECFDF5] border border-[#065F46]/25 rounded-lg"
+            className="px-5 py-2.5 min-h-[44px] text-xs font-bold uppercase tracking-wider text-[#1A1A1A] bg-white border border-[#1C1E21] hover:bg-[#1C1E21] hover:text-white rounded-[2px] transition-colors"
           >
             {t.resetFilters}
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-6">
+        <div
+          key={`${selectedCategory}-${selectedKidsAge}`}
+          className="grid grid-cols-2 lg:grid-cols-4 gap-x-3.5 gap-y-8 sm:gap-6 animate-fade-up-fast"
+        >
           {filteredItems.map((item) => {
             const isAvailable = item.availability === 'Available';
             const isFabric = item.category === 'থান/গজ কাপড়';
+            const discountPercent = isAvailable
+              ? getDiscountPercent(item.price, item.originalPrice)
+              : 0;
             return (
-              <article
-                key={item.id}
-                className="group flex flex-col bg-white border border-gray-200 rounded-xl overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md"
-              >
+              <article key={item.id} className="group flex flex-col bg-white">
                 <button
                   type="button"
                   onClick={() => handleOpenProduct(item)}
-                  className="relative aspect-square w-full bg-[#F3F4F6] overflow-hidden text-left block"
+                  className="relative aspect-square w-full bg-[#F3F4F6] overflow-hidden text-left block rounded-none"
                 >
                   <CatalogImage
                     src={item.imageUrl}
-                    alt={localizeProductName(item.name, lang)}
-                    fallbackTitle={localizeProductName(item.name, lang)}
-                    className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                    alt={localizeProductName(item.name, lang, item)}
+                    fallbackTitle={localizeProductName(item.name, lang, item)}
+                    className="w-full h-full object-cover card-img-zoom"
                   />
-                  {!isAvailable && (
-                    <span className="absolute top-2.5 left-2.5 px-2 py-0.5 text-[10px] font-medium bg-[#111827]/90 text-white rounded-sm">
+                  {!isAvailable ? (
+                    <span className="absolute top-2.5 left-2.5 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-[#1C1E21] text-white rounded-none">
                       {t.outOfStockLabel}
                     </span>
+                  ) : (
+                    discountPercent > 0 && (
+                      <span className="absolute top-2.5 left-2.5 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-[#E05248] text-white rounded-none">
+                        {formatDiscountLabel(discountPercent, lang)}
+                      </span>
+                    )
                   )}
                 </button>
 
-                <div className="p-2.5 sm:p-4 flex flex-col flex-1 gap-2 sm:gap-2.5">
+                <div className="pt-3 flex flex-col flex-1 gap-1.5">
                   <div className="flex-1 space-y-1">
-                    <p className="text-[11px] text-[#4B5563] truncate">
+                    <div
+                      className="flex items-center gap-0.5 text-amber-400"
+                      aria-hidden="true"
+                    >
+                      {[0, 1, 2, 3, 4].map((s) => (
+                        <Star key={s} className="w-3 h-3 fill-current" />
+                      ))}
+                    </div>
+                    <p className="text-[11px] text-[#6B7280] truncate">
                       {localizeShopName(item.shopName || item.sellerName, lang)}
                     </p>
                     <button
@@ -278,38 +311,45 @@ export function ClothingCatalog({
                       onClick={() => handleOpenProduct(item)}
                       className="text-left w-full"
                     >
-                      <h2 className="text-[13px] sm:text-[15px] font-semibold text-[#111827] leading-snug line-clamp-2 group-hover:text-[#065F46] transition-colors">
-                        {localizeProductName(item.name, lang)}
+                      <h2 className="text-[13px] sm:text-[15px] font-bold text-[#1A1A1A] leading-snug line-clamp-2 group-hover:text-[#E05248] transition-colors">
+                        {localizeProductName(item.name, lang, item)}
                       </h2>
                     </button>
                     {item.specNote && (
-                      <p className="text-[11px] sm:text-xs text-[#4B5563] truncate">
-                        {localizeSpecNote(item.specNote, lang)}
+                      <p className="text-[11px] sm:text-xs text-[#6B7280] truncate">
+                        {localizeSpecNote(item.specNote, lang, item)}
                       </p>
                     )}
-                    <p className="font-mono text-sm sm:text-[15px] font-semibold text-[#065F46] tabular-nums">
-                      {formatBdt(item.price)}
-                      {isFabric && (
-                        <span className="text-[11px] font-sans font-normal text-[#4B5563]">
-                          {t.perYardSuffix}
+                    <p className="font-mono text-sm sm:text-[15px] font-semibold text-[#1A1A1A] tabular-nums flex flex-wrap items-baseline gap-x-2">
+                      <span>
+                        {formatBdt(item.price)}
+                        {isFabric && (
+                          <span className="text-[11px] font-sans font-normal text-[#6B7280]">
+                            {t.perYardSuffix}
+                          </span>
+                        )}
+                      </span>
+                      {discountPercent > 0 && item.originalPrice && (
+                        <span className="text-xs font-normal text-[#6B7280] line-through tabular-nums">
+                          {formatBdt(item.originalPrice)}
                         </span>
                       )}
                     </p>
                   </div>
 
                   {isAvailable ? (
-                    <div className="flex flex-col gap-1.5 sm:gap-2">
+                    <div className="flex flex-col gap-1.5 pt-1.5">
                       <button
                         type="button"
                         onClick={() => handleOpenProduct(item)}
-                        className="w-full min-h-[40px] inline-flex items-center justify-center py-2 px-2.5 sm:px-3 text-xs sm:text-sm font-semibold rounded-lg bg-[#065F46] hover:bg-[#064E3B] text-white transition-colors whitespace-nowrap"
+                        className="btn-cta-lift w-full min-h-[40px] inline-flex items-center justify-center py-2 px-2.5 text-xs font-bold tracking-wide rounded-[2px] bg-[#E05248] hover:bg-[#C9433A] text-white whitespace-nowrap"
                       >
-                        {lang === 'bn' ? 'এখনই কিনুন' : 'Buy Now'}
+                        {lang === 'bn' ? 'অর্ডার করুন' : 'Order Now'}
                       </button>
                       <button
                         type="button"
                         onClick={() => addToCart({item})}
-                        className="w-full min-h-[40px] inline-flex items-center justify-center gap-1.5 py-2 px-2 sm:px-3 text-[11px] sm:text-sm font-medium rounded-lg border border-[#065F46] text-[#065F46] bg-white hover:bg-[#ECFDF5] transition-colors whitespace-nowrap"
+                        className="btn-cta-lift w-full min-h-[40px] inline-flex items-center justify-center gap-1.5 py-2 px-2 text-[11px] sm:text-xs font-semibold rounded-[2px] border border-[#1C1E21] text-[#1A1A1A] bg-white hover:bg-[#1C1E21] hover:text-white whitespace-nowrap"
                       >
                         <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
                         <span>
@@ -321,7 +361,7 @@ export function ClothingCatalog({
                     <button
                       type="button"
                       disabled
-                      className="w-full min-h-[40px] inline-flex items-center justify-center py-2 px-3 text-xs sm:text-sm font-medium rounded-lg border border-gray-200 bg-gray-100 text-gray-400 cursor-not-allowed whitespace-nowrap"
+                      className="w-full min-h-[40px] inline-flex items-center justify-center py-2 px-3 text-xs font-medium rounded-[2px] border border-[#E5E7EB] bg-[#F3F4F6] text-[#6B7280] cursor-not-allowed whitespace-nowrap mt-1.5"
                     >
                       {t.outOfStockLabel}
                     </button>
@@ -335,14 +375,14 @@ export function ClothingCatalog({
 
       {/* Nearby Tailors Directory shown conditionally for Yardage Fabric */}
       {isYardageTab && (
-        <section className="bg-white border border-gray-200 rounded-2xl p-4 sm:p-6 space-y-4">
+        <section className="bg-white border border-[#E5E7EB] rounded-[2px] p-5 sm:p-6 space-y-4">
           <div className="flex items-start gap-2.5">
-            <MapPin className="w-5 h-5 text-[#065F46] shrink-0 mt-0.5" />
+            <MapPin className="w-5 h-5 text-[#E05248] shrink-0 mt-0.5" />
             <div className="space-y-1">
-              <h2 className="font-display text-lg sm:text-xl font-semibold text-[#111827]">
+              <h2 className="font-display text-lg sm:text-xl font-bold text-[#1A1A1A]">
                 {lang === 'bn' ? 'কাছাকাছি দর্জি (ঠিকানা)' : 'Nearby Tailors (Directory)'}
               </h2>
-              <p className="text-xs text-[#4B5563]">
+              <p className="text-xs text-[#6B7280]">
                 {lang === 'bn'
                   ? TAILOR_DISCLAIMER_BN
                   : localizeTailorDisclaimer('en')}
@@ -357,43 +397,43 @@ export function ClothingCatalog({
               return (
                 <div
                   key={tailor.id}
-                  className="bg-[#F9FAFB] border border-gray-200 rounded-xl p-4 space-y-1.5 text-xs sm:text-sm"
+                  className="bg-[#F3F4F6] border border-[#E5E7EB] rounded-[2px] p-4 space-y-1.5 text-xs sm:text-sm"
                 >
-                  <p className="font-semibold text-[#111827]">{tailor.name}</p>
-                  <p className="text-[#4B5563]">
-                    <span className="font-medium text-[#111827]">
+                  <p className="font-bold text-[#1A1A1A]">{tailor.name}</p>
+                  <p className="text-[#6B7280]">
+                    <span className="font-semibold text-[#1A1A1A]">
                       {lang === 'bn' ? 'গলি/মার্কেট:' : 'Location:'}
                     </span>{' '}
                     {tailor.location}
                   </p>
-                  <p className="text-[#4B5563]">
-                    <span className="font-medium text-[#111827]">
+                  <p className="text-[#6B7280]">
+                    <span className="font-semibold text-[#1A1A1A]">
                       {lang === 'bn' ? 'কোন কাজে ভালো:' : 'Specialty:'}
                     </span>{' '}
                     {tailor.specialty}
                   </p>
-                  <p className="text-[#4B5563]">
-                    <span className="font-medium text-[#111827]">
+                  <p className="text-[#6B7280]">
+                    <span className="font-semibold text-[#1A1A1A]">
                       {lang === 'bn' ? 'আনুমানিক মজুরি:' : 'Est. Fee:'}
                     </span>{' '}
-                    <span className="font-mono font-medium text-[#065F46]">
+                    <span className="font-mono font-semibold text-[#1A1A1A]">
                       {tailor.wageRange}
                     </span>
                   </p>
-                  <div className="pt-1 flex items-center gap-1.5 text-[#4B5563]">
-                    <Phone className="w-3.5 h-3.5 text-[#065F46] shrink-0" />
-                    <span className="font-medium text-[#111827]">
+                  <div className="pt-1 flex items-center gap-1.5 text-[#6B7280]">
+                    <Phone className="w-3.5 h-3.5 text-[#E05248] shrink-0" />
+                    <span className="font-semibold text-[#1A1A1A]">
                       {lang === 'bn' ? 'দর্জির নম্বর:' : 'Phone:'}
                     </span>
                     {sanitizedPhone ? (
                       <a
                         href={`tel:${sanitizedPhone}`}
-                        className="font-mono font-semibold text-[#065F46] hover:underline"
+                        className="font-mono font-semibold text-[#E05248] hover:underline"
                       >
                         {tailor.phone}
                       </a>
                     ) : (
-                      <span className="text-[#4B5563]">
+                      <span className="text-[#6B7280]">
                         {lang === 'bn' ? 'শীঘ্রই যুক্ত হবে' : 'Coming soon'}
                       </span>
                     )}

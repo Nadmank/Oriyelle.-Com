@@ -24,12 +24,12 @@ export function CatalogImage({
   if (!src || hasError) {
     return (
       <div
-        className={`flex flex-col items-center justify-center bg-[#F4F4F5] text-[#52525B] p-4 text-center ${className}`}
+        className={`flex flex-col items-center justify-center bg-[#F3F4F6] text-[#6B7280] p-4 text-center ${className}`}
         role="img"
         aria-label={alt}
       >
-        <Shirt className="w-7 h-7 text-[#065F46]/60 mb-2" strokeWidth={1.5} />
-        <span className="text-xs font-medium text-[#52525B] line-clamp-2 max-w-[180px]">
+        <Shirt className="w-7 h-7 text-[#1A1A1A]/35 mb-2" strokeWidth={1.5} />
+        <span className="text-xs font-medium text-[#6B7280] line-clamp-2 max-w-[180px]">
           {fallbackTitle || alt}
         </span>
       </div>

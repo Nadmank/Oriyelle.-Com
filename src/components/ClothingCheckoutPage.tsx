@@ -53,7 +53,7 @@ export function ClothingCheckoutPage({
   onBackToCatalog,
 }: ClothingCheckoutPageProps) {
   const t = TRANSLATIONS[lang].orderModal;
-  const {sellerLocations} = useCart();
+  const {sellerLocations, offerSettings} = useCart();
   const {item} = selection;
   const isYardage = item.category === 'থান/গজ কাপড়';
   const isKids = item.category === 'বাচ্চাদের পোশাক';
@@ -101,7 +101,12 @@ export function ClothingCheckoutPage({
   });
   const deliveryAreaId = routeSummary.deliveryAreaId;
   const subtotalAmount = unitPrice * quantity;
-  const deliveryCharge = routeSummary.charge;
+  const rawDeliveryCharge = routeSummary.charge;
+  const isFreeDelivery =
+    offerSettings.enabled &&
+    offerSettings.mode === 'manual' &&
+    quantity >= offerSettings.minItems;
+  const deliveryCharge = isFreeDelivery ? 0 : rawDeliveryCharge;
   const deliveryLabel = gpsActive
     ? lang === 'bn'
       ? `GPS · ~${toBengaliDigits(routeSummary.roadKm.toFixed(1))} কিমি`
@@ -121,7 +126,7 @@ export function ClothingCheckoutPage({
   const combinedFullAddress = `${fullAddress.trim()}, ${formatLocationLabel(locationSelection, 'bn')}`;
   const totalAmount = subtotalAmount + deliveryCharge;
 
-  const localizedItemName = localizeProductName(item.name, lang);
+  const localizedItemName = localizeProductName(item.name, lang, item);
   const localizedShopName = localizeShopName(
     item.shopName || item.sellerName,
     lang,
@@ -194,28 +199,28 @@ export function ClothingCheckoutPage({
 
   if (confirmedOrder) {
     return (
-      <div className="max-w-2xl mx-auto bg-white border border-zinc-200 rounded-2xl p-5 sm:p-10 space-y-6">
+      <div className="max-w-2xl mx-auto bg-white border border-[#E5E7EB] rounded-[2px] p-5 sm:p-10 space-y-6">
         <div className="text-center space-y-2.5">
-          <CheckCircle2 className="w-12 h-12 text-emerald-600 mx-auto" />
-          <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#18181B]">
+          <CheckCircle2 className="w-12 h-12 text-[#E05248] mx-auto" />
+          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#1A1A1A]">
             {t.receiptTitle}
           </h1>
-          <p className="text-sm text-[#52525B] max-w-md mx-auto">
+          <p className="text-sm text-[#6B7280] max-w-md mx-auto">
             {lang === 'bn'
               ? 'ধন্যবাদ! আপনার অর্ডারটি Oriyelle.com-এ সফলভাবে গৃহীত হয়েছে। পণ্য হাতে পেয়ে সম্পূর্ণ টাকা পরিশোধ করবেন।'
               : 'Thank you! Your Cash on Delivery order with Oriyelle.com is confirmed.'}
           </p>
         </div>
 
-        <div className="bg-[#FAFAFA] border border-zinc-200 rounded-xl p-5 space-y-3 text-sm">
+        <div className="bg-[#F3F4F6] border border-[#E5E7EB] rounded-[2px] p-5 space-y-3 text-sm">
           <div className="flex justify-between gap-4">
-            <span className="text-[#52525B]">{t.orderNumberLabel}</span>
-            <span className="font-mono font-semibold text-[#065F46]">
+            <span className="text-[#6B7280]">{t.orderNumberLabel}</span>
+            <span className="font-mono font-bold text-[#E05248]">
               {confirmedOrder.orderNumber}
             </span>
           </div>
           <div className="flex justify-between gap-4">
-            <span className="text-[#52525B]">
+            <span className="text-[#6B7280]">
               {localizeProductName(confirmedOrder.itemName, lang)}
             </span>
             <span className="font-mono tabular-nums">
@@ -224,7 +229,7 @@ export function ClothingCheckoutPage({
           </div>
           {confirmedOrder.selectedYards ? (
             <div className="flex justify-between gap-4">
-              <span className="text-[#52525B]">
+              <span className="text-[#6B7280]">
                 {lang === 'bn' ? 'বাছাইকৃত গজ' : 'Selected Yardage'}
               </span>
               <span>
@@ -233,7 +238,7 @@ export function ClothingCheckoutPage({
             </div>
           ) : (
             <div className="flex justify-between gap-4">
-              <span className="text-[#52525B]">
+              <span className="text-[#6B7280]">
                 {lang === 'bn' ? 'মাপ ও রং' : 'Size & Color'}
               </span>
               <span>
@@ -243,19 +248,19 @@ export function ClothingCheckoutPage({
             </div>
           )}
           <div className="flex justify-between gap-4">
-            <span className="text-[#52525B]">
+            <span className="text-[#6B7280]">
               {lang === 'bn' ? 'গ্রাহক ও ঠিকানা' : 'Customer & Address'}
             </span>
             <span className="text-right">
               {confirmedOrder.customerName} ({confirmedOrder.phoneNumber})
               <br />
-              <span className="text-xs text-[#52525B]">
+              <span className="text-xs text-[#6B7280]">
                 {confirmedOrder.fullAddress}
               </span>
             </span>
           </div>
           <div className="flex justify-between gap-4">
-            <span className="text-[#52525B]">{t.deliveryAreaLabel}</span>
+            <span className="text-[#6B7280]">{t.deliveryAreaLabel}</span>
             <span className="text-right">
               {confirmedOrder.deliveryArea} (
               <span className="font-mono tabular-nums">
@@ -264,20 +269,20 @@ export function ClothingCheckoutPage({
               )
             </span>
           </div>
-          <div className="pt-3 border-t border-zinc-200 flex justify-between gap-4 font-semibold text-[#18181B]">
+          <div className="pt-3 border-t border-[#E5E7EB] flex justify-between gap-4 font-bold text-[#1A1A1A]">
             <span>
               {lang === 'bn'
                 ? 'সর্বমোট পরিশোধযোগ্য বিল (COD)'
                 : 'Total Payable (COD)'}
             </span>
-            <span className="font-mono tabular-nums text-[#065F46]">
+            <span className="font-mono tabular-nums text-[#E05248]">
               {formatBdt(confirmedOrder.totalAmount)}
             </span>
           </div>
 
-          <div className="pt-3 border-t border-zinc-200 flex justify-between text-xs">
-            <span className="text-[#52525B]">{t.paymentSummaryLabel}</span>
-            <span className="font-semibold text-emerald-700">
+          <div className="pt-3 border-t border-[#E5E7EB] flex justify-between text-xs">
+            <span className="text-[#6B7280]">{t.paymentSummaryLabel}</span>
+            <span className="font-bold text-[#1A1A1A]">
               {lang === 'bn'
                 ? '১০০% ক্যাশ অন ডেলিভারি (COD)'
                 : '100% Cash on Delivery (COD)'}
@@ -290,7 +295,7 @@ export function ClothingCheckoutPage({
         <button
           type="button"
           onClick={onBackToCatalog}
-          className="w-full py-3 text-sm font-semibold text-white bg-[#065F46] hover:bg-[#064E3B] rounded-xl transition-colors"
+          className="w-full min-h-[48px] py-3 text-sm font-bold uppercase tracking-wider text-white bg-[#E05248] hover:bg-[#C9433A] rounded-[2px] transition-colors"
         >
           {lang === 'bn' ? 'আরও পোশাক ও কাপড় দেখুন' : 'Continue Shopping'}
         </button>
@@ -305,13 +310,13 @@ export function ClothingCheckoutPage({
         <button
           type="button"
           onClick={onBackToProduct}
-          className="inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-[#52525B] hover:text-[#18181B] transition-colors self-start"
+          className="inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-[#6B7280] hover:text-[#1A1A1A] transition-colors self-start"
         >
           <ArrowLeft className="w-4 h-4" />
           {lang === 'bn' ? 'পণ্যে ফিরে যান' : 'Back to Product Page'}
         </button>
 
-        <h1 className="font-display text-xl sm:text-2xl font-semibold text-[#18181B]">
+        <h1 className="font-display text-xl sm:text-2xl font-extrabold text-[#1A1A1A]">
           {lang === 'bn'
             ? 'Oriyelle.com চেকআউট · অর্ডার নিশ্চিত করুন'
             : 'Oriyelle.com Checkout'}
@@ -323,10 +328,10 @@ export function ClothingCheckoutPage({
         {/* Left Column: Delivery Location & Payment Method */}
         <div className="lg:col-span-7 space-y-5 sm:space-y-6">
           {/* Step 1: Delivery Address & GPS Calculator */}
-          <section className="bg-white border border-zinc-200 rounded-2xl p-4 sm:p-6 space-y-4 sm:space-y-5">
-            <div className="flex items-center gap-2.5 pb-3 border-b border-zinc-100">
-              <MapPin className="w-4 h-4 text-[#065F46] shrink-0" />
-              <h2 className="text-base sm:text-lg font-semibold text-[#18181B]">
+          <section className="bg-white border border-[#E5E7EB] rounded-[2px] p-4 sm:p-6 space-y-4 sm:space-y-5">
+            <div className="flex items-center gap-2.5 pb-3 border-b border-[#E5E7EB]">
+              <MapPin className="w-4 h-4 text-[#E05248] shrink-0" />
+              <h2 className="text-base sm:text-lg font-bold text-[#1A1A1A]">
                 {lang === 'bn'
                   ? '১. ডেলিভারি লোকেশন ও ঠিকানা'
                   : '1. Delivery Location & Address'}
@@ -335,7 +340,7 @@ export function ClothingCheckoutPage({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
               <div>
-                <label className="block text-xs font-medium text-[#18181B] mb-1.5">
+                <label className="block text-xs font-semibold text-[#1A1A1A] mb-1.5">
                   {t.customerNameLabel}
                 </label>
                 <input
@@ -344,12 +349,12 @@ export function ClothingCheckoutPage({
                   value={customerName}
                   onChange={(e) => setCustomerName(e.target.value)}
                   placeholder={t.customerNamePlaceholder}
-                  className="w-full px-3.5 py-2.5 min-h-[44px] text-base sm:text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
+                  className="w-full px-3.5 py-2.5 min-h-[44px] text-base sm:text-sm bg-white border border-[#E5E7EB] rounded-[2px] focus:border-[#1C1E21] focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#18181B] mb-1.5">
+                <label className="block text-xs font-semibold text-[#1A1A1A] mb-1.5">
                   {t.phoneLabel}
                 </label>
                 <input
@@ -363,10 +368,10 @@ export function ClothingCheckoutPage({
                   }}
                   placeholder={t.phonePlaceholder}
                   aria-invalid={Boolean(phoneError)}
-                  className={`w-full px-3.5 py-2.5 min-h-[44px] text-base sm:text-sm font-mono bg-white border rounded-lg focus:outline-none ${
+                  className={`w-full px-3.5 py-2.5 min-h-[44px] text-base sm:text-sm font-mono bg-white border rounded-[2px] focus:outline-none ${
                     phoneError
                       ? 'border-red-400 focus:border-red-500'
-                      : 'border-zinc-200 focus:border-[#065F46]'
+                      : 'border-[#E5E7EB] focus:border-[#1C1E21]'
                   }`}
                 />
                 {phoneError && (
@@ -399,7 +404,7 @@ export function ClothingCheckoutPage({
             />
 
             <div>
-              <label className="block text-xs font-medium text-[#18181B] mb-1.5">
+              <label className="block text-xs font-semibold text-[#1A1A1A] mb-1.5">
                 {t.clothingNotesLabel}
               </label>
               <input
@@ -407,27 +412,27 @@ export function ClothingCheckoutPage({
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder={t.clothingNotesPlaceholder}
-                className="w-full px-3.5 py-2.5 min-h-[44px] text-base sm:text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
+                className="w-full px-3.5 py-2.5 min-h-[44px] text-base sm:text-sm bg-white border border-[#E5E7EB] rounded-[2px] focus:border-[#1C1E21] focus:outline-none"
               />
             </div>
           </section>
 
           {/* Step 2: Payment Method — 100% COD Across All Products */}
-          <section className="bg-white border border-zinc-200 rounded-2xl p-4 sm:p-6 space-y-4">
-            <div className="flex items-center gap-2.5 pb-3 border-b border-zinc-100">
-              <ShieldCheck className="w-4 h-4 text-[#065F46] shrink-0" />
-              <h2 className="text-base sm:text-lg font-semibold text-[#18181B]">
+          <section className="bg-white border border-[#E5E7EB] rounded-[2px] p-4 sm:p-6 space-y-4">
+            <div className="flex items-center gap-2.5 pb-3 border-b border-[#E5E7EB]">
+              <ShieldCheck className="w-4 h-4 text-[#E05248] shrink-0" />
+              <h2 className="text-base sm:text-lg font-bold text-[#1A1A1A]">
                 {lang === 'bn' ? '২. পেমেন্ট পদ্ধতি' : '2. Payment Method'}
               </h2>
             </div>
 
-            <div className="bg-[#ECFDF5] border border-[#065F46]/20 rounded-xl p-4 space-y-1.5">
-              <h3 className="text-sm font-semibold text-[#065F46]">
+            <div className="bg-[#F3F4F6] border-l-[3px] border-[#E05248] rounded-none p-4 space-y-1.5">
+              <h3 className="text-sm font-bold text-[#1A1A1A]">
                 {lang === 'bn'
                   ? 'সম্পূর্ণ ক্যাশ অন ডেলিভারি (১০০% COD)'
                   : '100% Cash on Delivery (COD)'}
               </h3>
-              <p className="text-xs sm:text-sm text-[#111827] leading-relaxed">
+              <p className="text-xs sm:text-sm text-[#6B7280] leading-relaxed">
                 {lang === 'bn'
                   ? 'কোনো অগ্রিম পেমেন্টের প্রয়োজন নেই—পণ্য হাতে পেয়ে সম্পূর্ণ টাকা পরিশোধ করুন।'
                   : 'No advance payment required—pay the full amount after receiving your product.'}
@@ -437,14 +442,14 @@ export function ClothingCheckoutPage({
         </div>
 
         {/* Right Column: Sticky Order Summary & Place Your Order */}
-        <aside className="lg:col-span-5 bg-white border border-zinc-200 rounded-2xl p-4 sm:p-6 space-y-5 lg:sticky lg:top-24">
-          <h2 className="text-base sm:text-lg font-semibold text-[#18181B] pb-3 border-b border-zinc-100">
+        <aside className="lg:col-span-5 bg-white border border-[#E5E7EB] rounded-[2px] p-4 sm:p-6 space-y-5 lg:sticky lg:top-24">
+          <h2 className="text-base sm:text-lg font-bold text-[#1A1A1A] pb-3 border-b border-[#E5E7EB]">
             {lang === 'bn' ? 'অর্ডার সামারি' : 'Order Summary'}
           </h2>
 
           {/* Selected Item Card */}
           <div className="flex items-start gap-3.5">
-            <div className="w-20 h-16 rounded-lg overflow-hidden bg-zinc-100 border border-zinc-200 shrink-0">
+            <div className="w-20 h-16 rounded-none overflow-hidden bg-[#F3F4F6] border border-[#E5E7EB] shrink-0">
               <CatalogImage
                 src={item.imageUrl}
                 alt={localizedItemName}
@@ -454,29 +459,29 @@ export function ClothingCheckoutPage({
               />
             </div>
             <div className="min-w-0 flex-1 space-y-1">
-              <p className="text-sm font-semibold text-[#18181B] leading-snug">
+              <p className="text-sm font-bold text-[#1A1A1A] leading-snug">
                 {localizedItemName}
               </p>
-              <p className="text-xs text-[#52525B]">
+              <p className="text-xs text-[#6B7280]">
                 {lang === 'bn' ? 'সেলার:' : 'Seller:'} {localizedShopName}
               </p>
-              <p className="text-xs font-medium text-[#065F46]">
+              <p className="text-xs font-semibold text-[#E05248]">
                 {variantSummary}
               </p>
             </div>
           </div>
 
           {/* Quantity Adjuster */}
-          <div className="flex items-center justify-between pt-2 border-t border-zinc-100">
-            <span className="text-xs font-medium text-[#52525B]">
+          <div className="flex items-center justify-between pt-2 border-t border-[#E5E7EB]">
+            <span className="text-xs font-semibold text-[#6B7280]">
               {lang === 'bn' ? 'পরিমাণ' : 'Quantity'}
             </span>
-            <div className="inline-flex items-center border border-zinc-200 rounded-lg bg-white">
+            <div className="inline-flex items-center border border-[#E5E7EB] rounded-[2px] bg-[#F3F4F6]">
               <button
                 type="button"
                 onClick={() => setQuantity((q) => Math.max(1, q - 1))}
                 aria-label="Decrease quantity"
-                className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#52525B] hover:text-[#18181B]"
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#6B7280] hover:text-[#1A1A1A]"
               >
                 <Minus className="w-3.5 h-3.5" />
               </button>
@@ -487,7 +492,7 @@ export function ClothingCheckoutPage({
                 type="button"
                 onClick={() => setQuantity((q) => Math.min(10, q + 1))}
                 aria-label="Increase quantity"
-                className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#52525B] hover:text-[#18181B]"
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#6B7280] hover:text-[#1A1A1A]"
               >
                 <Plus className="w-3.5 h-3.5" />
               </button>
@@ -495,39 +500,57 @@ export function ClothingCheckoutPage({
           </div>
 
           {/* Live Order Summary Breakdown */}
-          <div className="bg-[#FAFAFA] border border-zinc-200 rounded-xl p-4 space-y-2 text-sm">
+          <div className="bg-[#F3F4F6] border border-[#E5E7EB] rounded-[2px] p-4 space-y-2 text-sm">
             <div className="flex justify-between gap-2">
-              <span className="text-[#52525B]">
+              <span className="text-[#6B7280]">
                 {lang === 'bn' ? 'পণ্যের মোট দাম (Subtotal)' : 'Subtotal'}
               </span>
-              <span className="font-mono tabular-nums">
+              <span className="font-mono tabular-nums text-[#1A1A1A]">
                 {formatBdt(subtotalAmount)}
               </span>
             </div>
+            {isFreeDelivery && (
+              <p className="text-xs text-[#065F46] font-semibold bg-white border border-[#065F46]/30 rounded-[2px] px-2.5 py-1.5">
+                {lang === 'bn'
+                  ? `${offerSettings.minItems}+ পণ্যের অফার প্রযোজ্য — ডেলিভারি চার্জ সম্পূর্ণ ফ্রি!`
+                  : `${offerSettings.minItems}+ item offer applied — Free delivery unlocked!`}
+              </p>
+            )}
             <div className="flex justify-between gap-2">
-              <span className="text-[#52525B] min-w-0">
+              <span className="text-[#6B7280] min-w-0">
                 {lang === 'bn'
                   ? `ডেলিভারি চার্জ (${deliveryLabel})`
                   : `Delivery Charge (${deliveryLabel})`}
               </span>
-              <span className="font-mono tabular-nums shrink-0">
-                {formatBdt(deliveryCharge)}
-              </span>
+              {isFreeDelivery ? (
+                <span className="font-mono tabular-nums shrink-0 flex items-baseline gap-1.5">
+                  <span className="text-xs line-through text-[#6B7280]">
+                    {formatBdt(rawDeliveryCharge)}
+                  </span>
+                  <span className="font-semibold text-[#065F46]">
+                    {lang === 'bn' ? 'ফ্রি' : 'FREE'}
+                  </span>
+                </span>
+              ) : (
+                <span className="font-mono tabular-nums text-[#1A1A1A] shrink-0">
+                  {formatBdt(deliveryCharge)}
+                </span>
+              )}
             </div>
-            <div className="pt-2 border-t border-zinc-200 flex justify-between text-base font-semibold text-[#18181B]">
+            <div className="pt-2 border-t border-[#E5E7EB] flex justify-between text-base font-bold text-[#1A1A1A]">
               <span>
                 {lang === 'bn'
                   ? 'সর্বমোট পরিশোধযোগ্য বিল (COD)'
                   : 'Total Payable (COD)'}
               </span>
-              <span className="font-mono tabular-nums text-[#065F46]">
+              <span className="font-mono tabular-nums text-[#E05248]">
                 {formatBdt(totalAmount)}
               </span>
             </div>
           </div>
 
           {error && (
-            <p className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3.5 py-2.5">
+            <p className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-[2px] px-3.5 py-2.5">
               {error}
             </p>
           )}
@@ -535,7 +558,7 @@ export function ClothingCheckoutPage({
           <button
             type="submit"
             disabled={submitting}
-            className="w-full min-h-[48px] py-3.5 text-sm sm:text-base font-semibold text-white bg-[#065F46] hover:bg-[#064E3B] rounded-xl transition-colors disabled:opacity-60"
+            className="w-full min-h-[48px] py-3.5 text-sm font-bold uppercase tracking-wider text-white bg-[#E05248] hover:bg-[#C9433A] rounded-[2px] transition-colors disabled:opacity-60"
           >
             {submitting
               ? t.submittingBtn

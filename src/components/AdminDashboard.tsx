@@ -708,10 +708,10 @@ export function AdminDashboard({
               <div className="space-y-1">
                 <div className="flex items-center gap-2 text-sm font-semibold text-[#18181B]">
                   <Tag className="w-4 h-4 text-[#065F46]" />
-                  <span>শীতের অফার সেটিংস (২+ পণ্যের ডিসকাউন্ট কন্ট্রোল)</span>
+                  <span>অফার সেটিংস (২+ পণ্যে ফ্রি ডেলিভারি / ছাড় কন্ট্রোল)</span>
                 </div>
                 <p className="text-xs text-[#52525B]">
-                  গ্রাহক একাধিক পণ্য অর্ডার করলে কত ছাড় পাবেন, তা সম্পূর্ণ আপনার নিয়ন্ত্রণে।
+                  গ্রাহক ২টি বা তার বেশি পণ্য অর্ডার করলে ফ্রি ডেলিভারি অথবা নির্দিষ্ট ছাড় সহজেই নিয়ন্ত্রণ করুন।
                 </p>
               </div>
               <label className="inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-[#18181B] cursor-pointer select-none shrink-0">
@@ -749,7 +749,7 @@ export function AdminDashboard({
                   onChange={(e) => setOfferMode(e.target.value as OfferMode)}
                   className="w-full px-3 py-2 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
                 >
-                  <option value="manual">সেলার কনফার্ম করবেন (Manual)</option>
+                  <option value="manual">ডেলিভারি চার্জ ফ্রি (Free Delivery)</option>
                   <option value="fixed">নির্দিষ্ট টাকা (৳) ছাড়</option>
                   <option value="percent">শতাংশ (%) ছাড়</option>
                 </select>
@@ -786,7 +786,7 @@ export function AdminDashboard({
                   type="text"
                   value={offerNoteBn}
                   onChange={(e) => setOfferNoteBn(e.target.value)}
-                  placeholder="অর্ডার কনফার্ম করার সময় সেলার সেরা ডিসকাউন্ট জানিয়ে দেবেন।"
+                  placeholder="২টি বা তার বেশি পণ্য অর্ডার করলে ডেলিভারি চার্জ সম্পূর্ণ ফ্রি!"
                   className="w-full px-3 py-2 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
                 />
               </div>

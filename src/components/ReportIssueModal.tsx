@@ -93,18 +93,18 @@ export function ReportIssueModal({
         className="fixed inset-0 bg-black/45 backdrop-blur-[1px]"
         onClick={onClose}
       />
-      <div className="relative z-10 w-full sm:max-w-md max-h-[92dvh] overflow-y-auto bg-white rounded-t-2xl sm:rounded-2xl border border-gray-200 shadow-2xl p-5 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-4 sm:space-y-5">
-        <div className="flex items-start justify-between gap-4 pb-3 border-b border-gray-100">
+      <div className="relative z-10 w-full sm:max-w-md max-h-[92dvh] overflow-y-auto bg-white rounded-none sm:rounded-[2px] border border-[#E5E7EB] shadow-2xl p-5 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-4 sm:space-y-5">
+        <div className="flex items-start justify-between gap-4 pb-3 border-b border-[#E5E7EB]">
           <div className="space-y-0.5">
             <h2
               id="report-issue-modal-title"
-              className="font-display text-lg font-semibold text-[#111827]"
+              className="font-display text-lg font-extrabold text-[#1A1A1A]"
             >
               {lang === 'bn'
                 ? 'অভিযোগ বা রিটার্ন জানান'
                 : 'Report an Issue or Return'}
             </h2>
-            <p className="text-xs text-[#4B5563]">
+            <p className="text-xs text-[#6B7280]">
               {lang === 'bn'
                 ? 'লগইন বা ফাইল আপলোডের ঝামেলা ছাড়াই দ্রুত সমাধান'
                 : 'Quick support with no login or upload delays'}
@@ -114,15 +114,15 @@ export function ReportIssueModal({
             type="button"
             onClick={onClose}
             aria-label={lang === 'bn' ? 'বন্ধ করুন' : 'Close'}
-            className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#4B5563] hover:text-[#111827] hover:bg-gray-100 rounded-lg transition-colors"
+            className="min-w-[44px] min-h-[44px] -mr-2 -mt-2 flex items-center justify-center text-[#6B7280] hover:text-[#1A1A1A] hover:bg-[#F3F4F6] rounded-[2px] transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Friendly short note */}
-        <div className="flex items-start gap-3 bg-[#ECFDF5] border border-[#065F46]/15 rounded-xl p-3.5 text-xs sm:text-sm text-[#111827] leading-relaxed">
-          <Video className="w-5 h-5 text-[#065F46] shrink-0 mt-0.5" />
+        <div className="flex items-start gap-3 bg-[#F3F4F6] border-l-[3px] border-[#E05248] p-3.5 text-xs sm:text-sm text-[#1A1A1A] leading-relaxed">
+          <Video className="w-5 h-5 text-[#E05248] shrink-0 mt-0.5" />
           <p>
             {lang === 'bn'
               ? 'কোনো ঝামেলা ছাড়াই সরাসরি আমাদের হোয়াটসঅ্যাপে আপনার সমস্যার ছোট (১০-১৫ সেকেন্ডের) একটি ভিডিও পাঠিয়ে দিন। আমরা দ্রুত সমাধান করে দেব।'
@@ -135,7 +135,7 @@ export function ReportIssueModal({
           <div>
             <label
               htmlFor="issue-customer-contact"
-              className="block text-xs sm:text-sm font-medium text-[#111827] mb-1.5"
+              className="block text-xs sm:text-sm font-semibold text-[#1A1A1A] mb-1.5"
             >
               {lang === 'bn'
                 ? 'ক্রেতার নাম বা ফোন নম্বর (ঐচ্ছিক)'
@@ -151,14 +151,14 @@ export function ReportIssueModal({
                   ? 'যেমন: রাফি / 017XXXXXXXX'
                   : 'e.g. Rafi / 017XXXXXXXX'
               }
-              className="w-full px-3.5 py-2.5 min-h-[44px] text-base sm:text-sm bg-[#F9FAFB] border border-gray-200 rounded-lg text-[#111827] placeholder:text-gray-400 focus:bg-white focus:border-[#065F46] focus:outline-none transition-colors"
+              className="w-full px-3.5 py-2.5 min-h-[44px] text-base sm:text-sm bg-[#F3F4F6] border border-[#E5E7EB] rounded-[2px] text-[#1A1A1A] placeholder:text-gray-400 focus:bg-white focus:border-[#1C1E21] focus:outline-none transition-colors"
             />
           </div>
 
           <div>
             <label
               htmlFor="issue-type-select"
-              className="block text-xs sm:text-sm font-medium text-[#111827] mb-1.5"
+              className="block text-xs sm:text-sm font-semibold text-[#1A1A1A] mb-1.5"
             >
               {lang === 'bn' ? 'সমস্যার ধরন' : 'Issue Type'}
             </label>
@@ -172,7 +172,7 @@ export function ReportIssueModal({
                   setOtherDetails('');
                 }
               }}
-              className="w-full px-3.5 py-2.5 min-h-[44px] text-base sm:text-sm bg-[#F9FAFB] border border-gray-200 rounded-lg text-[#111827] focus:bg-white focus:border-[#065F46] focus:outline-none transition-colors"
+              className="w-full px-3.5 py-2.5 min-h-[44px] text-base sm:text-sm bg-[#F3F4F6] border border-[#E5E7EB] rounded-[2px] text-[#1A1A1A] focus:bg-white focus:border-[#1C1E21] focus:outline-none transition-colors"
             >
               {ISSUE_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -186,7 +186,7 @@ export function ReportIssueModal({
             <div>
               <label
                 htmlFor="issue-other-details"
-                className="block text-xs sm:text-sm font-medium text-[#111827] mb-1.5"
+                className="block text-xs sm:text-sm font-semibold text-[#1A1A1A] mb-1.5"
               >
                 {lang === 'bn' ? 'সমস্যার বিবরণ লিখুন' : 'Describe your issue'}
               </label>
@@ -201,20 +201,20 @@ export function ReportIssueModal({
                     ? 'আপনার সমস্যাটি সংক্ষেপে এখানে লিখুন...'
                     : 'Briefly describe the issue here...'
                 }
-                className="w-full px-3.5 py-2.5 text-base sm:text-sm bg-[#F9FAFB] border border-gray-200 rounded-lg text-[#111827] placeholder:text-gray-400 focus:bg-white focus:border-[#065F46] focus:outline-none resize-none transition-colors"
+                className="w-full px-3.5 py-2.5 text-base sm:text-sm bg-[#F3F4F6] border border-[#E5E7EB] rounded-[2px] text-[#1A1A1A] placeholder:text-gray-400 focus:bg-white focus:border-[#1C1E21] focus:outline-none resize-none transition-colors"
               />
             </div>
           )}
         </div>
 
-        {/* Primary green WhatsApp redirect button (real anchor link — popup safe) */}
+        {/* Primary WhatsApp redirect button (real anchor link — popup safe) */}
         <div className="space-y-3 pt-1">
           <a
             href={whatsappUrl}
             target="_blank"
             rel="noopener noreferrer"
             onClick={() => setSentHint(true)}
-            className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 px-4 py-3 text-sm font-semibold text-white bg-[#065F46] hover:bg-[#064E3B] rounded-lg transition-colors"
+            className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 px-4 py-3 text-sm font-bold uppercase tracking-wider text-white bg-[#E05248] hover:bg-[#C9433A] rounded-[2px] transition-colors"
           >
             <MessageCircle className="w-4 h-4 shrink-0" />
             <span>
@@ -225,8 +225,8 @@ export function ReportIssueModal({
           </a>
 
           {sentHint && (
-            <div className="flex items-start gap-2 bg-[#F9FAFB] border border-gray-200 rounded-lg px-3 py-2.5 text-xs text-[#4B5563] leading-relaxed">
-              <CheckCircle2 className="w-4 h-4 text-[#065F46] shrink-0 mt-0.5" />
+            <div className="flex items-start gap-2 bg-[#F3F4F6] border border-[#E5E7EB] rounded-[2px] px-3 py-2.5 text-xs text-[#6B7280] leading-relaxed">
+              <CheckCircle2 className="w-4 h-4 text-[#E05248] shrink-0 mt-0.5" />
               <span>
                 {lang === 'bn'
                   ? 'WhatsApp ওপেন হলে নিচের ক্যামেরা বা অ্যাটাচ (📎) আইকনে ট্যাপ করে আপনার ১০–১৫ সেকেন্ডের ভিডিওটি পাঠিয়ে দিন।'
@@ -235,7 +235,7 @@ export function ReportIssueModal({
             </div>
           )}
 
-          <p className="text-[11px] text-center text-[#4B5563]">
+          <p className="text-[11px] text-center text-[#6B7280]">
             {lang === 'bn'
               ? 'বাটনে ক্লিক করলে মেসেজ অটো তৈরি হয়ে WhatsApp ওপেন হবে।'
               : 'Clicking opens WhatsApp with your issue details pre-filled.'}

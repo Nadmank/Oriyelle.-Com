@@ -84,7 +84,9 @@ export function CodCheckoutModal({
       : null,
   });
   const deliveryAreaId = routeSummary.deliveryAreaId;
-  const deliveryCharge = routeSummary.charge;
+  const rawDeliveryCharge = routeSummary.charge;
+  const isFreeDelivery = offerQualified && offerIsManual;
+  const deliveryCharge = isFreeDelivery ? 0 : rawDeliveryCharge;
   const deliveryLabel = gpsActive
     ? lang === 'bn'
       ? `GPS · ~${toBengaliDigits(routeSummary.roadKm.toFixed(1))} কিমি`
@@ -179,8 +181,8 @@ export function CodCheckoutModal({
       return;
     }
 
-    const offerNote = offerIsManual
-      ? `[শীতের অফার: ${offerSettings.minItems}+ পণ্য — সেলার ছাড় কনফার্ম করবেন]`
+    const offerNote = isFreeDelivery
+      ? `[অফার: ${offerSettings.minItems}+ পণ্যে ফ্রি ডেলিভারি]`
       : '';
     const mergedNotes = [notes.trim(), offerNote].filter(Boolean).join(' · ');
 
@@ -250,10 +252,10 @@ export function CodCheckoutModal({
         onClick={confirmedOrder ? handleCloseDone : onClose}
       />
 
-      <div className="relative z-10 w-full sm:max-w-lg max-h-[92dvh] overflow-y-auto bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl border border-gray-200 p-5 sm:p-7 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-5">
-        <div className="flex items-start justify-between gap-4 pb-3 border-b border-gray-100">
+      <div className="relative z-10 w-full sm:max-w-lg max-h-[92dvh] overflow-y-auto bg-white rounded-none sm:rounded-[2px] shadow-2xl border border-[#E5E7EB] p-5 sm:p-7 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-5">
+        <div className="flex items-start justify-between gap-4 pb-3 border-b border-[#E5E7EB]">
           <div>
-            <h2 className="font-display text-xl sm:text-2xl font-semibold text-[#111827]">
+            <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#1A1A1A]">
               {confirmedOrder
                 ? lang === 'bn'
                   ? 'অর্ডার নিশ্চিত হয়েছে'
@@ -263,10 +265,10 @@ export function CodCheckoutModal({
                   : 'Cash on Delivery Checkout'}
             </h2>
             {!confirmedOrder && (
-              <p className="text-xs sm:text-sm text-[#4B5563] mt-0.5">
+              <p className="text-xs sm:text-sm text-[#6B7280] mt-0.5">
                 {lang === 'bn'
-                  ? 'Oriyelle.com · সব পণ্যে ১০০% ক্যাশ অন ডেলিভারি'
-                  : 'Oriyelle.com · 100% Cash on Delivery on all products'}
+                  ? 'Oriyelle.com · গাজীপুরে ১০০% ক্যাশ অন ডেলিভারি'
+                  : 'Oriyelle.com · 100% Cash on Delivery in Gazipur'}
               </p>
             )}
           </div>
@@ -275,7 +277,7 @@ export function CodCheckoutModal({
             type="button"
             onClick={confirmedOrder ? handleCloseDone : onClose}
             aria-label={lang === 'bn' ? 'বন্ধ করুন' : 'Close'}
-            className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#4B5563] hover:text-[#111827] hover:bg-gray-100 rounded-lg transition-colors"
+            className="min-w-[44px] min-h-[44px] -mr-2 -mt-1 flex items-center justify-center text-[#6B7280] hover:text-[#1A1A1A] hover:bg-[#F3F4F6] rounded-[2px] transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -284,38 +286,38 @@ export function CodCheckoutModal({
         {confirmedOrder ? (
           <div className="space-y-5">
             <div className="text-center space-y-2 py-2">
-              <CheckCircle2 className="w-12 h-12 text-[#065F46] mx-auto" />
-              <p className="text-sm text-[#4B5563]">
+              <CheckCircle2 className="w-12 h-12 text-[#E05248] mx-auto" />
+              <p className="text-sm text-[#6B7280]">
                 {lang === 'bn'
                   ? 'ধন্যবাদ! আপনার অর্ডারটি সফলভাবে Oriyelle.com-এ সংরক্ষিত হয়েছে।'
                   : 'Thank you! Your order has been saved with Oriyelle.com.'}
               </p>
             </div>
 
-            <div className="bg-[#F9FAFB] border border-gray-200 rounded-xl p-4 space-y-2.5 text-sm">
+            <div className="bg-[#F3F4F6] border border-[#E5E7EB] rounded-[2px] p-4 space-y-2.5 text-sm">
               <div className="flex justify-between gap-3">
-                <span className="text-[#4B5563] shrink-0">
+                <span className="text-[#6B7280] shrink-0">
                   {lang === 'bn' ? 'অর্ডার নম্বর' : 'Order ID'}
                 </span>
-                <span className="font-mono font-semibold text-[#065F46] text-right">
+                <span className="font-mono font-bold text-[#E05248] text-right">
                   {confirmedOrders.length > 1
                     ? confirmedOrders.map((o) => o.orderNumber).join(', ')
                     : confirmedOrder.orderNumber}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#4B5563]">
+                <span className="text-[#6B7280]">
                   {lang === 'bn' ? 'গ্রাহক' : 'Customer'}
                 </span>
-                <span className="font-medium text-[#111827] text-right">
+                <span className="font-semibold text-[#1A1A1A] text-right">
                   {confirmedOrder.customerName} ({confirmedOrder.phoneNumber})
                 </span>
               </div>
               <div className="flex justify-between gap-4">
-                <span className="text-[#4B5563] shrink-0">
+                <span className="text-[#6B7280] shrink-0">
                   {lang === 'bn' ? 'ডেলিভারি এলাকা' : 'Delivery Area'}
                 </span>
-                <span className="text-right text-[#111827] text-xs">
+                <span className="text-right text-[#1A1A1A] text-xs">
                   {confirmedOrder.deliveryArea} (
                   {formatBdt(
                     confirmedOrders.length > 0
@@ -326,10 +328,10 @@ export function CodCheckoutModal({
                 </span>
               </div>
               <div className="flex justify-between gap-4">
-                <span className="text-[#4B5563] shrink-0">
+                <span className="text-[#6B7280] shrink-0">
                   {lang === 'bn' ? 'ঠিকানা' : 'Address'}
                 </span>
-                <span className="text-right text-[#111827] text-xs">
+                <span className="text-right text-[#1A1A1A] text-xs">
                   {confirmedOrder.fullAddress}
                 </span>
               </div>
@@ -337,18 +339,18 @@ export function CodCheckoutModal({
               {(confirmedOrders.length > 0 ? confirmedOrders : [confirmedOrder]).flatMap(
                 (o) => o.items ?? [],
               ).length > 0 && (
-                <div className="pt-2 border-t border-gray-200 space-y-1 text-xs">
+                <div className="pt-2 border-t border-[#E5E7EB] space-y-1 text-xs">
                   {(confirmedOrders.length > 0 ? confirmedOrders : [confirmedOrder])
                     .flatMap((o) => o.items ?? [])
                     .map((line, idx) => (
                       <div
                         key={`${line.productId}-${idx}`}
-                        className="flex justify-between gap-2 text-[#4B5563]"
+                        className="flex justify-between gap-2 text-[#6B7280]"
                       >
                         <span className="truncate">
                           {localizeProductName(line.name, lang)} ×{line.quantity}
                         </span>
-                        <span className="font-mono tabular-nums shrink-0 text-[#111827]">
+                        <span className="font-mono tabular-nums shrink-0 text-[#1A1A1A]">
                           {formatBdt(line.unitPrice * line.quantity)}
                         </span>
                       </div>
@@ -359,7 +361,7 @@ export function CodCheckoutModal({
               {(confirmedOrders.length > 0
                 ? confirmedOrders.reduce((s, o) => s + (o.discountAmount || 0), 0)
                 : confirmedOrder.discountAmount || 0) > 0 ? (
-                <div className="flex justify-between text-xs text-[#065F46] font-medium">
+                <div className="flex justify-between text-xs text-[#E05248] font-semibold">
                   <span>
                     {lang === 'bn'
                       ? `শীতের অফার ছাড় (${confirmedOrder.promoCode || WINTER_OFFER_CODE})`
@@ -379,13 +381,13 @@ export function CodCheckoutModal({
                 </div>
               ) : null}
 
-              <div className="pt-2 border-t border-gray-200 flex justify-between font-semibold text-[#111827]">
+              <div className="pt-2 border-t border-[#E5E7EB] flex justify-between font-bold text-[#1A1A1A]">
                 <span>
                   {lang === 'bn'
                     ? 'সর্বমোট পরিশোধযোগ্য বিল (COD)'
                     : 'Total Payable (COD)'}
                 </span>
-                <span className="font-mono tabular-nums text-[#065F46]">
+                <span className="font-mono tabular-nums text-[#E05248]">
                   {formatBdt(
                     confirmedOrders.length > 0
                       ? confirmedOrders.reduce((s, o) => s + o.totalAmount, 0)
@@ -402,7 +404,7 @@ export function CodCheckoutModal({
                 href={buildWhatsAppFallbackUrl(confirmedOrder)}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="min-h-[44px] inline-flex items-center justify-center gap-2 py-2.5 px-4 text-sm font-medium text-[#065F46] bg-[#ECFDF5] border border-[#065F46]/25 hover:bg-[#D1FAE5] rounded-lg transition-colors"
+                className="min-h-[44px] inline-flex items-center justify-center gap-2 py-2.5 px-4 text-xs font-bold uppercase tracking-wider text-[#1A1A1A] bg-white border border-[#1C1E21] hover:bg-[#1C1E21] hover:text-white rounded-[2px] transition-colors"
               >
                 <MessageCircle className="w-4 h-4 shrink-0" />
                 {lang === 'bn' ? 'WhatsApp কপি পাঠান' : 'Send on WhatsApp'}
@@ -410,7 +412,7 @@ export function CodCheckoutModal({
               <button
                 type="button"
                 onClick={handleCloseDone}
-                className="min-h-[44px] py-2.5 px-4 text-sm font-semibold text-white bg-[#065F46] hover:bg-[#064E3B] rounded-lg transition-colors"
+                className="min-h-[44px] py-2.5 px-4 text-xs font-bold uppercase tracking-wider text-white bg-[#E05248] hover:bg-[#C9433A] rounded-[2px] transition-colors"
               >
                 {lang === 'bn' ? 'সম্পন্ন' : 'Done'}
               </button>
@@ -420,7 +422,7 @@ export function CodCheckoutModal({
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
-                <label className="block text-xs font-medium text-[#111827] mb-1.5">
+                <label className="block text-xs font-semibold text-[#1A1A1A] mb-1.5">
                   {lang === 'bn' ? 'পূর্ণ নাম *' : 'Full Name *'}
                 </label>
                 <input
@@ -431,12 +433,12 @@ export function CodCheckoutModal({
                   placeholder={
                     lang === 'bn' ? 'আপনার নাম লিখুন' : 'Enter your name'
                   }
-                  className="w-full px-3.5 py-2.5 min-h-[44px] text-base sm:text-sm bg-white border border-gray-200 rounded-lg focus:border-[#065F46] focus:outline-none"
+                  className="w-full px-3.5 py-2.5 min-h-[44px] text-base sm:text-sm bg-white border border-[#E5E7EB] rounded-[2px] focus:border-[#1C1E21] focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#111827] mb-1.5">
+                <label className="block text-xs font-semibold text-[#1A1A1A] mb-1.5">
                   {lang === 'bn' ? 'মোবাইল নম্বর *' : 'Phone Number *'}
                 </label>
                 <input
@@ -450,10 +452,10 @@ export function CodCheckoutModal({
                   }}
                   placeholder="01XXXXXXXXX"
                   aria-invalid={Boolean(phoneError)}
-                  className={`w-full px-3.5 py-2.5 min-h-[44px] text-base sm:text-sm font-mono bg-white border rounded-lg focus:outline-none ${
+                  className={`w-full px-3.5 py-2.5 min-h-[44px] text-base sm:text-sm font-mono bg-white border rounded-[2px] focus:outline-none ${
                     phoneError
                       ? 'border-red-400 focus:border-red-500'
-                      : 'border-gray-200 focus:border-[#065F46]'
+                      : 'border-[#E5E7EB] focus:border-[#1C1E21]'
                   }`}
                 />
                 {phoneError && (
@@ -487,7 +489,7 @@ export function CodCheckoutModal({
             />
 
             <div>
-              <label className="block text-xs font-medium text-[#111827] mb-1.5">
+              <label className="block text-xs font-semibold text-[#1A1A1A] mb-1.5">
                 {lang === 'bn' ? 'অতিরিক্ত নোট (ঐচ্ছিক)' : 'Note (Optional)'}
               </label>
               <input
@@ -499,24 +501,24 @@ export function CodCheckoutModal({
                     ? 'বাসার ল্যান্ডমার্ক বা সাইজ নোট'
                     : 'Landmark or sizing note'
                 }
-                className="w-full px-3.5 py-2.5 min-h-[44px] text-base sm:text-sm bg-white border border-gray-200 rounded-lg focus:border-[#065F46] focus:outline-none"
+                className="w-full px-3.5 py-2.5 min-h-[44px] text-base sm:text-sm bg-white border border-[#E5E7EB] rounded-[2px] focus:border-[#1C1E21] focus:outline-none"
               />
             </div>
 
             {/* Live Order Summary Breakdown */}
-            <div className="bg-[#F9FAFB] border border-gray-200 rounded-xl p-4 space-y-2 text-sm">
-              <div className="flex justify-between gap-2 text-[#4B5563]">
+            <div className="bg-[#F3F4F6] border border-[#E5E7EB] rounded-[2px] p-4 space-y-2 text-sm">
+              <div className="flex justify-between gap-2 text-[#6B7280]">
                 <span>
                   {lang === 'bn'
                     ? 'পণ্যের মোট দাম (Subtotal)'
                     : 'Subtotal'}
                 </span>
-                <span className="font-mono tabular-nums text-[#111827]">
+                <span className="font-mono tabular-nums text-[#1A1A1A]">
                   {formatBdt(subtotal)}
                 </span>
               </div>
               {offerQualified && discountAmount > 0 && (
-                <div className="flex justify-between text-[#065F46] font-medium">
+                <div className="flex justify-between text-[#E05248] font-semibold">
                   <span>
                     {lang === 'bn'
                       ? `শীতের অফার ছাড়${offerSettings.mode === 'percent' ? ` (${offerSettings.value}%)` : ''}`
@@ -527,38 +529,49 @@ export function CodCheckoutModal({
                   </span>
                 </div>
               )}
-              {offerIsManual && (
-                <p className="text-xs text-[#065F46] font-medium bg-[#ECFDF5] border border-[#065F46]/20 rounded-md px-2.5 py-1.5">
+              {isFreeDelivery && (
+                <p className="text-xs text-[#065F46] font-semibold bg-white border border-[#065F46]/30 rounded-[2px] px-2.5 py-1.5">
                   {lang === 'bn'
-                    ? `${offerSettings.minItems}+ পণ্যের অফার প্রযোজ্য — সেলার কল করে ছাড় কনফার্ম করবেন।`
-                    : `${offerSettings.minItems}+ item offer applies — seller will confirm your discount.`}
+                    ? `${offerSettings.minItems}+ পণ্যের অফার প্রযোজ্য — ডেলিভারি চার্জ সম্পূর্ণ ফ্রি!`
+                    : `${offerSettings.minItems}+ item offer applied — Free delivery unlocked!`}
                 </p>
               )}
-              <div className="flex justify-between gap-2 text-[#4B5563]">
+              <div className="flex justify-between gap-2 text-[#6B7280]">
                 <span className="min-w-0">
                   {lang === 'bn'
                     ? `ডেলিভারি চার্জ (${deliveryLabel})`
                     : `Delivery Charge (${deliveryLabel})`}
                 </span>
-                <span className="font-mono tabular-nums text-[#111827] shrink-0">
-                  {formatBdt(deliveryCharge)}
-                </span>
+                {isFreeDelivery ? (
+                  <span className="font-mono tabular-nums shrink-0 flex items-baseline gap-1.5">
+                    <span className="text-xs line-through text-[#6B7280]">
+                      {formatBdt(rawDeliveryCharge)}
+                    </span>
+                    <span className="font-semibold text-[#065F46]">
+                      {lang === 'bn' ? 'ফ্রি' : 'FREE'}
+                    </span>
+                  </span>
+                ) : (
+                  <span className="font-mono tabular-nums text-[#1A1A1A] shrink-0">
+                    {formatBdt(deliveryCharge)}
+                  </span>
+                )}
               </div>
-              <div className="pt-2 border-t border-gray-200 flex justify-between font-semibold text-[#111827]">
+              <div className="pt-2 border-t border-[#E5E7EB] flex justify-between font-bold text-[#1A1A1A]">
                 <span>
                   {lang === 'bn'
                     ? 'সর্বমোট পরিশোধযোগ্য বিল (COD)'
                     : 'Total Payable (COD)'}
                 </span>
-                <span className="font-mono tabular-nums text-[#065F46]">
+                <span className="font-mono tabular-nums text-[#E05248]">
                   {formatBdt(totalAmount)}
                 </span>
               </div>
             </div>
 
             {/* 100% COD Reassurance Note */}
-            <div className="flex items-start gap-2.5 bg-[#ECFDF5] border border-[#065F46]/20 rounded-xl px-3.5 py-2.5 text-xs text-[#065F46] font-medium leading-relaxed">
-              <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" />
+            <div className="flex items-start gap-2.5 bg-[#F3F4F6] border-l-[3px] border-[#E05248] px-3.5 py-2.5 text-xs text-[#1A1A1A] font-medium leading-relaxed">
+              <ShieldCheck className="w-4 h-4 text-[#E05248] shrink-0 mt-0.5" />
               <span>
                 {lang === 'bn'
                   ? 'কোনো অগ্রিম পেমেন্টের প্রয়োজন নেই—পণ্য হাতে পেয়ে সম্পূর্ণ টাকা পরিশোধ করুন।'
@@ -568,14 +581,14 @@ export function CodCheckoutModal({
 
             {error && (
               <div className="space-y-2">
-                <p className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+                <p className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-[2px] px-3 py-2">
                   {error}
                 </p>
                 <a
                   href={buildWhatsAppFallbackUrl(null)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-full inline-flex items-center justify-center gap-2 py-2.5 text-xs font-semibold text-[#065F46] bg-[#ECFDF5] border border-[#065F46]/30 rounded-lg"
+                  className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 py-2.5 text-xs font-bold uppercase tracking-wider text-[#1A1A1A] bg-white border border-[#1C1E21] hover:bg-[#1C1E21] hover:text-white rounded-[2px] transition-colors"
                 >
                   <MessageCircle className="w-4 h-4" />
                   {lang === 'bn'
@@ -588,7 +601,7 @@ export function CodCheckoutModal({
             <button
               type="submit"
               disabled={submitting}
-              className="w-full min-h-[48px] py-3.5 text-sm sm:text-base font-semibold text-white bg-[#065F46] hover:bg-[#064E3B] rounded-lg transition-colors disabled:opacity-60"
+              className="w-full min-h-[48px] py-3.5 text-sm font-bold uppercase tracking-wider text-white bg-[#E05248] hover:bg-[#C9433A] rounded-[2px] transition-colors disabled:opacity-60"
             >
               {submitting
                 ? lang === 'bn'

@@ -22,6 +22,7 @@ export function toEnglishDigits(text: string): string {
 const CATEGORY_EN_MAP: Record<string, string> = {
   সব: 'All',
   'শীতের পোশাক': 'Winter Wear',
+  'মেয়েদের শীতের গেঞ্জি': "Women's Winter Sweater",
   'ছেলেদের পোশাক': "Men's Wear",
   'মেয়েদের ওড়না': "Women's Orna",
   'থান/গজ কাপড়': 'Yardage Fabrics',
@@ -44,6 +45,8 @@ const SHOP_NAME_EN_MAP: Record<string, string> = {
   'ঢাকা লুম স্টুডিও': 'Dhaka Loom Studio',
   'নূর বুটিকস': 'Noor Boutiques',
   'গাজীপুর ফেব্রিক্স হাউস': 'Gazipur Fabrics House',
+  'বিসমিল্লাহ স্টোর': 'Bismillah Store',
+  'Export Fabrics': 'Export Fabrics',
 };
 
 const PRODUCT_NAME_EN_MAP: Record<string, string> = {
@@ -59,6 +62,10 @@ const PRODUCT_NAME_EN_MAP: Record<string, string> = {
     "Men's Premium Emerald Cotton Panjabi",
   'মেয়েদের এক্সক্লুসিভ পার্টি জরি ওড়না':
     "Women's Exclusive Party Zari Orna",
+  'মেয়েদের ফ্লোরাল নিটেড শীতের গেঞ্জি (Esmara)':
+    "Women's Floral Knitted Winter Sweater (Esmara)",
+  'ছেলেদের প্রিমিয়াম ভেলভেট ফ্লিস হুডি (গোল্ডেন বেজ)':
+    "Men's Premium Velvet Fleece Hoodie (Golden Beige)",
 };
 
 const PRODUCT_DESC_EN_MAP: Record<string, string> = {
@@ -78,6 +85,10 @@ const PRODUCT_DESC_EN_MAP: Record<string, string> = {
     "Stylish men's panjabi made from 100% combed cotton with subtle tonal embroidery on the collar and placket.",
   'উৎসব ও অনুষ্ঠানের জন্য সিল্ক-জর্জেট কাপড়ে সূক্ষ্ম শ্যাম্পেইন গোল্ড জরি বর্ডার দেওয়া প্রিমিয়াম পার্টি ওড়না।':
     'Premium silk-georgette party orna finished with delicate champagne-gold zari borders for occasions and celebrations.',
+  'আকর্ষণীয় টিল ও গোলাপি ফ্লোরাল ডিজাইনের নরম ও আরামদায়ক মেয়েদের নিটেড শীতের গেঞ্জি (Esmara)। হালকা ও মাঝারি শীতের জন্য উপযোগী।':
+    "Soft and comfortable women's knitted winter sweater (Esmara) in a teal and pink floral pattern. Ideal for mild to cool winter days.",
+  'নরম ও আরামদায়ক গোল্ডেন বেজ ভেলভেট ফ্লিস কাপড়ের স্টাইলিশ শীতের হুডি। ভেতরে উষ্ণ ব্ল্যাক ফ্লিস লাইনিং, মজবুত ড্রস্ট্রিং ও ক্যাঙ্গারু পকেট থাকায় প্রতিদিনের শীতের ফ্যাশনে দারুণ মানানসই।':
+    'Soft and comfortable golden beige velvet fleece winter hoodie featuring a warm black fleece-lined hood, contrast drawstrings, and a front kangaroo pocket for everyday winter style.',
 };
 
 const SPEC_NOTE_EN_MAP: Record<string, string> = {
@@ -90,6 +101,10 @@ const SPEC_NOTE_EN_MAP: Record<string, string> = {
   'বহর: ৪৪ ইঞ্চি · ১০০% সুতি লন': 'Width: 44 in · 100% Cotton Lawn',
   'সাইজ: M, L, XL, XXL · কমবড কটন': 'Sizes: M, L, XL, XXL · Combed Cotton',
   'কাপড়: সিল্ক-জর্জেট · জরি বর্ডার': 'Fabric: Silk-Georgette · Zari Border',
+  'সাইজ: M, L, XL · নরম নিটেড কটন ব্লেন্ড':
+    'Sizes: M, L, XL · Soft Knitted Cotton Blend',
+  'সাইজ: M, L, XL, XXL · সফট ভেলভেট ফ্লিস':
+    'Sizes: M, L, XL, XXL · Soft Velvet Fleece',
 };
 
 const COLOR_EN_MAP: Record<string, string> = {
@@ -117,6 +132,8 @@ const COLOR_EN_MAP: Record<string, string> = {
   বেগুনি: 'Purple',
   বাদামি: 'Brown',
   'নেভি ব্লু': 'Navy Blue',
+  'টিল ও গোলাপি': 'Teal & Pink',
+  'গোল্ডেন বেজ': 'Golden Beige',
 };
 
 const SIZE_EN_MAP: Record<string, string> = {
@@ -158,6 +175,11 @@ const PHRASE_REPLACEMENTS: Array<[string, string]> = [
   ['জ্যাকেট', 'Jacket'],
   ['হুডি', 'Hoodie'],
   ['সোয়েটার', 'Sweater'],
+  ['গেঞ্জি', 'Sweater'],
+  ['নিটেড', 'Knitted'],
+  ['ফ্লোরাল', 'Floral'],
+  ['ভেলভেট', 'Velvet'],
+  ['গোল্ডেন বেজ', 'Golden Beige'],
   ['ফ্লিস', 'Fleece'],
   ['শার্ট', 'Shirt'],
   ['প্যান্ট', 'Pant'],
@@ -229,7 +251,13 @@ export function localizeShopName(shopName: string, lang: Language): string {
   return SHOP_NAME_EN_MAP[trimmed] ?? applyPhraseReplacements(trimmed);
 }
 
-export function localizeProductName(name: string, lang: Language): string {
+export function localizeProductName(
+  name: string,
+  lang: Language,
+  item?: Pick<ClothingItem, 'nameBn' | 'nameEn'>,
+): string {
+  if (lang === 'en' && item?.nameEn?.trim()) return item.nameEn.trim();
+  if (lang === 'bn' && item?.nameBn?.trim()) return item.nameBn.trim();
   if (lang === 'bn') return name;
   const trimmed = name.trim();
   return PRODUCT_NAME_EN_MAP[trimmed] ?? applyPhraseReplacements(trimmed);
@@ -240,6 +268,12 @@ export function localizeProductDescription(
   item: ClothingItem,
   lang: Language,
 ): string {
+  if (lang === 'en' && item.descriptionEn?.trim()) {
+    return item.descriptionEn.trim();
+  }
+  if (lang === 'bn' && item.descriptionBn?.trim()) {
+    return item.descriptionBn.trim();
+  }
   if (lang === 'bn') return description;
   const trimmed = description.trim();
   if (PRODUCT_DESC_EN_MAP[trimmed]) return PRODUCT_DESC_EN_MAP[trimmed];
@@ -258,7 +292,10 @@ export function localizeProductDescription(
 export function localizeSpecNote(
   specNote: string | undefined,
   lang: Language,
+  item?: Pick<ClothingItem, 'specNoteBn' | 'specNoteEn'>,
 ): string | undefined {
+  if (lang === 'en' && item?.specNoteEn?.trim()) return item.specNoteEn.trim();
+  if (lang === 'bn' && item?.specNoteBn?.trim()) return item.specNoteBn.trim();
   if (!specNote) return undefined;
   if (lang === 'bn') return specNote;
   const trimmed = specNote.trim();
