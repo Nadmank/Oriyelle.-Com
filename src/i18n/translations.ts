@@ -82,10 +82,10 @@ export const TRANSLATIONS: Record<Language, StoreTranslations> = {
     brandName: 'Oriyelle.com',
     nav: {
       backToStorefront: 'দোকানে ফিরে যান',
-      footerTagline: 'বাছাইকৃত পোশাক ও থান/গজ কাপড় · গাজীপুর ও ঢাকা',
+      footerTagline: 'বাছাইকৃত পোশাক ও থান/গজ কাপড় · গাজীপুর',
     },
     clothingCatalog: {
-      heroKicker: 'বাছাইকৃত ক্যাপসুল কালেকশন · গাজীপুর ও ঢাকা',
+      heroKicker: 'বাছাইকৃত ক্যাপসুল কালেকশন · গাজীপুর',
       heroHeadline: 'নিত্যদিনের আরাম ও রুচিশীল পোশাকের ঠিকানা।',
       heroSubcopy:
         'স্থানীয় শপ থেকে বাছাইকৃত রেডিমেড বোরকা, ওড়না, থ্রি-পিস, পাঞ্জাবি, বাচ্চাদের পোশাক এবং খাঁটি সুতি থান/গজ কাপড় এক জায়গায়।',
@@ -122,7 +122,7 @@ export const TRANSLATIONS: Record<Language, StoreTranslations> = {
         '১ থেকে ৩.৫ গজ পর্যন্ত বেছে নিন; ১০০% COD ও পাশে কাছাকাছি দর্জির ঠিকানা।',
       trustDeliveryTitle: 'দূরত্বভিত্তিক সহজ ডেলিভারি চার্জ',
       trustDeliveryBody:
-        'GPS লোকেশন বা গাজীপুর এলাকা অনুযায়ী ৳৪০ থেকে ৳১২০ স্বয়ংক্রিয় ডেলিভারি চার্জ।',
+        'সেলার শপ থেকে আপনার এলাকার দূরত্ব অনুযায়ী ১০ টাকা ধাপে ৳৪০–৳১০০ অটো চার্জ।',
     },
     orderModal: {
       clothingHeading: 'অর্ডার করুন',
@@ -166,10 +166,10 @@ export const TRANSLATIONS: Record<Language, StoreTranslations> = {
     brandName: 'Oriyelle.com',
     nav: {
       backToStorefront: 'Back to Storefront',
-      footerTagline: 'Curated Clothing & Yardage Fabrics · Gazipur & Dhaka',
+      footerTagline: 'Curated Clothing & Yardage Fabrics · Gazipur',
     },
     clothingCatalog: {
-      heroKicker: 'Curated Capsule Collection · Gazipur & Dhaka',
+      heroKicker: 'Curated Capsule Collection · Gazipur',
       heroHeadline: 'Refined everyday apparel and pure yardage fabrics.',
       heroSubcopy:
         'Discover readymade borka, orna, three-piece sets, panjabis, kids wear, and breathable cotton yardage sourced from trusted local shops.',
@@ -206,7 +206,7 @@ export const TRANSLATIONS: Record<Language, StoreTranslations> = {
         'Select 1 to 3.5 yards with 100% COD and nearby tailor addresses included.',
       trustDeliveryTitle: 'Distance-Based Delivery Rates',
       trustDeliveryBody:
-        'Automatic ৳40–৳120 delivery charge based on GPS distance or Gazipur zone.',
+        'Auto ৳40–৳100 fee in ৳10 steps based on seller-to-customer distance in Gazipur.',
     },
     orderModal: {
       clothingHeading: 'Place Order',

@@ -62,14 +62,6 @@ export const DELIVERY_AREAS: DeliveryAreaOption[] = [
     shortBn: 'শ্রীপুর / কালিয়াকৈর / কাপাসিয়া / কালীগঞ্জ (১৫+ কিমি)',
     charge: 100,
   },
-  {
-    id: 'outside_gazipur',
-    labelEn: 'Outside Gazipur / All Bangladesh — ৳120',
-    labelBn: 'গাজীপুরের বাইরে / সারা বাংলাদেশ — ৳১২০',
-    shortEn: 'Outside Gazipur / All BD',
-    shortBn: 'গাজীপুরের বাইরে / সারা বাংলাদেশ',
-    charge: 120,
-  },
 ];
 
 export const DEFAULT_DELIVERY_AREA_ID: DeliveryAreaId = 'chowrasta_3_8';
@@ -207,6 +199,8 @@ export interface ClothingItem {
   id: string;
   name: string;
   sellerName: string;
+  sellerId?: string;
+  shopName?: string;
   category: string;
   sizes: string[];
   colors: string[];
@@ -223,6 +217,13 @@ export interface ClothingItem {
   shrinkageNote?: string;
   // বাচ্চাদের পোশাকের বয়স রেঞ্জ
   ageRange?: string;
+}
+
+export interface SellerSession {
+  sellerId: string;
+  sellerName: string;
+  shopName: string;
+  phone: string;
 }
 
 export interface ClothingOrderSelection {
@@ -250,6 +251,8 @@ export interface OrderLineItem {
   productId: string;
   name: string;
   sellerName: string;
+  sellerId?: string;
+  shopName?: string;
   imageUrl: string;
   quantity: number;
   unitPrice: number;
@@ -261,11 +264,14 @@ export interface OrderLineItem {
 export interface StoreOrder {
   id: string;
   orderNumber: string;
+  orderGroupId?: string;
   productCategory: ProductCategory;
   itemId: string;
   itemName: string;
   itemImageUrl: string;
   sellerName: string;
+  sellerId?: string;
+  shopName?: string;
   unitPrice: number;
   quantity: number;
   selectedYards?: number;

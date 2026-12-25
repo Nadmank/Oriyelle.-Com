@@ -8,20 +8,27 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import {
-  DEFAULT_DELIVERY_AREA_ID,
-  DELIVERY_AREAS,
   YARD_OPTIONS,
   type ClothingOrderSelection,
-  type DeliveryAreaId,
   type StoreOrder,
 } from '../types';
+import {
+  DEFAULT_DISTRICT_ID,
+  DEFAULT_THANA_ID,
+  DEFAULT_UNION_ID,
+  formatLocationLabel,
+  type ResolvedLocationSelection,
+} from '../config/gazipurLocations';
+import {useCart} from '../context/CartContext';
 import {createClothingOrderInFirestore} from '../services/firestoreService';
 import {TRANSLATIONS, type Language} from '../i18n/translations';
 import {
+  calculateCartRouteDelivery,
   toBengaliDigits,
   type GpsDeliveryResult,
 } from '../utils/deliveryCalculator';
 import {formatBdt} from '../utils/imageUtils';
+import {isValidBdPhone, normalizeBdPhone} from '../utils/phoneValidation';
 import {CatalogImage} from './CatalogImage';
 import {PostOrderFeedbackCard} from './PostOrderFeedbackCard';
 import {DeliveryLocationSelector} from './DeliveryLocationSelector';
@@ -40,14 +47,19 @@ export function ClothingCheckoutPage({
   onBackToCatalog,
 }: ClothingCheckoutPageProps) {
   const t = TRANSLATIONS[lang].orderModal;
+  const {sellerLocations} = useCart();
   const {item} = selection;
   const isYardage = item.category === 'থান/গজ কাপড়';
   const isKids = item.category === 'বাচ্চাদের পোশাক';
 
   const [quantity, setQuantity] = useState<number>(selection.quantity ?? 1);
-  const [deliveryAreaId, setDeliveryAreaId] = useState<DeliveryAreaId>(
-    DEFAULT_DELIVERY_AREA_ID,
-  );
+  const [locationSelection, setLocationSelection] =
+    useState<ResolvedLocationSelection>({
+      districtId: DEFAULT_DISTRICT_ID,
+      thanaId: DEFAULT_THANA_ID,
+      unionId: DEFAULT_UNION_ID,
+    });
+  const [isGpsActive, setIsGpsActive] = useState(false);
   const [gpsResult, setGpsResult] = useState<GpsDeliveryResult | null>(null);
   const [customerName, setCustomerName] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
@@ -56,6 +68,7 @@ export function ClothingCheckoutPage({
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [phoneError, setPhoneError] = useState<string | null>(null);
   const [confirmedOrder, setConfirmedOrder] = useState<StoreOrder | null>(null);
 
   const selectedYards = selection.selectedYards ?? 2.5;
@@ -71,21 +84,35 @@ export function ClothingCheckoutPage({
     return item.price;
   }, [isYardage, item.price, selectedYards]);
 
-  const isGpsActive = deliveryAreaId === 'gps_distance' && gpsResult !== null;
-  const selectedArea =
-    DELIVERY_AREAS.find((a) => a.id === deliveryAreaId) ?? DELIVERY_AREAS[1];
+  const gpsActive = isGpsActive && gpsResult !== null;
+  const routeSummary = calculateCartRouteDelivery({
+    sellerNames: [item.sellerName],
+    sellerLocations,
+    customerLocation: locationSelection,
+    customerGps: gpsActive
+      ? {lat: gpsResult.lat, lng: gpsResult.lng}
+      : null,
+  });
+  const deliveryAreaId = routeSummary.deliveryAreaId;
   const subtotalAmount = unitPrice * quantity;
-  const deliveryCharge = isGpsActive ? gpsResult.charge : selectedArea.charge;
-  const deliveryLabel = isGpsActive
+  const deliveryCharge = routeSummary.charge;
+  const deliveryLabel = gpsActive
     ? lang === 'bn'
-      ? `GPS দূরত্ব (~${toBengaliDigits(gpsResult.roadKm.toFixed(1))} কিমি)`
-      : `GPS Distance (~${gpsResult.roadKm.toFixed(1)} km)`
+      ? `GPS · ~${toBengaliDigits(routeSummary.roadKm.toFixed(1))} কিমি`
+      : `GPS · ~${routeSummary.roadKm.toFixed(1)} km`
     : lang === 'bn'
-      ? selectedArea.shortBn
-      : selectedArea.shortEn;
-  const deliveryLabelBnForOrder = isGpsActive
-    ? `GPS দূরত্ব (প্রায় ${toBengaliDigits(gpsResult.roadKm.toFixed(1))} কিমি)`
-    : selectedArea.shortBn;
+      ? routeSummary.isSameArea
+        ? 'একই এলাকা'
+        : routeSummary.customerAreaBn
+      : routeSummary.isSameArea
+        ? 'Same area'
+        : routeSummary.customerAreaEn;
+  const deliveryLabelBnForOrder = gpsActive
+    ? `GPS দূরত্ব (প্রায় ${toBengaliDigits(routeSummary.roadKm.toFixed(1))} কিমি)`
+    : routeSummary.isSameArea
+      ? `একই এলাকা (${routeSummary.customerAreaBn})`
+      : `${routeSummary.customerAreaBn} (প্রায় ${toBengaliDigits(routeSummary.roadKm.toFixed(1))} কিমি)`;
+  const combinedFullAddress = `${fullAddress.trim()}, ${formatLocationLabel(locationSelection, 'bn')}`;
   const totalAmount = subtotalAmount + deliveryCharge;
 
   const variantSummary = isYardage
@@ -97,6 +124,7 @@ export function ClothingCheckoutPage({
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setPhoneError(null);
 
     if (!customerName.trim() || !phoneNumber.trim() || !fullAddress.trim()) {
       setError(
@@ -104,6 +132,11 @@ export function ClothingCheckoutPage({
           ? 'গ্রাহকের নাম, মোবাইল নম্বর এবং বিস্তারিত ঠিকানা দিন।'
           : 'Please enter your name, phone number, and full address.',
       );
+      return;
+    }
+
+    if (!isValidBdPhone(phoneNumber)) {
+      setPhoneError('সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন');
       return;
     }
 
@@ -121,8 +154,8 @@ export function ClothingCheckoutPage({
         deliveryAreaLabelOverride: deliveryLabelBnForOrder,
         deliveryChargeOverride: deliveryCharge,
         customerName,
-        phoneNumber,
-        fullAddress,
+        phoneNumber: normalizeBdPhone(phoneNumber),
+        fullAddress: combinedFullAddress,
         notes,
       });
       setConfirmedOrder(created);
@@ -138,7 +171,7 @@ export function ClothingCheckoutPage({
 
   if (confirmedOrder) {
     return (
-      <div className="max-w-2xl mx-auto bg-white border border-zinc-200 rounded-2xl p-6 sm:p-10 space-y-6">
+      <div className="max-w-2xl mx-auto bg-white border border-zinc-200 rounded-2xl p-5 sm:p-10 space-y-6">
         <div className="text-center space-y-2.5">
           <CheckCircle2 className="w-12 h-12 text-emerald-600 mx-auto" />
           <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#18181B]">
@@ -252,11 +285,11 @@ export function ClothingCheckoutPage({
       </div>
 
       {/* 2-Column Checkout Split */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-8 items-start">
         {/* Left Column: Delivery Location & Payment Method */}
-        <div className="lg:col-span-7 space-y-6">
+        <div className="lg:col-span-7 space-y-5 sm:space-y-6">
           {/* Step 1: Delivery Address & GPS Calculator */}
-          <section className="bg-white border border-zinc-200 rounded-2xl p-6 space-y-5">
+          <section className="bg-white border border-zinc-200 rounded-2xl p-4 sm:p-6 space-y-4 sm:space-y-5">
             <div className="flex items-center gap-2.5 pb-3 border-b border-zinc-100">
               <MapPin className="w-4 h-4 text-[#065F46] shrink-0" />
               <h2 className="text-base sm:text-lg font-semibold text-[#18181B]">
@@ -266,7 +299,7 @@ export function ClothingCheckoutPage({
               </h2>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
               <div>
                 <label className="block text-xs font-medium text-[#18181B] mb-1.5">
                   {t.customerNameLabel}
@@ -277,7 +310,7 @@ export function ClothingCheckoutPage({
                   value={customerName}
                   onChange={(e) => setCustomerName(e.target.value)}
                   placeholder={t.customerNamePlaceholder}
-                  className="w-full px-3.5 py-2.5 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
+                  className="w-full px-3.5 py-2.5 min-h-[44px] text-base sm:text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
                 />
               </div>
 
@@ -287,28 +320,46 @@ export function ClothingCheckoutPage({
                 </label>
                 <input
                   type="tel"
+                  inputMode="numeric"
                   required
                   value={phoneNumber}
-                  onChange={(e) => setPhoneNumber(e.target.value)}
+                  onChange={(e) => {
+                    setPhoneNumber(e.target.value);
+                    if (phoneError) setPhoneError(null);
+                  }}
                   placeholder={t.phonePlaceholder}
-                  className="w-full px-3.5 py-2.5 text-sm font-mono bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
+                  aria-invalid={Boolean(phoneError)}
+                  className={`w-full px-3.5 py-2.5 min-h-[44px] text-base sm:text-sm font-mono bg-white border rounded-lg focus:outline-none ${
+                    phoneError
+                      ? 'border-red-400 focus:border-red-500'
+                      : 'border-zinc-200 focus:border-[#065F46]'
+                  }`}
                 />
+                {phoneError && (
+                  <p className="mt-1 text-xs font-medium text-red-600">
+                    {phoneError}
+                  </p>
+                )}
               </div>
             </div>
 
             <DeliveryLocationSelector
               lang={lang}
               sellerName={item.sellerName}
-              deliveryAreaId={deliveryAreaId}
+              sellerLocations={sellerLocations}
+              routeSummary={routeSummary}
+              locationSelection={locationSelection}
+              isGpsActive={gpsActive}
               gpsResult={gpsResult}
               fullAddress={fullAddress}
-              onSelectArea={(nextAreaId) => {
-                setDeliveryAreaId(nextAreaId);
+              onLocationChange={(nextLocation) => {
+                setLocationSelection(nextLocation);
+                setIsGpsActive(false);
                 setGpsResult(null);
               }}
               onGpsResolved={(result) => {
                 setGpsResult(result);
-                setDeliveryAreaId('gps_distance');
+                setIsGpsActive(true);
               }}
               onAddressChange={setFullAddress}
             />
@@ -322,13 +373,13 @@ export function ClothingCheckoutPage({
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder={t.clothingNotesPlaceholder}
-                className="w-full px-3.5 py-2.5 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
+                className="w-full px-3.5 py-2.5 min-h-[44px] text-base sm:text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
               />
             </div>
           </section>
 
           {/* Step 2: Payment Method — 100% COD Across All Products */}
-          <section className="bg-white border border-zinc-200 rounded-2xl p-6 space-y-4">
+          <section className="bg-white border border-zinc-200 rounded-2xl p-4 sm:p-6 space-y-4">
             <div className="flex items-center gap-2.5 pb-3 border-b border-zinc-100">
               <ShieldCheck className="w-4 h-4 text-[#065F46] shrink-0" />
               <h2 className="text-base sm:text-lg font-semibold text-[#18181B]">
@@ -352,7 +403,7 @@ export function ClothingCheckoutPage({
         </div>
 
         {/* Right Column: Sticky Order Summary & Place Your Order */}
-        <aside className="lg:col-span-5 bg-white border border-zinc-200 rounded-2xl p-6 space-y-5 lg:sticky lg:top-24">
+        <aside className="lg:col-span-5 bg-white border border-zinc-200 rounded-2xl p-4 sm:p-6 space-y-5 lg:sticky lg:top-24">
           <h2 className="text-base sm:text-lg font-semibold text-[#18181B] pb-3 border-b border-zinc-100">
             {lang === 'bn' ? 'অর্ডার সামারি' : 'Order Summary'}
           </h2>
@@ -372,7 +423,7 @@ export function ClothingCheckoutPage({
               <p className="text-sm font-semibold text-[#18181B] leading-snug">
                 {item.name}
               </p>
-              <p className="text-xs text-[#52525B]">সেলার: {item.sellerName}</p>
+              <p className="text-xs text-[#52525B]">সেলার: {item.shopName || item.sellerName}</p>
               <p className="text-xs font-medium text-[#065F46]">
                 {variantSummary}
               </p>
@@ -387,7 +438,7 @@ export function ClothingCheckoutPage({
                 type="button"
                 onClick={() => setQuantity((q) => Math.max(1, q - 1))}
                 aria-label="Decrease quantity"
-                className="px-2.5 py-1.5 text-[#52525B] hover:text-[#18181B]"
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#52525B] hover:text-[#18181B]"
               >
                 <Minus className="w-3.5 h-3.5" />
               </button>
@@ -398,7 +449,7 @@ export function ClothingCheckoutPage({
                 type="button"
                 onClick={() => setQuantity((q) => Math.min(10, q + 1))}
                 aria-label="Increase quantity"
-                className="px-2.5 py-1.5 text-[#52525B] hover:text-[#18181B]"
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#52525B] hover:text-[#18181B]"
               >
                 <Plus className="w-3.5 h-3.5" />
               </button>
@@ -446,7 +497,7 @@ export function ClothingCheckoutPage({
           <button
             type="submit"
             disabled={submitting}
-            className="w-full py-3.5 text-sm sm:text-base font-semibold text-white bg-[#065F46] hover:bg-[#064E3B] rounded-xl transition-colors disabled:opacity-60"
+            className="w-full min-h-[48px] py-3.5 text-sm sm:text-base font-semibold text-white bg-[#065F46] hover:bg-[#064E3B] rounded-xl transition-colors disabled:opacity-60"
           >
             {submitting
               ? t.submittingBtn

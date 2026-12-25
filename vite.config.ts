@@ -52,6 +52,7 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
+          maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,svg,woff,woff2}'],
           globIgnores: ['assets/aistudio/**', 'src/assets/**'],
           navigateFallbackDenylist: [/^\/api\//],

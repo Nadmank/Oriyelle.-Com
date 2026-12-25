@@ -39,7 +39,9 @@ import {
 } from '../services/firestoreService';
 import {compressImageFile, formatBdt} from '../utils/imageUtils';
 import {CatalogImage} from './CatalogImage';
+import type {SellerLocationsMap} from '../config/gazipurLocations';
 import {SellerCreateOrderPanel} from './SellerCreateOrderPanel';
+import {SellerLocationsCard} from './SellerLocationsCard';
 import {PWAInstallButton} from './PWAInstallButton';
 import {OfflineIndicator} from './OfflineIndicator';
 
@@ -62,6 +64,8 @@ interface AdminDashboardProps {
   onClothingDeleted: (id: string) => void;
   offerSettings: OfferSettings;
   onOfferSettingsChanged: (next: OfferSettings) => void;
+  sellerLocations: SellerLocationsMap;
+  onSellerLocationsChanged: (next: SellerLocationsMap) => void;
 }
 
 type OwnerTab = 'orders' | 'catalog' | 'create-order' | 'customer-insights';
@@ -78,6 +82,8 @@ export function AdminDashboard({
   onClothingDeleted,
   offerSettings,
   onOfferSettingsChanged,
+  sellerLocations,
+  onSellerLocationsChanged,
 }: AdminDashboardProps) {
   const [password, setPassword] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
@@ -478,12 +484,12 @@ export function AdminDashboard({
 
   if (!authenticated) {
     return (
-      <div className="max-w-md mx-auto bg-white border border-zinc-200 rounded-2xl p-8 space-y-6">
+      <div className="max-w-md mx-auto bg-white border border-zinc-200 rounded-2xl p-5 sm:p-8 space-y-6">
         <div className="space-y-2 text-center">
           <div className="w-11 h-11 rounded-xl bg-[#065F46]/10 text-[#065F46] flex items-center justify-center mx-auto">
             <Lock className="w-5 h-5" />
           </div>
-          <h1 className="font-display text-2xl font-semibold text-[#18181B]">
+          <h1 className="font-display text-xl sm:text-2xl font-semibold text-[#18181B]">
             Oriyelle.com · Owner Control
           </h1>
           <p className="text-sm text-[#52525B]">
@@ -505,7 +511,7 @@ export function AdminDashboard({
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="গোপন পিন লিখুন"
-              className="w-full px-3.5 py-2.5 text-sm font-mono tracking-widest bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
+              className="w-full min-h-[44px] px-3.5 py-2.5 text-base sm:text-sm font-mono tracking-widest bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
             />
           </div>
 
@@ -518,7 +524,7 @@ export function AdminDashboard({
           <button
             type="submit"
             disabled={verifying}
-            className="w-full py-2.5 text-sm font-medium text-white bg-[#065F46] hover:bg-[#064E3B] rounded-lg transition-colors disabled:opacity-60"
+            className="w-full min-h-[44px] py-2.5 text-sm font-medium text-white bg-[#065F46] hover:bg-[#064E3B] rounded-lg transition-colors disabled:opacity-60"
           >
             {verifying ? 'যাচাই হচ্ছে...' : 'কন্ট্রোল প্যানেল খুলুন'}
           </button>
@@ -533,20 +539,20 @@ export function AdminDashboard({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 sm:space-y-6">
       {/* Header Bar */}
-      <div className="bg-white border border-zinc-200 rounded-2xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-white border border-zinc-200 rounded-2xl p-4 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-semibold text-[#18181B]">
+          <h1 className="font-display text-xl sm:text-2xl font-semibold text-[#18181B]">
             Oriyelle.com · Owner Control Panel
           </h1>
-          <p className="text-sm text-[#52525B]">
+          <p className="text-xs sm:text-sm text-[#52525B]">
             {clothing.length}টি পোশাক ও কাপড় · {orders.length}টি অর্ডার ·{' '}
             {feedbackOrders.length}টি মতামত
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           <PWAInstallButton compact />
           <button
             type="button"
@@ -554,7 +560,7 @@ export function AdminDashboard({
               void loadAdminData();
               void onRefreshCatalog();
             }}
-            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-[#18181B] border border-zinc-300 hover:bg-zinc-50 rounded-lg"
+            className="min-h-[40px] inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-[#18181B] border border-zinc-300 hover:bg-zinc-50 rounded-lg"
           >
             <RefreshCw
               className={`w-3.5 h-3.5 ${loadingData ? 'animate-spin' : ''}`}
@@ -564,7 +570,7 @@ export function AdminDashboard({
           <button
             type="button"
             onClick={onLock}
-            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-[#18181B] border border-zinc-300 hover:bg-zinc-50 rounded-lg"
+            className="min-h-[40px] inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-[#18181B] border border-zinc-300 hover:bg-zinc-50 rounded-lg"
           >
             <LogOut className="w-3.5 h-3.5" />
             লক করুন
@@ -573,25 +579,25 @@ export function AdminDashboard({
         <OfflineIndicator />
       </div>
 
-      {/* Unified 4-Tab Bar (Clothing Only) */}
-      <div className="flex flex-wrap items-center gap-2">
+      {/* Unified 4-Tab Bar (single-line scrollable on mobile) */}
+      <div className="flex items-center gap-2 overflow-x-auto flex-nowrap no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 pb-1">
         <button
           type="button"
           onClick={() => setActiveTab('catalog')}
-          className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
+          className={`min-h-[40px] shrink-0 inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
             activeTab === 'catalog'
               ? 'bg-[#065F46] text-white'
               : 'bg-white border border-zinc-200 text-[#52525B] hover:text-[#18181B]'
           }`}
         >
-          <Package className="w-4 h-4" />
+          <Package className="w-4 h-4 shrink-0" />
           পণ্য আপলোড ও ক্যাটালগ ({clothing.length})
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab('orders')}
-          className={`px-4 py-2 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
+          className={`min-h-[40px] shrink-0 px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
             activeTab === 'orders'
               ? 'bg-[#065F46] text-white'
               : 'bg-white border border-zinc-200 text-[#52525B] hover:text-[#18181B]'
@@ -603,26 +609,26 @@ export function AdminDashboard({
         <button
           type="button"
           onClick={() => setActiveTab('create-order')}
-          className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
+          className={`min-h-[40px] shrink-0 inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
             activeTab === 'create-order'
               ? 'bg-[#065F46] text-white'
               : 'bg-white border border-zinc-200 text-[#52525B] hover:text-[#18181B]'
           }`}
         >
-          <ClipboardPlus className="w-4 h-4" />
+          <ClipboardPlus className="w-4 h-4 shrink-0" />
           ম্যানুয়াল অর্ডার তৈরি
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab('customer-insights')}
-          className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
+          className={`min-h-[40px] shrink-0 inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
             activeTab === 'customer-insights'
               ? 'bg-[#065F46] text-white'
               : 'bg-white border border-zinc-200 text-[#52525B] hover:text-[#18181B]'
           }`}
         >
-          <BarChart3 className="w-4 h-4" />
+          <BarChart3 className="w-4 h-4 shrink-0" />
           Customer Insights ({feedbackOrders.length})
         </button>
       </div>
@@ -637,7 +643,7 @@ export function AdminDashboard({
       {activeTab === 'catalog' && (
         <div className="space-y-6">
           {/* One-Click Demo Cleanup Bar */}
-          <div className="bg-white border border-zinc-200 rounded-2xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="bg-white border border-zinc-200 rounded-2xl p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="space-y-1">
               <div className="flex items-center gap-2 text-sm font-semibold text-[#18181B]">
                 <Sparkles className="w-4 h-4 text-[#065F46]" />
@@ -696,7 +702,7 @@ export function AdminDashboard({
           {/* Seller-Controlled Winter / Multi-Item Offer Settings */}
           <form
             onSubmit={handleSaveOfferSettings}
-            className="bg-white border border-zinc-200 rounded-2xl p-5 sm:p-6 space-y-4"
+            className="bg-white border border-zinc-200 rounded-2xl p-4 sm:p-6 space-y-4"
           >
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="space-y-1">
@@ -808,9 +814,16 @@ export function AdminDashboard({
             </div>
           </form>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          {/* Per-Seller Shop Location Settings (Point-to-Point Delivery Pricing) */}
+          <SellerLocationsCard
+            clothing={clothing}
+            sellerLocations={sellerLocations}
+            onSellerLocationsChanged={onSellerLocationsChanged}
+          />
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-8 items-start">
             {/* Left: Fast Owner Upload Form */}
-            <section className="lg:col-span-5 bg-white border border-zinc-200 rounded-2xl p-6 space-y-5">
+            <section className="lg:col-span-5 bg-white border border-zinc-200 rounded-2xl p-4 sm:p-6 space-y-5">
               <div className="space-y-1">
                 <h2 className="font-display text-lg font-semibold text-[#18181B]">
                   দ্রুত পোশাক ও কাপড় আপলোড
@@ -1085,7 +1098,7 @@ export function AdminDashboard({
             </section>
 
             {/* Right: Live Clothing Listings with Inline Price, Stock & Delete Controls */}
-            <section className="lg:col-span-7 bg-white border border-zinc-200 rounded-2xl p-6 space-y-5">
+            <section className="lg:col-span-7 bg-white border border-zinc-200 rounded-2xl p-4 sm:p-6 space-y-5">
               <div className="flex items-center justify-between gap-3">
                 <h2 className="font-display text-xl font-semibold text-[#18181B]">
                   লাইভ পোশাক ও কাপড় ({clothing.length})
@@ -1200,7 +1213,7 @@ export function AdminDashboard({
       {/* TAB 2: Clothing Orders List */}
       {activeTab === 'orders' && (
         <div className="space-y-4">
-          <div className="bg-white border border-zinc-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center gap-3">
+          <div className="bg-white border border-zinc-200 rounded-xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center gap-3">
             <div className="relative flex-1">
               <Search className="w-4 h-4 text-[#52525B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
@@ -1208,14 +1221,14 @@ export function AdminDashboard({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="অর্ডার নম্বর, নাম, ফোন, পণ্য বা TrxID খুঁজুন..."
-                className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
+                className="w-full min-h-[42px] pl-9 pr-3 py-2 text-base sm:text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
               />
             </div>
 
             <select
               value={orderStatusFilter}
               onChange={(e) => setOrderStatusFilter(e.target.value)}
-              className="px-3 py-2 text-xs sm:text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
+              className="min-h-[42px] px-3 py-2 text-xs sm:text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
             >
               <option value="ALL">সব স্ট্যাটাস</option>
               {ORDER_STATUSES.map((st) => (
@@ -1235,7 +1248,7 @@ export function AdminDashboard({
               {filteredOrders.map((order) => (
                 <div
                   key={order.id}
-                  className="bg-white border border-zinc-200 rounded-xl p-5 space-y-4"
+                  className="bg-white border border-zinc-200 rounded-xl p-4 sm:p-5 space-y-4"
                 >
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-zinc-100">
                     <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -1260,7 +1273,7 @@ export function AdminDashboard({
                           e.target.value as OrderStatus,
                         )
                       }
-                      className="px-3 py-1.5 text-xs font-medium bg-white border border-zinc-300 rounded-lg self-start sm:self-center"
+                      className="min-h-[38px] px-3 py-1.5 text-xs font-medium bg-white border border-zinc-300 rounded-lg self-start sm:self-center"
                     >
                       {ORDER_STATUSES.map((st) => (
                         <option key={st} value={st}>
@@ -1271,7 +1284,7 @@ export function AdminDashboard({
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-                    <div className="space-y-1">
+                    <div className="space-y-1 min-w-0">
                       <p className="font-medium text-[#52525B]">গ্রাহক ও ঠিকানা</p>
                       <p className="font-semibold text-[#18181B]">
                         {order.customerName}
@@ -1279,9 +1292,9 @@ export function AdminDashboard({
                       <p className="font-mono text-[#18181B]">
                         {order.phoneNumber}
                       </p>
-                      <p className="text-[#52525B]">{order.fullAddress}</p>
+                      <p className="text-[#52525B] break-words">{order.fullAddress}</p>
                       {order.notes && (
-                        <p className="text-[#52525B]">নোট: {order.notes}</p>
+                        <p className="text-[#52525B] break-words">নোট: {order.notes}</p>
                       )}
                     </div>
 
@@ -1407,7 +1420,7 @@ export function AdminDashboard({
             </div>
           </div>
 
-          <section className="bg-white border border-zinc-200 rounded-2xl p-6 space-y-4">
+          <section className="bg-white border border-zinc-200 rounded-2xl p-4 sm:p-6 space-y-4">
             <div className="space-y-1">
               <h2 className="font-display text-lg font-semibold text-[#18181B]">
                 কোন সেবা বা পণ্যের চাহিদা বেশি
@@ -1443,7 +1456,7 @@ export function AdminDashboard({
             </div>
           </section>
 
-          <section className="bg-white border border-zinc-200 rounded-2xl p-6 space-y-4">
+          <section className="bg-white border border-zinc-200 rounded-2xl p-4 sm:p-6 space-y-4">
             <h2 className="font-display text-lg font-semibold text-[#18181B]">
               গ্রাহকদের মতামত ও পরামর্শ ({feedbackOrders.length})
             </h2>

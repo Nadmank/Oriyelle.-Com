@@ -24,6 +24,10 @@ import {
   type OrderStatus,
   type StoreOrder,
 } from '../types';
+import type {
+  SellerLocationsMap,
+  SellerShopLocation,
+} from '../config/gazipurLocations';
 
 const CLOTHING_COLLECTION = 'clothing';
 const ORDERS_COLLECTION = 'orders';
@@ -284,13 +288,31 @@ function mapDocToClothing(
       ? rawTag
       : undefined;
 
+  const shopName =
+    typeof data.shopName === 'string' && data.shopName.trim()
+      ? data.shopName.trim()
+      : typeof data.sellerName === 'string' && data.sellerName.trim()
+        ? data.sellerName.trim()
+        : 'Oriyelle.com শপ';
+  const createdAt =
+    typeof data.createdAt === 'string' && data.createdAt.trim()
+      ? data.createdAt
+      : typeof data.createdAt === 'object' &&
+          data.createdAt !== null &&
+          'toDate' in data.createdAt &&
+          typeof (data.createdAt as {toDate?: unknown}).toDate === 'function'
+        ? (data.createdAt as {toDate: () => Date}).toDate().toISOString()
+        : new Date().toISOString();
+
   return {
     id,
     name: typeof data.name === 'string' && data.name.trim() ? data.name : 'পোশাক',
-    sellerName:
-      typeof data.sellerName === 'string' && data.sellerName.trim()
-        ? data.sellerName.trim()
-        : 'Oriyelle.com শপ',
+    sellerName: shopName,
+    sellerId:
+      typeof data.sellerId === 'string' && data.sellerId.trim()
+        ? data.sellerId.trim()
+        : undefined,
+    shopName,
     category: normalizeCategoryName(data.category),
     sizes: rawSizes.length > 0 ? rawSizes : ['M', 'L', 'XL'],
     colors: rawColors.length > 0 ? rawColors : ['স্ট্যান্ডার্ড'],
@@ -301,10 +323,7 @@ function mapDocToClothing(
         : 'আরামদায়ক ও মানসম্মত পোশাক।',
     imageUrl: typeof data.imageUrl === 'string' ? data.imageUrl : '',
     availability: normalizeClothingAvailability(data.availability),
-    createdAt:
-      typeof data.createdAt === 'string'
-        ? data.createdAt
-        : new Date().toISOString(),
+    createdAt,
     collectionTag,
     specNote: typeof data.specNote === 'string' ? data.specNote : undefined,
     widthInfo: typeof data.widthInfo === 'string' ? data.widthInfo : undefined,
@@ -561,13 +580,18 @@ export async function createClothingOrderInFirestore(
   const totalAmount = subtotalAmount + deliveryCharge;
   const suffix = Math.floor(1000 + Math.random() * 9000);
 
+  const publicShopName = input.item.shopName?.trim() || input.item.sellerName;
+  const sellerId = input.item.sellerId?.trim() || undefined;
+
   const payload: Omit<StoreOrder, 'id'> = {
     orderNumber: `ORY-${suffix}`,
     productCategory: 'clothing',
     itemId: input.item.id,
     itemName: input.item.name,
     itemImageUrl: input.item.imageUrl,
-    sellerName: input.item.sellerName,
+    sellerName: publicShopName,
+    shopName: publicShopName,
+    ...(sellerId ? {sellerId} : {}),
     unitPrice,
     quantity: qty,
     ...(input.selectedSize ? {selectedSize: input.selectedSize} : {}),
@@ -665,9 +689,90 @@ export async function saveOfferSettingsToFirestore(
   return clean;
 }
 
-export async function createCartOrderInFirestore(
+export async function fetchSellerLocationsFromFirestore(): Promise<SellerLocationsMap> {
+  try {
+    const snap = await getDocs(
+      query(collection(db, CLOTHING_COLLECTION), limit(120)),
+    );
+    const metaDoc = snap.docs.find((d) => d.id === CATALOG_META_DOC_ID);
+    const data = metaDoc?.data() as Record<string, unknown> | undefined;
+    const raw = data?.sellerLocations;
+    if (!raw || typeof raw !== 'object') {
+      return {};
+    }
+    const clean: SellerLocationsMap = {};
+    for (const [sellerName, entry] of Object.entries(
+      raw as Record<string, unknown>,
+    )) {
+      if (!entry || typeof entry !== 'object') continue;
+      const obj = entry as Record<string, unknown>;
+      if (
+        typeof obj.districtId !== 'string' ||
+        typeof obj.thanaId !== 'string' ||
+        typeof obj.unionId !== 'string'
+      ) {
+        continue;
+      }
+      const loc: SellerShopLocation = {
+        districtId: obj.districtId,
+        thanaId: obj.thanaId,
+        unionId: obj.unionId,
+      };
+      if (
+        obj.gpsCoords &&
+        typeof obj.gpsCoords === 'object' &&
+        typeof (obj.gpsCoords as Record<string, unknown>).lat === 'number' &&
+        typeof (obj.gpsCoords as Record<string, unknown>).lng === 'number'
+      ) {
+        loc.gpsCoords = {
+          lat: Number((obj.gpsCoords as Record<string, unknown>).lat),
+          lng: Number((obj.gpsCoords as Record<string, unknown>).lng),
+        };
+      }
+      clean[sellerName] = loc;
+    }
+    return clean;
+  } catch {
+    return {};
+  }
+}
+
+export async function saveSellerLocationsToFirestore(
+  locations: SellerLocationsMap,
+): Promise<SellerLocationsMap> {
+  const clean: SellerLocationsMap = {};
+  for (const [rawName, loc] of Object.entries(locations)) {
+    const name = rawName.trim();
+    if (!name) continue;
+    clean[name] = {
+      districtId: loc.districtId,
+      thanaId: loc.thanaId,
+      unionId: loc.unionId,
+      ...(loc.gpsCoords
+        ? {
+            gpsCoords: {
+              lat: Number(loc.gpsCoords.lat.toFixed(6)),
+              lng: Number(loc.gpsCoords.lng.toFixed(6)),
+            },
+          }
+        : {}),
+    };
+  }
+  await setDoc(
+    doc(db, CLOTHING_COLLECTION, CATALOG_META_DOC_ID),
+    {
+      __isMetaConfig: true,
+      sellerLocations: clean,
+      updatedAt: new Date().toISOString(),
+    },
+    {merge: true},
+  );
+  return clean;
+}
+
+export async function createSplitCartOrdersInFirestore(
   input: CreateCartOrderInput,
-): Promise<StoreOrder> {
+): Promise<StoreOrder[]> {
   if (input.cartItems.length === 0) {
     throw new Error('আপনার ব্যাগে কোনো পণ্য নেই।');
   }
@@ -676,86 +781,180 @@ export async function createCartOrderInFirestore(
     DELIVERY_AREAS.find((a) => a.id === input.deliveryAreaId) ??
     DELIVERY_AREAS[1];
 
-  const orderItems: OrderLineItem[] = input.cartItems.map((line) => ({
-    productId: line.item.id,
-    name: line.item.name,
-    sellerName: line.item.sellerName,
-    imageUrl: line.item.imageUrl,
-    quantity: Math.max(1, Math.round(line.quantity)),
-    unitPrice: Math.max(1, Math.round(line.unitPrice)),
-    ...(line.selectedSize ? {selectedSize: line.selectedSize} : {}),
-    ...(line.selectedColor ? {selectedColor: line.selectedColor} : {}),
-    ...(line.selectedYards ? {selectedYards: line.selectedYards} : {}),
-  }));
+  // Group cart items by sellerId (falling back to public shop name for legacy items)
+  const groupMap = new Map<
+    string,
+    {sellerId?: string; shopName: string; lines: CartLineItem[]}
+  >();
+  for (const line of input.cartItems) {
+    const publicShopName = line.item.shopName?.trim() || line.item.sellerName;
+    const sellerId = line.item.sellerId?.trim() || undefined;
+    const key = sellerId || publicShopName || 'oriyelle_default';
+    const existing = groupMap.get(key);
+    if (existing) {
+      existing.lines.push(line);
+    } else {
+      groupMap.set(key, {sellerId, shopName: publicShopName, lines: [line]});
+    }
+  }
 
-  const totalQty = orderItems.reduce((sum, line) => sum + line.quantity, 0);
-  const rawSubtotal = orderItems.reduce(
-    (sum, line) => sum + line.unitPrice * line.quantity,
+  const groups = Array.from(groupMap.values());
+  const isSplit = groups.length > 1;
+  const totalCartSubtotal = input.cartItems.reduce(
+    (sum, line) => sum + Math.max(1, Math.round(line.unitPrice)) * Math.max(1, Math.round(line.quantity)),
     0,
   );
-  const discountAmount = Math.min(
+  const totalDiscount = Math.min(
     Math.max(0, Math.round(input.discountAmount || 0)),
-    rawSubtotal,
+    totalCartSubtotal,
   );
-  const deliveryCharge =
+  const baseDeliveryCharge =
     typeof input.deliveryChargeOverride === 'number'
       ? Math.max(0, Math.round(input.deliveryChargeOverride))
       : areaOption.charge;
-  const totalAmount = Math.max(0, rawSubtotal - discountAmount + deliveryCharge);
-  const firstItem = orderItems[0];
-  const suffix = Math.floor(1000 + Math.random() * 9000);
 
-  const summaryName =
-    orderItems.length === 1
-      ? firstItem.name
-      : `${firstItem.name} + আরও ${orderItems.length - 1}টি পণ্য`;
+  const batchSuffix = Math.floor(1000 + Math.random() * 9000);
+  const orderGroupId = isSplit ? `GRP-${batchSuffix}` : undefined;
+  const createdAt = new Date().toISOString();
 
-  const payload: Omit<StoreOrder, 'id'> = {
-    orderNumber: `ORY-${suffix}`,
-    productCategory: 'clothing',
-    itemId: firstItem.productId,
-    itemName: summaryName,
-    itemImageUrl: firstItem.imageUrl,
-    sellerName: firstItem.sellerName,
-    unitPrice: firstItem.unitPrice,
-    quantity: totalQty,
-    ...(orderItems.length === 1 && firstItem.selectedSize
-      ? {selectedSize: firstItem.selectedSize}
-      : {}),
-    ...(orderItems.length === 1 && firstItem.selectedColor
-      ? {selectedColor: firstItem.selectedColor}
-      : {}),
-    ...(orderItems.length === 1 && firstItem.selectedYards
-      ? {selectedYards: firstItem.selectedYards}
-      : {}),
-    items: orderItems,
-    deliveryAreaId: input.deliveryAreaId,
-    deliveryArea:
-      input.deliveryAreaLabelOverride?.trim() || areaOption.shortBn,
-    deliveryCharge,
-    subtotalAmount: rawSubtotal,
-    ...(discountAmount > 0 ? {discountAmount} : {}),
-    ...(discountAmount > 0 && input.promoCode
-      ? {promoCode: input.promoCode}
-      : {}),
-    totalAmount,
-    paymentMethod: 'cod',
-    advanceAmount: 0,
-    remainingAmount: totalAmount,
-    customerName: input.customerName.trim(),
-    phoneNumber: input.phoneNumber.trim(),
-    fullAddress: input.fullAddress.trim(),
-    ...(input.notes?.trim() ? {notes: input.notes.trim()} : {}),
-    status: 'Pending',
-    createdAt: new Date().toISOString(),
-  };
+  // Allocate discount cleanly across groups with exact rounding reconciliation
+  const groupSubtotals = groups.map((group) =>
+    group.lines.reduce(
+      (sum, line) =>
+        sum +
+        Math.max(1, Math.round(line.unitPrice)) *
+          Math.max(1, Math.round(line.quantity)),
+      0,
+    ),
+  );
+  const groupDiscounts = groups.map((_g, idx) => {
+    if (totalDiscount <= 0 || totalCartSubtotal <= 0) return 0;
+    if (!isSplit) return totalDiscount;
+    return Math.min(
+      groupSubtotals[idx],
+      Math.floor((totalDiscount * groupSubtotals[idx]) / totalCartSubtotal),
+    );
+  });
+  if (isSplit && totalDiscount > 0) {
+    const allocated = groupDiscounts.reduce((sum, v) => sum + v, 0);
+    const remainder = totalDiscount - allocated;
+    if (remainder > 0) {
+      groupDiscounts[0] = Math.min(
+        groupSubtotals[0],
+        groupDiscounts[0] + remainder,
+      );
+    }
+  }
 
   try {
-    const docRef = await addDoc(collection(db, ORDERS_COLLECTION), payload);
-    return {id: docRef.id, ...payload};
+    const createdOrders: StoreOrder[] = [];
+    for (let idx = 0; idx < groups.length; idx++) {
+      const group = groups[idx];
+      const orderItems: OrderLineItem[] = group.lines.map((line) => {
+        const lineShopName = line.item.shopName?.trim() || line.item.sellerName;
+        const lineSellerId = line.item.sellerId?.trim() || undefined;
+        return {
+          productId: line.item.id,
+          name: line.item.name,
+          sellerName: lineShopName,
+          shopName: lineShopName,
+          ...(lineSellerId ? {sellerId: lineSellerId} : {}),
+          imageUrl: line.item.imageUrl,
+          quantity: Math.max(1, Math.round(line.quantity)),
+          unitPrice: Math.max(1, Math.round(line.unitPrice)),
+          ...(line.selectedSize ? {selectedSize: line.selectedSize} : {}),
+          ...(line.selectedColor ? {selectedColor: line.selectedColor} : {}),
+          ...(line.selectedYards ? {selectedYards: line.selectedYards} : {}),
+        };
+      });
+
+      const totalQty = orderItems.reduce((sum, line) => sum + line.quantity, 0);
+      const rawSubtotal = groupSubtotals[idx];
+      const discountAmount = groupDiscounts[idx];
+      // Charge delivery fee once on the first split order only
+      const deliveryCharge = idx === 0 ? baseDeliveryCharge : 0;
+      const totalAmount = Math.max(
+        0,
+        rawSubtotal - discountAmount + deliveryCharge,
+      );
+      const firstItem = orderItems[0];
+
+      const summaryName =
+        orderItems.length === 1
+          ? firstItem.name
+          : `${firstItem.name} + আরও ${orderItems.length - 1}টি পণ্য`;
+
+      const orderNumber = isSplit
+        ? `ORY-${batchSuffix}-${idx + 1}`
+        : `ORY-${batchSuffix}`;
+
+      const splitNote = isSplit
+        ? idx === 0
+          ? `[গ্রুপ অর্ডার ${orderGroupId} (${idx + 1}/${groups.length}): সম্পূর্ণ ডেলিভারি চার্জ এই অর্ডারে যুক্ত]`
+          : `[গ্রুপ অর্ডার ${orderGroupId} (${idx + 1}/${groups.length}): ডেলিভারি চার্জ প্রথম অর্ডারে যুক্ত]`
+        : '';
+      const mergedNotes = [input.notes?.trim(), splitNote]
+        .filter(Boolean)
+        .join(' · ');
+
+      const payload: Omit<StoreOrder, 'id'> = {
+        orderNumber,
+        ...(orderGroupId ? {orderGroupId} : {}),
+        productCategory: 'clothing',
+        itemId: firstItem.productId,
+        itemName: summaryName,
+        itemImageUrl: firstItem.imageUrl,
+        sellerName: group.shopName,
+        shopName: group.shopName,
+        ...(group.sellerId ? {sellerId: group.sellerId} : {}),
+        unitPrice: firstItem.unitPrice,
+        quantity: totalQty,
+        ...(orderItems.length === 1 && firstItem.selectedSize
+          ? {selectedSize: firstItem.selectedSize}
+          : {}),
+        ...(orderItems.length === 1 && firstItem.selectedColor
+          ? {selectedColor: firstItem.selectedColor}
+          : {}),
+        ...(orderItems.length === 1 && firstItem.selectedYards
+          ? {selectedYards: firstItem.selectedYards}
+          : {}),
+        items: orderItems,
+        deliveryAreaId: input.deliveryAreaId,
+        deliveryArea:
+          input.deliveryAreaLabelOverride?.trim() || areaOption.shortBn,
+        deliveryCharge,
+        subtotalAmount: rawSubtotal,
+        ...(discountAmount > 0 ? {discountAmount} : {}),
+        ...(discountAmount > 0 && input.promoCode
+          ? {promoCode: input.promoCode}
+          : {}),
+        totalAmount,
+        paymentMethod: 'cod',
+        advanceAmount: 0,
+        remainingAmount: totalAmount,
+        customerName: input.customerName.trim(),
+        phoneNumber: input.phoneNumber.trim(),
+        fullAddress: input.fullAddress.trim(),
+        ...(mergedNotes ? {notes: mergedNotes} : {}),
+        status: 'Pending',
+        createdAt,
+      };
+
+      const docRef = await addDoc(collection(db, ORDERS_COLLECTION), payload);
+      createdOrders.push({id: docRef.id, ...payload});
+    }
+
+    return createdOrders;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, ORDERS_COLLECTION);
   }
+}
+
+export async function createCartOrderInFirestore(
+  input: CreateCartOrderInput,
+): Promise<StoreOrder> {
+  const created = await createSplitCartOrdersInFirestore(input);
+  return created[0];
 }
 
 /**
@@ -864,9 +1063,19 @@ export async function fetchOrdersFromFirestore(): Promise<StoreOrder[]> {
                 typeof entry.productId === 'string' ? entry.productId : '',
               name: typeof entry.name === 'string' ? entry.name : 'পোশাক',
               sellerName:
-                typeof entry.sellerName === 'string'
-                  ? entry.sellerName
-                  : 'Oriyelle.com শপ',
+                typeof entry.shopName === 'string' && entry.shopName.trim()
+                  ? entry.shopName.trim()
+                  : typeof entry.sellerName === 'string'
+                    ? entry.sellerName
+                    : 'Oriyelle.com শপ',
+              sellerId:
+                typeof entry.sellerId === 'string' && entry.sellerId.trim()
+                  ? entry.sellerId.trim()
+                  : undefined,
+              shopName:
+                typeof entry.shopName === 'string' && entry.shopName.trim()
+                  ? entry.shopName.trim()
+                  : undefined,
               imageUrl:
                 typeof entry.imageUrl === 'string' ? entry.imageUrl : '',
               quantity: Math.max(1, Number(entry.quantity) || 1),
@@ -901,6 +1110,8 @@ export async function fetchOrdersFromFirestore(): Promise<StoreOrder[]> {
           typeof data.orderNumber === 'string'
             ? data.orderNumber
             : `ORY-${d.id.slice(0, 4).toUpperCase()}`,
+        orderGroupId:
+          typeof data.orderGroupId === 'string' ? data.orderGroupId : undefined,
         productCategory: 'clothing',
         itemId:
           typeof data.itemId === 'string'
@@ -911,11 +1122,21 @@ export async function fetchOrdersFromFirestore(): Promise<StoreOrder[]> {
         itemName,
         itemImageUrl,
         sellerName:
-          typeof data.sellerName === 'string' && data.sellerName.trim()
-            ? data.sellerName
-            : typeof firstLineItem?.sellerName === 'string'
-              ? firstLineItem.sellerName
-              : 'Oriyelle.com শপ',
+          typeof data.shopName === 'string' && data.shopName.trim()
+            ? data.shopName.trim()
+            : typeof data.sellerName === 'string' && data.sellerName.trim()
+              ? data.sellerName
+              : typeof firstLineItem?.sellerName === 'string'
+                ? firstLineItem.sellerName
+                : 'Oriyelle.com শপ',
+        sellerId:
+          typeof data.sellerId === 'string' && data.sellerId.trim()
+            ? data.sellerId.trim()
+            : undefined,
+        shopName:
+          typeof data.shopName === 'string' && data.shopName.trim()
+            ? data.shopName.trim()
+            : undefined,
         unitPrice,
         quantity,
         selectedYards:

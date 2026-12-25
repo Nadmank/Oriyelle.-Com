@@ -39,17 +39,17 @@ const POLICY_COPY = {
     bn: {
       title: 'ডেলিভারি চার্জ ও তথ্য',
       body: [
-        'GPS লোকেশন অথবা গাজীপুর এলাকা অনুযায়ী স্বয়ংক্রিয়ভাবে ডেলিভারি চার্জ নির্ধারিত হয় (জয়দেবপুর/শিববাড়ী ৳৪০, চৌরাস্তা/বোর্ডবাজার ৳৬০, টঙ্গী/কোনাবাড়ী ৳৮০, শ্রীপুর/কালিয়াকৈর ৳১০০, গাজীপুরের বাইরে ৳১২০)।',
-        'গাজীপুরে সাধারণত ২৪–৪৮ ঘণ্টা এবং সারা বাংলাদেশে ২–৪ কার্যদিবসের মধ্যে ডেলিভারি সম্পন্ন হয়।',
-        'রেডিমেড পোশাক ও থান/গজ কাপড়—সব পণ্যেই ১০০% ক্যাশ অন ডেলিভারি (COD) সুবিধা রয়েছে। কোনো অগ্রিম পেমেন্টের প্রয়োজন নেই।',
+        'সেলারের শপের এলাকা থেকে ক্রেতার GPS লোকেশন অথবা গাজীপুরের থানা ও ইউনিয়নের দূরত্ব অনুযায়ী ১০ টাকা ধাপে (৳৪০, ৳৫০, ৳৬০ ... সর্বোচ্চ ৳১০০) ডেলিভারি চার্জ স্বয়ংক্রিয়ভাবে নির্ধারিত হয়।',
+        'একই এলাকায় অর্ডার করলে বেস চার্জ মাত্র ৳৪০। কার্টে একাধিক শপের পণ্য থাকলে সবচেয়ে দূরের শপ অনুযায়ী একবারই ডেলিভারি চার্জ নেওয়া হয়।',
+        'শুধুমাত্র গাজীপুর জেলার ভেতরে সাধারণত ২৪–৪৮ ঘণ্টার মধ্যে দ্রুত ডেলিভারি ও ১০০% ক্যাশ অন ডেলিভারি (COD) সুবিধা রয়েছে।',
       ],
     },
     en: {
       title: 'Delivery Info & Rates',
       body: [
-        'Delivery charge is automatically calculated by GPS distance or Gazipur zone (Joydebpur ৳40, Chowrasta/Boardbazar ৳60, Tongi/Konabari ৳80, Sreepur/Kaliakoir ৳100, Outside Gazipur ৳120).',
-        'Typical delivery takes 24–48 hours inside Gazipur and 2–4 business days nationwide.',
-        '100% Cash on Delivery (COD) applies to all products including yardage fabrics—zero advance payment needed.',
+        'Delivery fee is calculated from the seller shop area to your GPS location or Gazipur Thana & Union in smooth ৳10 steps (৳40, ৳50, ৳60 ... capped at ৳100).',
+        'Same-area orders start at the ৳40 base rate. Multi-seller carts are charged once based on the farthest shop.',
+        'Deliveries are available within Gazipur district only, typically within 24–48 hours with 100% Cash on Delivery (COD).',
       ],
     },
   },
@@ -97,7 +97,7 @@ export function InfoModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -106,7 +106,7 @@ export function InfoModal({
         className="fixed inset-0 bg-black/45 backdrop-blur-[1px]"
         onClick={onClose}
       />
-      <div className="relative z-10 w-full max-w-lg max-h-[88vh] overflow-y-auto bg-white rounded-2xl border border-gray-200 shadow-2xl p-6 space-y-5">
+      <div className="relative z-10 w-full sm:max-w-lg max-h-[92dvh] overflow-y-auto bg-white rounded-t-2xl sm:rounded-2xl border border-gray-200 shadow-2xl p-5 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-5">
         <div className="flex items-start justify-between gap-4 pb-3 border-b border-gray-100">
           <h2 className="font-display text-lg font-semibold text-[#111827]">
             {title}
@@ -115,7 +115,7 @@ export function InfoModal({
             type="button"
             onClick={onClose}
             aria-label={lang === 'bn' ? 'বন্ধ করুন' : 'Close'}
-            className="p-1 text-[#4B5563] hover:text-[#111827] rounded-lg"
+            className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#4B5563] hover:text-[#111827] hover:bg-gray-100 rounded-lg"
           >
             <X className="w-5 h-5" />
           </button>
@@ -212,7 +212,7 @@ export function InfoModal({
             <button
               type="button"
               onClick={onReportIssue}
-              className="w-full inline-flex items-center justify-center gap-2 py-2.5 text-sm font-semibold text-[#065F46] bg-[#ECFDF5] border border-[#065F46]/25 hover:bg-[#D1FAE5] rounded-lg transition-colors"
+              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 py-2.5 text-sm font-semibold text-[#065F46] bg-[#ECFDF5] border border-[#065F46]/25 hover:bg-[#D1FAE5] rounded-lg transition-colors"
             >
               <MessageCircle className="w-4 h-4 shrink-0" />
               <span>
@@ -225,7 +225,7 @@ export function InfoModal({
           <button
             type="button"
             onClick={onClose}
-            className="w-full py-2.5 text-sm font-semibold text-white bg-[#065F46] hover:bg-[#064E3B] rounded-lg transition-colors"
+            className="w-full min-h-[44px] py-2.5 text-sm font-semibold text-white bg-[#065F46] hover:bg-[#064E3B] rounded-lg transition-colors"
           >
             {lang === 'bn' ? 'বুঝেছি' : 'Got it'}
           </button>

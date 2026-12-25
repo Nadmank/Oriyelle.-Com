@@ -3,7 +3,6 @@ import {
   ArrowRight,
   RefreshCcw,
   ShieldCheck,
-  ShoppingBag,
   Star,
   Truck,
 } from 'lucide-react';
@@ -118,7 +117,6 @@ interface ProductCardProps {
   badgeTone: 'emerald' | 'dark' | 'amber';
   lang: Language;
   onOpenProduct: (selection: ClothingOrderSelection) => void;
-  onAddToCart: (item: ClothingItem) => void;
 }
 
 function ProductCard({
@@ -127,7 +125,6 @@ function ProductCard({
   badgeTone,
   lang,
   onOpenProduct,
-  onAddToCart,
 }: ProductCardProps) {
   const isAvailable = item.availability === 'Available';
   const isFabric = item.category === 'থান/গজ কাপড়';
@@ -179,14 +176,14 @@ function ProductCard({
       </button>
 
       {/* Consistent card body baseline */}
-      <div className="p-3 sm:p-4 flex flex-col flex-1 gap-2.5">
+      <div className="p-2.5 sm:p-4 flex flex-col flex-1 gap-2 sm:gap-2.5">
         <div className="flex-1 space-y-1">
           <button
             type="button"
             onClick={handleOpen}
             className="text-left w-full"
           >
-            <h3 className="text-sm sm:text-[15px] font-semibold text-[#111827] leading-snug line-clamp-2 group-hover:text-[#065F46] transition-colors">
+            <h3 className="text-[13px] sm:text-[15px] font-semibold text-[#111827] leading-snug line-clamp-2 group-hover:text-[#065F46] transition-colors">
               {item.name}
             </h3>
           </button>
@@ -204,28 +201,18 @@ function ProductCard({
         </div>
 
         {isAvailable ? (
-          <div className="flex flex-col gap-2">
-            <button
-              type="button"
-              onClick={handleOpen}
-              className="w-full inline-flex items-center justify-center py-2.5 px-3 text-xs sm:text-sm font-semibold rounded-lg bg-[#065F46] hover:bg-[#064E3B] text-white transition-colors whitespace-nowrap"
-            >
-              {lang === 'bn' ? 'এখনই কিনুন' : 'Buy Now'}
-            </button>
-            <button
-              type="button"
-              onClick={() => onAddToCart(item)}
-              className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 text-xs sm:text-sm font-medium rounded-lg border border-[#065F46] text-[#065F46] bg-white hover:bg-[#ECFDF5] transition-colors whitespace-nowrap"
-            >
-              <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
-              <span>{lang === 'bn' ? 'ব্যাগে যোগ করুন' : 'Add to Cart'}</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={handleOpen}
+            className="w-full h-10 min-h-[40px] inline-flex items-center justify-center px-3 text-xs font-semibold rounded-lg bg-[#065F46] hover:bg-[#064E3B] text-white transition-colors whitespace-nowrap"
+          >
+            {lang === 'bn' ? 'এখনই কিনুন' : 'Buy Now'}
+          </button>
         ) : (
           <button
             type="button"
             disabled
-            className="w-full inline-flex items-center justify-center py-2.5 px-3 text-xs sm:text-sm font-medium rounded-lg border border-gray-200 bg-gray-100 text-gray-400 cursor-not-allowed whitespace-nowrap"
+            className="w-full h-10 min-h-[40px] inline-flex items-center justify-center px-3 text-xs font-medium rounded-lg border border-gray-200 bg-gray-100 text-gray-400 cursor-not-allowed whitespace-nowrap"
           >
             {lang === 'bn' ? 'স্টক শেষ' : 'Sold Out'}
           </button>
@@ -245,39 +232,73 @@ export function StorefrontHome({
   onViewAll,
   onOpenProduct,
 }: StorefrontHomeProps) {
-  const {addToCart, offerSettings} = useCart();
+  const {offerSettings} = useCart();
 
-  // Split curated catalog into strictly 4 New Arrivals + 4 Best Sellers
+  // Split curated catalog into strictly distinct New Arrivals & Best Sellers
+  // ensuring unique IDs, titles, images, and prices (falling back only on price if needed).
   const {newArrivals, bestSellers} = useMemo(() => {
-    const taggedNew = clothing.filter((i) => i.collectionTag === 'new');
-    const taggedBest = clothing.filter(
+    const normalizeTitle = (name: string) => name.trim().toLowerCase();
+    const normalizeImg = (url: string) => url.trim().toLowerCase();
+
+    const uniqueCatalog: ClothingItem[] = [];
+    const seenIds = new Set<string>();
+    const seenTitles = new Set<string>();
+    const seenImages = new Set<string>();
+
+    for (const item of clothing) {
+      const titleKey = normalizeTitle(item.name);
+      const imgKey = normalizeImg(item.imageUrl);
+      if (
+        seenIds.has(item.id) ||
+        (titleKey && seenTitles.has(titleKey)) ||
+        (imgKey && seenImages.has(imgKey))
+      ) {
+        continue;
+      }
+      seenIds.add(item.id);
+      if (titleKey) seenTitles.add(titleKey);
+      if (imgKey) seenImages.add(imgKey);
+      uniqueCatalog.push(item);
+    }
+
+    const taggedNew = uniqueCatalog.filter((i) => i.collectionTag === 'new');
+    const taggedBest = uniqueCatalog.filter(
       (i) => i.collectionTag === 'best' || i.collectionTag === 'limited',
     );
 
-    const newSlice = [...taggedNew];
-    for (const item of clothing) {
-      if (newSlice.length >= 4) break;
-      if (!newSlice.some((x) => x.id === item.id)) {
-        newSlice.push(item);
-      }
-    }
+    const usedIds = new Set<string>();
+    const usedPrices = new Set<number>();
 
-    const bestSlice = [...taggedBest].filter(
-      (item) => !newSlice.some((x) => x.id === item.id),
-    );
-    for (const item of clothing) {
-      if (bestSlice.length >= 4) break;
-      if (
-        !bestSlice.some((x) => x.id === item.id) &&
-        !newSlice.some((x) => x.id === item.id)
-      ) {
-        bestSlice.push(item);
+    const pickInto = (
+      target: ClothingItem[],
+      candidates: ClothingItem[],
+      enforceUniquePrice: boolean,
+    ) => {
+      for (const item of candidates) {
+        if (target.length >= 4) break;
+        if (usedIds.has(item.id)) continue;
+        if (enforceUniquePrice && usedPrices.has(item.price)) continue;
+        target.push(item);
+        usedIds.add(item.id);
+        usedPrices.add(item.price);
       }
-    }
+    };
+
+    const newSlice: ClothingItem[] = [];
+    pickInto(newSlice, taggedNew, true);
+    pickInto(newSlice, uniqueCatalog, true);
+    pickInto(newSlice, taggedNew, false);
+    pickInto(newSlice, uniqueCatalog, false);
+
+    const bestSlice: ClothingItem[] = [];
+    pickInto(bestSlice, taggedBest, true);
+    pickInto(bestSlice, uniqueCatalog, true);
+    pickInto(bestSlice, taggedBest, false);
+    pickInto(bestSlice, uniqueCatalog, false);
 
     return {
-      newArrivals: newSlice.slice(0, 4),
-      bestSellers: bestSlice.slice(0, 4),
+      newArrivals: newSlice,
+      bestSellers: bestSlice,
     };
   }, [clothing]);
 
@@ -292,7 +313,7 @@ export function StorefrontHome({
     if (!offerSettings.enabled) {
       return lang === 'bn'
         ? 'নতুন শীতের কালেকশন ও গজ কাপড়ে সেরা মান ও দ্রুত ডেলিভারি।'
-        : 'Explore our curated winter wear and quality fabrics with fast nationwide delivery.';
+        : 'Explore our curated winter wear and quality fabrics with fast Gazipur delivery.';
     }
     if (offerSettings.mode === 'fixed' && offerSettings.value > 0) {
       return lang === 'bn'
@@ -314,7 +335,7 @@ export function StorefrontHome({
     <div className="space-y-0">
       {/* 1. Full-Width High-Impact Hero Banner */}
       <section className="relative overflow-hidden bg-[#111827] -mx-4 sm:mx-0 w-[calc(100%+2rem)] sm:w-full sm:rounded-2xl">
-        <div className="relative min-h-[420px] sm:min-h-[500px] lg:min-h-[540px] flex items-center">
+        <div className="relative min-h-[340px] sm:min-h-[500px] lg:min-h-[540px] flex items-center">
           <img
             src={HERO_IMAGE}
             alt="Oriyelle.com winter wear, men's fashion, women's orna and fabrics"
@@ -323,29 +344,29 @@ export function StorefrontHome({
           />
           <div
             aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-r from-[#0B1F19]/92 via-[#0B1F19]/70 to-[#0B1F19]/25"
+            className="absolute inset-0 bg-gradient-to-r from-[#0B1F19]/92 via-[#0B1F19]/75 to-[#0B1F19]/30"
           />
 
-          <div className="relative z-10 w-full px-6 sm:px-12 lg:px-16 py-16 sm:py-20">
-            <div className="max-w-2xl space-y-5 text-white">
+          <div className="relative z-10 w-full px-5 sm:px-12 lg:px-16 py-10 sm:py-20">
+            <div className="max-w-2xl space-y-4 sm:space-y-5 text-white">
               <p className="text-xs sm:text-sm font-medium tracking-wide text-emerald-200">
                 Oriyelle.com
               </p>
-              <h1 className="font-display text-3xl sm:text-5xl lg:text-[52px] font-semibold leading-[1.15] tracking-tight text-balance">
+              <h1 className="font-display text-[26px] sm:text-5xl lg:text-[52px] font-semibold leading-[1.18] tracking-tight text-balance">
                 {lang === 'bn'
                   ? 'সেরা মানের পোশাক ও গজ কাপড়, এখন আপনার হাতের মুঠোয়'
                   : 'Premium Fashion & Quality Fabrics, Delivered to Your Door'}
               </h1>
               <p className="text-sm sm:text-base lg:text-lg text-gray-100/95 leading-relaxed max-w-xl">
                 {lang === 'bn'
-                  ? 'শীতের এক্সক্লুসিভ কালেকশন, ছেলেদের ফ্যাশন ও মেয়েদের ওড়না—সারা দেশে ক্যাশ অন ডেলিভারি সুবিধা।'
-                  : "Exclusive winter wear, men's fashion, women's orna, and yardage fabrics with Cash on Delivery nationwide."}
+                  ? 'শীতের এক্সক্লুসিভ কালেকশন, ছেলেদের ফ্যাশন ও মেয়েদের ওড়না—গাজীপুর জুড়ে ক্যাশ অন ডেলিভারি সুবিধা।'
+                  : "Exclusive winter wear, men's fashion, women's orna, and yardage fabrics with Cash on Delivery across Gazipur."}
               </p>
-              <div className="pt-2">
+              <div className="pt-1 sm:pt-2">
                 <button
                   type="button"
                   onClick={() => scrollToSection('categories')}
-                  className="inline-flex items-center gap-2 px-7 py-3.5 text-sm sm:text-base font-semibold text-white bg-[#065F46] hover:bg-[#064E3B] rounded-lg transition-colors shadow-lg shadow-black/20"
+                  className="inline-flex items-center gap-2 px-6 sm:px-7 py-3 sm:py-3.5 min-h-[44px] text-sm sm:text-base font-semibold text-white bg-[#065F46] hover:bg-[#064E3B] rounded-lg transition-colors shadow-lg shadow-black/20"
                 >
                   <span>
                     {lang === 'bn' ? 'এখনই কিনুন' : 'Shop Now'}
@@ -359,8 +380,8 @@ export function StorefrontHome({
       </section>
 
       {/* 2. Trust Badges Strip (3 Columns) */}
-      <section className="py-8 sm:py-10 border-b border-gray-200">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 sm:gap-8">
+      <section className="py-6 sm:py-10 border-b border-gray-200">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-8">
           <div className="flex items-start gap-3.5">
             <div className="w-10 h-10 rounded-lg bg-[#ECFDF5] text-[#065F46] flex items-center justify-center shrink-0">
               <ShieldCheck className="w-5 h-5" strokeWidth={1.8} />
@@ -387,8 +408,8 @@ export function StorefrontHome({
               </h2>
               <p className="text-xs text-[#4B5563] leading-relaxed">
                 {lang === 'bn'
-                  ? 'সারা দেশে নির্দিষ্ট সময়ে নিরাপদ ডেলিভারি।'
-                  : 'Reliable nationwide shipping right to your doorstep.'}
+                  ? 'গাজীপুরে নির্দিষ্ট সময়ে দ্রুত ও নিরাপদ ডেলিভারি।'
+                  : 'Fast, reliable delivery right to your doorstep in Gazipur.'}
               </p>
             </div>
           </div>
@@ -414,10 +435,10 @@ export function StorefrontHome({
       </section>
 
       {/* 3. Shop by Category (4 Square Visual Cards) */}
-      <section id="categories" className="py-12 sm:py-16 scroll-mt-20">
-        <div className="flex items-end justify-between gap-4 mb-6 sm:mb-8">
+      <section id="categories" className="py-8 sm:py-16 scroll-mt-16 sm:scroll-mt-20">
+        <div className="flex items-end justify-between gap-3 mb-5 sm:mb-8">
           <div className="space-y-1">
-            <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#111827]">
+            <h2 className="font-display text-xl sm:text-3xl font-semibold text-[#111827]">
               {lang === 'bn' ? 'ক্যাটাগরি অনুযায়ী কিনুন' : 'Shop by Category'}
             </h2>
             <p className="text-xs sm:text-sm text-[#4B5563]">
@@ -429,14 +450,14 @@ export function StorefrontHome({
           <button
             type="button"
             onClick={onViewAll}
-            className="text-xs sm:text-sm font-semibold text-[#065F46] hover:text-[#064E3B] inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+            className="text-xs sm:text-sm font-semibold text-[#065F46] hover:text-[#064E3B] inline-flex items-center gap-1 whitespace-nowrap shrink-0 py-1"
           >
             {lang === 'bn' ? 'সব দেখুন' : 'View All'}
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-6">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-6">
           {CATEGORY_CARDS.map((cat) => (
             <button
               key={cat.id}
@@ -487,11 +508,11 @@ export function StorefrontHome({
       {/* 4. Curated Section 1: New Arrivals (নতুন কালেকশন) */}
       <section
         id="new-arrivals"
-        className="py-12 sm:py-16 border-t border-gray-200 scroll-mt-20"
+        className="py-8 sm:py-16 border-t border-gray-200 scroll-mt-16 sm:scroll-mt-20"
       >
-        <div className="flex items-end justify-between gap-4 mb-6 sm:mb-8">
+        <div className="flex items-end justify-between gap-3 mb-5 sm:mb-8">
           <div className="space-y-1">
-            <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#111827]">
+            <h2 className="font-display text-xl sm:text-3xl font-semibold text-[#111827]">
               {lang === 'bn' ? 'নতুন কালেকশন' : 'New Arrivals'}
             </h2>
             <p className="text-xs sm:text-sm text-[#4B5563]">
@@ -503,7 +524,7 @@ export function StorefrontHome({
           <button
             type="button"
             onClick={onViewAll}
-            className="text-xs sm:text-sm font-semibold text-[#065F46] hover:text-[#064E3B] inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+            className="text-xs sm:text-sm font-semibold text-[#065F46] hover:text-[#064E3B] inline-flex items-center gap-1 whitespace-nowrap shrink-0 py-1"
           >
             {lang === 'bn' ? 'সব দেখুন' : 'View All'}
             <ArrowRight className="w-3.5 h-3.5" />
@@ -511,14 +532,14 @@ export function StorefrontHome({
         </div>
 
         {loading && clothing.length === 0 ? (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-6">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-6">
             {[0, 1, 2, 3].map((idx) => (
               <div
                 key={idx}
                 className="bg-white border border-gray-200 rounded-xl overflow-hidden animate-pulse"
               >
                 <div className="aspect-square bg-gray-200" />
-                <div className="p-4 space-y-2.5">
+                <div className="p-2.5 sm:p-4 space-y-2.5">
                   <div className="h-4 bg-gray-200 rounded w-3/4" />
                   <div className="h-3 bg-gray-100 rounded w-1/2" />
                   <div className="h-9 bg-gray-100 rounded-lg" />
@@ -527,7 +548,7 @@ export function StorefrontHome({
             ))}
           </div>
         ) : (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-6">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-6">
             {newArrivals.map((item) => (
               <ProductCard
                 key={item.id}
@@ -536,7 +557,6 @@ export function StorefrontHome({
                 badgeTone="emerald"
                 lang={lang}
                 onOpenProduct={onOpenProduct}
-                onAddToCart={(it) => addToCart({item: it})}
               />
             ))}
           </div>
@@ -544,22 +564,22 @@ export function StorefrontHome({
       </section>
 
       {/* 5. Mid-Page Winter Promotional Banner */}
-      <section className="py-4">
-        <div className="bg-[#065F46] text-white rounded-2xl px-6 sm:px-12 py-10 sm:py-14 flex flex-col md:flex-row md:items-center justify-between gap-6">
+      <section className="py-3 sm:py-4">
+        <div className="bg-[#065F46] text-white rounded-2xl px-5 sm:px-12 py-8 sm:py-14 flex flex-col md:flex-row md:items-center justify-between gap-5 sm:gap-6">
           <div className="space-y-2 max-w-xl">
-            <h2 className="font-display text-2xl sm:text-3xl font-semibold leading-snug text-balance">
+            <h2 className="font-display text-xl sm:text-3xl font-semibold leading-snug text-balance">
               {lang === 'bn'
                 ? 'শীতের বিশেষ অফার! যেকোনো ২টি পণ্য অর্ডার করলেই পাচ্ছেন আকর্ষণীয় ডিসকাউন্ট।'
                 : 'Winter Special Offer! Order any 2 items and enjoy a special discount.'}
             </h2>
-            <p className="text-sm text-emerald-100">{offerSubtitle}</p>
+            <p className="text-xs sm:text-sm text-emerald-100">{offerSubtitle}</p>
           </div>
 
           <div className="shrink-0">
             <button
               type="button"
               onClick={() => scrollToSection('best-sellers')}
-              className="inline-flex items-center gap-2 px-6 py-3 text-sm font-semibold text-[#065F46] bg-white hover:bg-emerald-50 rounded-lg transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-2 px-6 py-3 min-h-[44px] text-sm font-semibold text-[#065F46] bg-white hover:bg-emerald-50 rounded-lg transition-colors whitespace-nowrap"
             >
               <span>{lang === 'bn' ? 'অফার দেখুন' : 'View Offer Items'}</span>
               <ArrowRight className="w-4 h-4" />
@@ -569,10 +589,10 @@ export function StorefrontHome({
       </section>
 
       {/* 6. Curated Section 2: Best Sellers (জনপ্রিয় পণ্য) */}
-      <section id="best-sellers" className="py-12 sm:py-16 scroll-mt-20">
-        <div className="flex items-end justify-between gap-4 mb-6 sm:mb-8">
+      <section id="best-sellers" className="py-8 sm:py-16 scroll-mt-16 sm:scroll-mt-20">
+        <div className="flex items-end justify-between gap-3 mb-5 sm:mb-8">
           <div className="space-y-1">
-            <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#111827]">
+            <h2 className="font-display text-xl sm:text-3xl font-semibold text-[#111827]">
               {lang === 'bn' ? 'জনপ্রিয় পণ্য' : 'Best Sellers'}
             </h2>
             <p className="text-xs sm:text-sm text-[#4B5563]">
@@ -584,7 +604,7 @@ export function StorefrontHome({
           <button
             type="button"
             onClick={onViewAll}
-            className="text-xs sm:text-sm font-semibold text-[#065F46] hover:text-[#064E3B] inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+            className="text-xs sm:text-sm font-semibold text-[#065F46] hover:text-[#064E3B] inline-flex items-center gap-1 whitespace-nowrap shrink-0 py-1"
           >
             {lang === 'bn' ? 'সব দেখুন' : 'View All'}
             <ArrowRight className="w-3.5 h-3.5" />
@@ -592,7 +612,7 @@ export function StorefrontHome({
         </div>
 
         {!loading && bestSellers.length > 0 && (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-6">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-6">
             {bestSellers.map((item) => {
               const isLimited = item.collectionTag === 'limited';
               return (
@@ -611,7 +631,6 @@ export function StorefrontHome({
                   badgeTone={isLimited ? 'amber' : 'dark'}
                   lang={lang}
                   onOpenProduct={onOpenProduct}
-                  onAddToCart={(it) => addToCart({item: it})}
                 />
               );
             })}
@@ -620,25 +639,25 @@ export function StorefrontHome({
       </section>
 
       {/* 7. Customer Trust & Why Choose Us (3-Card Reviews Block) */}
-      <section className="py-12 sm:py-16 border-t border-gray-200">
-        <div className="max-w-xl space-y-1.5 mb-8">
-          <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#111827]">
+      <section className="py-8 sm:py-16 border-t border-gray-200">
+        <div className="max-w-xl space-y-1.5 mb-5 sm:mb-8">
+          <h2 className="font-display text-xl sm:text-3xl font-semibold text-[#111827]">
             {lang === 'bn'
               ? 'কেন গ্রাহকরা Oriyelle.com-এ আস্থা রাখেন'
               : 'Trusted by Oriyelle.com Shoppers'}
           </h2>
-          <p className="text-sm text-[#4B5563]">
+          <p className="text-xs sm:text-sm text-[#4B5563]">
             {lang === 'bn'
               ? 'গজ কাপড়ের মান, সঠিক সাইজিং ও দ্রুত COD ডেলিভারিতে সন্তুষ্ট ক্রেতাদের মতামত।'
               : 'Verified feedback on fabric quality, accurate sizing, and fast COD delivery.'}
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 sm:gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 sm:gap-6">
           {CUSTOMER_REVIEWS.map((review) => (
             <article
               key={review.id}
-              className="bg-white border border-gray-200 rounded-xl p-6 flex flex-col justify-between gap-5"
+              className="bg-white border border-gray-200 rounded-xl p-4 sm:p-6 flex flex-col justify-between gap-4 sm:gap-5"
             >
               <div className="space-y-3">
                 <div

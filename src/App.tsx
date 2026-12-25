@@ -15,6 +15,7 @@ import {
 import {
   fetchClothingWithAutoSeed,
   fetchOfferSettingsFromFirestore,
+  fetchSellerLocationsFromFirestore,
 } from './services/firestoreService';
 import {TRANSLATIONS, type Language} from './i18n/translations';
 import {CartProvider, useCart} from './context/CartContext';
@@ -23,7 +24,9 @@ import {ClothingCatalog} from './components/ClothingCatalog';
 import {ClothingCheckoutPage} from './components/ClothingCheckoutPage';
 import {ProductDetailPage} from './components/ProductDetailPage';
 import {AdminDashboard} from './components/AdminDashboard';
+import {SellerPortal} from './components/seller/SellerPortal';
 import {FloatingWhatsAppButton} from './components/FloatingWhatsAppButton';
+import {MobileBottomNav} from './components/MobileBottomNav';
 import {CartDrawer} from './components/CartDrawer';
 import {CodCheckoutModal} from './components/CodCheckoutModal';
 import {InfoModal, type PolicyModalKind} from './components/InfoModal';
@@ -34,7 +37,8 @@ type AppRoute =
   | 'catalog'
   | 'product-detail'
   | 'checkout'
-  | 'nadman-control';
+  | 'nadman-control'
+  | 'seller';
 
 function resolveRoute(
   pathname: string,
@@ -47,8 +51,15 @@ function resolveRoute(
   const normalized = pathname.replace(/\/+$/, '') || '/';
   const params = new URLSearchParams(search);
   const panelParam = (params.get('panel') || '').toLowerCase();
-  const normalizedHash = hash.replace(/^#/, '').toLowerCase();
+  const normalizedHash = hash.replace(/^#/, '').replace(/\/+$/, '').toLowerCase();
 
+  if (
+    normalized === '/seller' ||
+    normalizedHash === '/seller' ||
+    normalizedHash === 'seller'
+  ) {
+    return {route: 'seller', productId: null};
+  }
   if (
     normalized === '/nadman-control' ||
     normalized === '/seller-hub' ||
@@ -108,6 +119,8 @@ function OriyelleAppShell() {
     totalItems,
     offerSettings,
     setOfferSettings,
+    sellerLocations,
+    setSellerLocations,
     openCart,
     closeCart,
     toastText,
@@ -119,12 +132,15 @@ function OriyelleAppShell() {
     setLoading(true);
     setError(null);
     try {
-      const [loadedClothing, loadedOffer] = await Promise.all([
-        fetchClothingWithAutoSeed(),
-        fetchOfferSettingsFromFirestore(),
-      ]);
+      const [loadedClothing, loadedOffer, loadedSellerLocations] =
+        await Promise.all([
+          fetchClothingWithAutoSeed(),
+          fetchOfferSettingsFromFirestore(),
+          fetchSellerLocationsFromFirestore(),
+        ]);
       setClothing(loadedClothing);
       setOfferSettings(loadedOffer);
+      setSellerLocations(loadedSellerLocations);
     } catch (err) {
       setError(
         err instanceof Error
@@ -142,15 +158,17 @@ function OriyelleAppShell() {
 
   const navigateTo = useCallback((nextRoute: AppRoute, productId?: string) => {
     const targetPath =
-      nextRoute === 'nadman-control'
-        ? '/nadman-control'
-        : nextRoute === 'catalog'
-          ? '/catalog'
-          : nextRoute === 'checkout'
-            ? '/checkout'
-            : nextRoute === 'product-detail' && productId
-              ? `/product/${encodeURIComponent(productId)}`
-              : '/';
+      nextRoute === 'seller'
+        ? '/seller'
+        : nextRoute === 'nadman-control'
+          ? '/nadman-control'
+          : nextRoute === 'catalog'
+            ? '/catalog'
+            : nextRoute === 'checkout'
+              ? '/checkout'
+              : nextRoute === 'product-detail' && productId
+                ? `/product/${encodeURIComponent(productId)}`
+                : '/';
     if (window.location.pathname !== targetPath) {
       window.history.pushState({}, '', targetPath);
     }
@@ -228,7 +246,7 @@ function OriyelleAppShell() {
     navigateTo('checkout', selection.item.id);
   };
 
-  const isStorefront = route !== 'nadman-control';
+  const isStorefront = route !== 'nadman-control' && route !== 'seller';
   const activeProduct = activeProductId
     ? clothing.find((item) => item.id === activeProductId) ?? null
     : null;
@@ -277,16 +295,20 @@ function OriyelleAppShell() {
     setClothing((prev) => prev.filter((item) => item.id !== id));
   };
 
+  if (route === 'seller') {
+    return <SellerPortal />;
+  }
+
   return (
-    <div className="min-h-screen flex flex-col bg-[#F9FAFB] text-[#111827]">
+    <div className="min-h-screen flex flex-col bg-[#F9FAFB] text-[#111827] overflow-x-clip">
       {/* Sticky Navigation Bar — 3 clean zones */}
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-sm border-b border-gray-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4 sm:gap-8">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-8">
           {/* Left: Brand Logo */}
           <button
             type="button"
             onClick={() => jumpToHomeSection()}
-            className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-[#111827] whitespace-nowrap shrink-0"
+            className="font-display text-lg sm:text-2xl font-semibold tracking-tight text-[#111827] whitespace-nowrap shrink-0 py-1"
           >
             Oriyelle.com
           </button>
@@ -356,12 +378,12 @@ function OriyelleAppShell() {
               </nav>
 
               {/* Right: Search, Language Toggle (EN / বাং), Cart with counter */}
-              <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+              <div className="flex items-center gap-1 sm:gap-3 shrink-0">
                 <button
                   type="button"
                   onClick={() => setSearchOpen((prev) => !prev)}
                   aria-label={lang === 'bn' ? 'পণ্য খুঁজুন' : 'Search products'}
-                  className="p-2 text-[#4B5563] hover:text-[#111827] hover:bg-gray-100 rounded-lg transition-colors"
+                  className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#4B5563] hover:text-[#111827] hover:bg-gray-100 rounded-lg transition-colors"
                 >
                   {searchOpen ? (
                     <X className="w-5 h-5" />
@@ -374,7 +396,7 @@ function OriyelleAppShell() {
                   type="button"
                   onClick={() => setLang((prev) => (prev === 'bn' ? 'en' : 'bn'))}
                   aria-label="Toggle language"
-                  className="px-2.5 py-1.5 text-xs font-semibold text-[#111827] bg-gray-100 hover:bg-gray-200 rounded-md transition-colors whitespace-nowrap shrink-0"
+                  className="min-h-[36px] px-2.5 py-1.5 text-xs font-semibold text-[#111827] bg-gray-100 hover:bg-gray-200 rounded-md transition-colors whitespace-nowrap shrink-0"
                 >
                   {lang === 'bn' ? 'EN / বাং' : 'বাং / EN'}
                 </button>
@@ -383,10 +405,10 @@ function OriyelleAppShell() {
                   type="button"
                   onClick={openCart}
                   aria-label={lang === 'bn' ? 'শপিং ব্যাগ খুলুন' : 'Open cart'}
-                  className="relative p-2 text-[#111827] hover:bg-gray-100 rounded-lg transition-colors"
+                  className="relative min-w-[40px] min-h-[40px] flex items-center justify-center text-[#111827] hover:bg-gray-100 rounded-lg transition-colors"
                 >
                   <ShoppingBag className="w-5 h-5" />
-                  <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#065F46] text-white text-[10px] font-mono font-semibold flex items-center justify-center tabular-nums">
+                  <span className="absolute top-0.5 right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-[#065F46] text-white text-[10px] font-mono font-semibold flex items-center justify-center tabular-nums">
                     {totalItems}
                   </span>
                 </button>
@@ -397,7 +419,7 @@ function OriyelleAppShell() {
               <button
                 type="button"
                 onClick={() => jumpToHomeSection()}
-                className="px-4 py-2 text-xs sm:text-sm font-medium text-[#111827] bg-white border border-gray-300 hover:bg-gray-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                className="px-3 sm:px-4 py-2 min-h-[40px] text-xs sm:text-sm font-medium text-[#111827] bg-white border border-gray-300 hover:bg-gray-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
               >
                 {t.nav.backToStorefront}
               </button>
@@ -421,7 +443,7 @@ function OriyelleAppShell() {
                       ? 'শীতের হুডি, টি-শার্ট, শার্ট, প্যান্ট, ওড়না বা গজ কাপড় খুঁজুন...'
                       : 'Search hoodie, t-shirt, shirt, pant, orna, or fabric...'
                   }
-                  className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#F9FAFB] border border-gray-200 rounded-lg focus:border-[#065F46] focus:outline-none"
+                  className="w-full pl-10 pr-4 py-2.5 min-h-[44px] text-base sm:text-sm bg-[#F9FAFB] border border-gray-200 rounded-lg focus:border-[#065F46] focus:outline-none"
                 />
               </div>
             </div>
@@ -432,8 +454,8 @@ function OriyelleAppShell() {
       {/* Main Content */}
       <main
         className={`flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 ${
-          route === 'home' ? 'pt-0 sm:pt-6 pb-8' : 'py-8 sm:py-10'
-        }`}
+          isStorefront ? 'pb-24 md:pb-16' : 'pb-12'
+        } ${route === 'home' ? 'pt-0 sm:pt-6' : 'pt-5 sm:pt-10'}`}
       >
         {route === 'home' && (
           <StorefrontHome
@@ -547,15 +569,17 @@ function OriyelleAppShell() {
             onClothingDeleted={handleClothingDeleted}
             offerSettings={offerSettings}
             onOfferSettingsChanged={setOfferSettings}
+            sellerLocations={sellerLocations}
+            onSellerLocationsChanged={setSellerLocations}
           />
         )}
       </main>
 
       {/* Comprehensive 3-Column Footer */}
       {isStorefront && (
-        <footer className="border-t border-gray-200 bg-white mt-8">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-14">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-10">
+        <footer className="border-t border-gray-200 bg-white mt-6 sm:mt-8 pb-24 md:pb-12">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-8 sm:gap-10">
               {/* Column 1: Brand summary & social links */}
               <div className="space-y-4">
                 <button
@@ -598,12 +622,12 @@ function OriyelleAppShell() {
                 <h3 className="text-sm font-semibold text-[#111827]">
                   {lang === 'bn' ? 'গ্রাহক সেবা' : 'Customer Care'}
                 </h3>
-                <ul className="space-y-2.5 text-sm text-[#4B5563]">
+                <ul className="space-y-0.5">
                   <li>
                     <button
                       type="button"
                       onClick={() => setPolicyModal('size-guide')}
-                      className="hover:text-[#065F46] transition-colors"
+                      className="text-sm text-slate-700 hover:text-emerald-800 py-1.5 block text-left transition-colors"
                     >
                       {lang === 'bn' ? 'সাইজ গাইড' : 'Size Guide'}
                     </button>
@@ -612,7 +636,7 @@ function OriyelleAppShell() {
                     <button
                       type="button"
                       onClick={() => setPolicyModal('return')}
-                      className="hover:text-[#065F46] transition-colors"
+                      className="text-sm text-slate-700 hover:text-emerald-800 py-1.5 block text-left transition-colors"
                     >
                       {lang === 'bn' ? 'রিটার্ন পলিসি' : 'Return Policy'}
                     </button>
@@ -621,7 +645,7 @@ function OriyelleAppShell() {
                     <button
                       type="button"
                       onClick={() => setPolicyModal('delivery')}
-                      className="hover:text-[#065F46] transition-colors"
+                      className="text-sm text-slate-700 hover:text-emerald-800 py-1.5 block text-left transition-colors"
                     >
                       {lang === 'bn'
                         ? 'ডেলিভারি চার্জ তথ্য'
@@ -632,7 +656,7 @@ function OriyelleAppShell() {
                     <button
                       type="button"
                       onClick={() => setIssueModalOpen(true)}
-                      className="font-medium text-[#065F46] hover:text-[#064E3B] transition-colors"
+                      className="text-sm text-slate-700 hover:text-emerald-800 py-1.5 block text-left transition-colors"
                     >
                       {lang === 'bn'
                         ? 'পণ্য নিয়ে অভিযোগ জানান'
@@ -643,7 +667,7 @@ function OriyelleAppShell() {
                     <button
                       type="button"
                       onClick={() => setPolicyModal('privacy')}
-                      className="hover:text-[#065F46] transition-colors"
+                      className="text-sm text-slate-700 hover:text-emerald-800 py-1.5 block text-left transition-colors"
                     >
                       {lang === 'bn' ? 'প্রাইভেসি পলিসি' : 'Privacy Policy'}
                     </button>
@@ -659,8 +683,8 @@ function OriyelleAppShell() {
                 <div className="space-y-1.5 text-sm text-[#4B5563]">
                   <p>
                     {lang === 'bn'
-                      ? 'গাজীপুর ও ঢাকা, বাংলাদেশ'
-                      : 'Gazipur & Dhaka, Bangladesh'}
+                      ? 'গাজীপুর, বাংলাদেশ'
+                      : 'Gazipur, Bangladesh'}
                   </p>
                   <p className="font-mono text-[#111827]">{localPhone}</p>
                   <p>oriyelle.com</p>
@@ -688,8 +712,8 @@ function OriyelleAppShell() {
               </p>
               <p>
                 {lang === 'bn'
-                  ? 'ক্যাশ অন ডেলিভারি · সারা দেশে ডেলিভারি'
-                  : 'Cash on Delivery · Nationwide Shipping'}
+                  ? 'ক্যাশ অন ডেলিভারি · শুধুমাত্র গাজীপুর'
+                  : 'Cash on Delivery · Gazipur Only'}
               </p>
             </div>
           </div>
@@ -756,8 +780,27 @@ function OriyelleAppShell() {
         onClose={() => setIssueModalOpen(false)}
       />
 
-      {/* Floating WhatsApp Button (storefront only) */}
+      {/* Floating WhatsApp Button (desktop storefront only — mobile uses bottom nav Support tab) */}
       {isStorefront && <FloatingWhatsAppButton lang={lang} />}
+
+      {/* Fixed 4-Tab Mobile Bottom Navigation Bar (storefront only) */}
+      {isStorefront && (
+        <MobileBottomNav
+          lang={lang}
+          activeTab={
+            route === 'home'
+              ? 'home'
+              : route === 'catalog'
+                ? 'catalog'
+                : 'other'
+          }
+          totalItems={totalItems}
+          supportUrl={supportWhatsAppUrl}
+          onHome={() => jumpToHomeSection()}
+          onCategories={() => handleOpenCategory('সব')}
+          onOpenCart={openCart}
+        />
+      )}
     </div>
   );
 }

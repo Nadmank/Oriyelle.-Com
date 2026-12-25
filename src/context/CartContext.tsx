@@ -12,6 +12,7 @@ import {
   type ClothingItem,
   type OfferSettings,
 } from '../types';
+import type {SellerLocationsMap} from '../config/gazipurLocations';
 
 const CART_STORAGE_KEY = 'oriyelle_cart_v1';
 export const WINTER_OFFER_CODE = 'WINTER-OFFER';
@@ -29,6 +30,7 @@ interface CartContextValue {
   items: CartLineItem[];
   isOpen: boolean;
   offerSettings: OfferSettings;
+  sellerLocations: SellerLocationsMap;
   offerQualified: boolean;
   offerIsManual: boolean;
   discountAmount: number;
@@ -36,6 +38,7 @@ interface CartContextValue {
   subtotal: number;
   toastText: string | null;
   setOfferSettings: (next: OfferSettings) => void;
+  setSellerLocations: (next: SellerLocationsMap) => void;
   openCart: () => void;
   closeCart: () => void;
   addToCart: (options: AddToCartOptions) => void;
@@ -70,6 +73,7 @@ export function CartProvider({
   );
   const [offerSettings, setOfferSettings] =
     useState<OfferSettings>(initialOfferSettings);
+  const [sellerLocations, setSellerLocations] = useState<SellerLocationsMap>({});
   const [isOpen, setIsOpen] = useState(false);
   const [toastText, setToastText] = useState<string | null>(null);
 
@@ -186,6 +190,7 @@ export function CartProvider({
       items,
       isOpen,
       offerSettings,
+      sellerLocations,
       offerQualified,
       offerIsManual,
       discountAmount,
@@ -193,6 +198,7 @@ export function CartProvider({
       subtotal,
       toastText,
       setOfferSettings,
+      setSellerLocations,
       openCart,
       closeCart,
       addToCart,
@@ -205,6 +211,7 @@ export function CartProvider({
       items,
       isOpen,
       offerSettings,
+      sellerLocations,
       offerQualified,
       offerIsManual,
       discountAmount,

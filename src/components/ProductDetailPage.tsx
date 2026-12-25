@@ -7,6 +7,7 @@ import {
   Phone,
   Plus,
   ShoppingBag,
+  ShoppingCart,
 } from 'lucide-react';
 import {
   ORDER_PHONE,
@@ -20,6 +21,7 @@ import {
 } from '../config/storeConfig';
 import {TRANSLATIONS, type Language} from '../i18n/translations';
 import {formatBdt} from '../utils/imageUtils';
+import {useCart} from '../context/CartContext';
 import {CatalogImage} from './CatalogImage';
 
 interface ProductDetailPageProps {
@@ -38,6 +40,7 @@ export function ProductDetailPage({
   onBuyNow,
 }: ProductDetailPageProps) {
   const t = TRANSLATIONS[lang].clothingCatalog;
+  const {addToCart} = useCart();
   const isAvailable = item.availability === 'Available';
   const isFabric = item.category === 'থান/গজ কাপড়';
   const isKids = item.category === 'বাচ্চাদের পোশাক';
@@ -103,14 +106,9 @@ export function ProductDetailPage({
     : cleanPhone.startsWith('0')
       ? `88${cleanPhone}`
       : `880${cleanPhone}`;
-  const localPhone = cleanPhone.startsWith('880')
-    ? cleanPhone.slice(2)
-    : cleanPhone;
-
   const whatsappUrl = `https://wa.me/${whatsappPhone}?text=${encodeURIComponent(
     whatsappMessage,
   )}`;
-  const telUrl = `tel:${localPhone}`;
 
   const handleBuyNowClick = () => {
     if (!isAvailable) return;
@@ -126,14 +124,26 @@ export function ProductDetailPage({
     });
   };
 
+  const handleAddToCartClick = () => {
+    if (!isAvailable) return;
+    addToCart({
+      item,
+      quantity,
+      selectedSize: isFabric ? selectedYardOption.shortBn : selectedSize,
+      selectedColor,
+      selectedYards: isFabric ? selectedYards : undefined,
+      unitPriceOverride: unitPrice,
+    });
+  };
+
   return (
-    <div className="space-y-8">
+    <div className="space-y-5 sm:space-y-8">
       {/* Back to Catalog Breadcrumb */}
       <div>
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-[#52525B] hover:text-[#18181B] transition-colors"
+          className="inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-[#52525B] hover:text-[#18181B] transition-colors py-1"
         >
           <ArrowLeft className="w-4 h-4" />
           {lang === 'bn' ? 'সব পোশাক ও কাপড়ে ফিরে যান' : 'Back to Clothing Catalog'}
@@ -141,9 +151,9 @@ export function ProductDetailPage({
       </div>
 
       {/* Main 2-Column Product Detail Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-8 items-start">
         {/* Left Column: High-Resolution Product Photo + Specs */}
-        <div className="lg:col-span-6 space-y-5">
+        <div className="lg:col-span-6 space-y-4 sm:space-y-5">
           <div className="aspect-[4/3] bg-white border border-zinc-200 rounded-2xl overflow-hidden">
             <CatalogImage
               src={item.imageUrl}
@@ -155,7 +165,7 @@ export function ProductDetailPage({
           </div>
 
           {isFabric && (
-            <div className="bg-white border border-zinc-200 rounded-xl p-5 space-y-2 text-xs sm:text-sm text-[#52525B]">
+            <div className="bg-white border border-zinc-200 rounded-xl p-4 sm:p-5 space-y-2 text-xs sm:text-sm text-[#52525B]">
               <h2 className="text-sm font-semibold text-[#18181B]">
                 কাপড়ের বিবরণ ও নোট
               </h2>
@@ -195,17 +205,17 @@ export function ProductDetailPage({
         </div>
 
         {/* Right Column: Contiguous Purchase Module */}
-        <div className="lg:col-span-6 bg-white border border-zinc-200 rounded-2xl p-6 sm:p-8 space-y-6 lg:sticky lg:top-24">
+        <div className="lg:col-span-6 bg-white border border-zinc-200 rounded-2xl p-4 sm:p-8 space-y-5 sm:space-y-6 lg:sticky lg:top-24">
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="text-[#52525B]">{item.category}</span>
               <span aria-hidden="true" className="text-[#52525B]">·</span>
               <span className="font-semibold text-[#065F46]">
                 {lang === 'bn' ? 'সেলার শপ:' : 'Seller Shop:'}{' '}
-                {item.sellerName}
+                {item.shopName || item.sellerName}
               </span>
             </div>
-            <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#18181B] leading-snug">
+            <h1 className="font-display text-xl sm:text-3xl font-semibold text-[#18181B] leading-snug">
               {item.name}
             </h1>
             <p className="text-sm text-[#52525B] leading-relaxed">
@@ -271,7 +281,7 @@ export function ProductDetailPage({
                         key={opt.yards}
                         type="button"
                         onClick={() => setSelectedYards(opt.yards)}
-                        className={`text-left px-3 py-2 text-xs rounded-lg border transition-colors ${
+                        className={`text-left px-3 py-2.5 min-h-[44px] text-xs rounded-lg border transition-colors ${
                           active
                             ? 'bg-[#065F46] text-white border-[#065F46] font-medium'
                             : 'bg-[#FAFAFA] text-[#18181B] border-zinc-200 hover:border-[#065F46]/40'
@@ -294,7 +304,7 @@ export function ProductDetailPage({
                       key={sz}
                       type="button"
                       onClick={() => setSelectedSize(sz)}
-                      className={`px-3.5 py-2 text-xs sm:text-sm font-medium rounded-lg border transition-colors whitespace-nowrap ${
+                      className={`px-3.5 py-2 min-h-[44px] min-w-[44px] text-xs sm:text-sm font-medium rounded-lg border transition-colors whitespace-nowrap ${
                         selectedSize === sz
                           ? 'bg-[#065F46] text-white border-[#065F46]'
                           : 'bg-white text-[#18181B] border-zinc-200 hover:border-zinc-400'
@@ -318,7 +328,7 @@ export function ProductDetailPage({
                       key={clr}
                       type="button"
                       onClick={() => setSelectedColor(clr)}
-                      className={`px-3.5 py-2 text-xs sm:text-sm font-medium rounded-lg border transition-colors whitespace-nowrap ${
+                      className={`px-3.5 py-2 min-h-[44px] text-xs sm:text-sm font-medium rounded-lg border transition-colors whitespace-nowrap ${
                         selectedColor === clr
                           ? 'bg-[#18181B] text-white border-[#18181B]'
                           : 'bg-white text-[#18181B] border-zinc-200 hover:border-zinc-400'
@@ -341,7 +351,7 @@ export function ProductDetailPage({
                     type="button"
                     onClick={() => setQuantity((q) => Math.max(1, q - 1))}
                     aria-label="Decrease quantity"
-                    className="px-3 py-2 text-[#52525B] hover:text-[#18181B]"
+                    className="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#52525B] hover:text-[#18181B]"
                   >
                     <Minus className="w-4 h-4" />
                   </button>
@@ -352,7 +362,7 @@ export function ProductDetailPage({
                     type="button"
                     onClick={() => setQuantity((q) => Math.min(10, q + 1))}
                     aria-label="Increase quantity"
-                    className="px-3 py-2 text-[#52525B] hover:text-[#18181B]"
+                    className="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#52525B] hover:text-[#18181B]"
                   >
                     <Plus className="w-4 h-4" />
                   </button>
@@ -360,40 +370,48 @@ export function ProductDetailPage({
               </div>
 
               <div className="text-right text-xs text-[#52525B] space-y-0.5">
-                <p className="font-medium text-[#18181B]">ডেলিভারি চার্জ</p>
-                <p>গাজীপুর ৳৬০ · বাইরে ৳১০০</p>
+                <p className="font-medium text-[#18181B]">
+                  {lang === 'bn' ? 'ডেলিভারি চার্জ' : 'Delivery Charge'}
+                </p>
+                <p>
+                  {lang === 'bn'
+                    ? 'ঠিকানা ও দূরত্ব অনুযায়ী ৳৪০–৳১০০'
+                    : 'Address/distance based ৳40–৳100'}
+                </p>
               </div>
             </div>
           </div>
 
-          {/* Primary Action Stack: Full-width Buy Now, WhatsApp, and Call */}
+          {/* Primary Action Stack: Buy Now, Add to Cart, and Order on WhatsApp */}
           <div className="flex flex-col gap-2.5 pt-2">
             <button
               type="button"
               disabled={!isAvailable}
               onClick={handleBuyNowClick}
-              className="w-full inline-flex items-center justify-center gap-2 px-4 py-3.5 text-sm sm:text-base font-semibold text-white bg-[#065F46] hover:bg-[#064E3B] rounded-xl transition-colors whitespace-nowrap disabled:bg-zinc-200 disabled:text-zinc-500 disabled:cursor-not-allowed"
+              className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 px-4 py-3.5 text-sm sm:text-base font-semibold text-white bg-[#065F46] hover:bg-[#064E3B] rounded-xl transition-colors whitespace-nowrap disabled:bg-zinc-200 disabled:text-zinc-500 disabled:cursor-not-allowed"
             >
               <ShoppingBag className="w-4 h-4 shrink-0" />
               {lang === 'bn' ? 'এখনই কিনুন' : 'Buy Now'}
+            </button>
+
+            <button
+              type="button"
+              disabled={!isAvailable}
+              onClick={handleAddToCartClick}
+              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-3 text-sm font-semibold text-[#065F46] bg-white border border-[#065F46] hover:bg-emerald-50 rounded-xl transition-colors whitespace-nowrap disabled:bg-zinc-100 disabled:border-zinc-200 disabled:text-zinc-400 disabled:cursor-not-allowed"
+            >
+              <ShoppingCart className="w-4 h-4 shrink-0" />
+              {lang === 'bn' ? 'কার্টে যোগ করুন' : 'Add to Cart'}
             </button>
 
             <a
               href={whatsappUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 text-sm font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-xl transition-colors whitespace-nowrap"
+              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-3 text-sm font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-xl transition-colors whitespace-nowrap"
             >
               <MessageCircle className="w-4 h-4 shrink-0" />
               {lang === 'bn' ? 'WhatsApp-এ অর্ডার করুন' : 'Order on WhatsApp'}
-            </a>
-
-            <a
-              href={telUrl}
-              className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 text-sm font-medium text-[#18181B] bg-white border border-zinc-300 hover:bg-zinc-50 rounded-xl transition-colors whitespace-nowrap"
-            >
-              <Phone className="w-4 h-4 shrink-0" />
-              {lang === 'bn' ? `কল করুন (${localPhone})` : `Call (${localPhone})`}
             </a>
           </div>
         </div>
@@ -401,7 +419,7 @@ export function ProductDetailPage({
 
       {/* শুধুমাত্র থান/গজ কাপড় পণ্যের নিচে কাছাকাছি দর্জির ঠিকানা বক্স */}
       {isFabric && (
-        <section className="bg-white border border-zinc-200 rounded-2xl p-6 space-y-4">
+        <section className="bg-white border border-zinc-200 rounded-2xl p-4 sm:p-6 space-y-4">
           <div className="flex items-start gap-2.5">
             <MapPin className="w-5 h-5 text-[#065F46] shrink-0 mt-0.5" />
             <div className="space-y-1">

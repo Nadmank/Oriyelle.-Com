@@ -39,12 +39,14 @@ export function ReportIssueModal({
 }: ReportIssueModalProps) {
   const [customerContact, setCustomerContact] = useState('');
   const [issueType, setIssueType] = useState<string>(ISSUE_OPTIONS[0].value);
+  const [otherDetails, setOtherDetails] = useState('');
   const [sentHint, setSentHint] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
     setCustomerContact('');
     setIssueType(ISSUE_OPTIONS[0].value);
+    setOtherDetails('');
     setSentHint(false);
 
     const onKeyDown = (e: KeyboardEvent) => {
@@ -53,6 +55,8 @@ export function ReportIssueModal({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isOpen, onClose]);
+
+  const isOtherSelected = issueType === 'অন্যান্য';
 
   const whatsappUrl = useMemo(() => {
     const cleanPhone = ORDER_PHONE.replace(/[^0-9]/g, '');
@@ -63,22 +67,24 @@ export function ReportIssueModal({
         : `880${cleanPhone}`;
 
     const trimmedContact = customerContact.trim();
+    const trimmedOther = otherDetails.trim();
     const lines = [
       'হ্যালো Oriyelle.com! আমার অর্ডার নিয়ে একটি অভিযোগ/সমস্যা জানাতে চাই।',
       `সমস্যার ধরন: ${issueType}`,
+      ...(isOtherSelected && trimmedOther ? [`বিবরণ: ${trimmedOther}`] : []),
       ...(trimmedContact ? [`নাম/ফোন নম্বর: ${trimmedContact}`] : []),
       'আমি নিচে সমস্যার ছোট একটি ভিডিও পাঠাচ্ছি। দয়া করে দ্রুত সমাধান করে দিন।',
     ];
     return `https://wa.me/${whatsappPhone}?text=${encodeURIComponent(
       lines.join('\n'),
     )}`;
-  }, [customerContact, issueType]);
+  }, [customerContact, issueType, isOtherSelected, otherDetails]);
 
   if (!isOpen) return null;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="report-issue-modal-title"
@@ -87,7 +93,7 @@ export function ReportIssueModal({
         className="fixed inset-0 bg-black/45 backdrop-blur-[1px]"
         onClick={onClose}
       />
-      <div className="relative z-10 w-full max-w-md max-h-[90vh] overflow-y-auto bg-white rounded-2xl border border-gray-200 shadow-2xl p-6 space-y-5">
+      <div className="relative z-10 w-full sm:max-w-md max-h-[92dvh] overflow-y-auto bg-white rounded-t-2xl sm:rounded-2xl border border-gray-200 shadow-2xl p-5 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-4 sm:space-y-5">
         <div className="flex items-start justify-between gap-4 pb-3 border-b border-gray-100">
           <div className="space-y-0.5">
             <h2
@@ -108,7 +114,7 @@ export function ReportIssueModal({
             type="button"
             onClick={onClose}
             aria-label={lang === 'bn' ? 'বন্ধ করুন' : 'Close'}
-            className="p-1 text-[#4B5563] hover:text-[#111827] rounded-lg transition-colors"
+            className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#4B5563] hover:text-[#111827] hover:bg-gray-100 rounded-lg transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -124,7 +130,7 @@ export function ReportIssueModal({
           </p>
         </div>
 
-        {/* Simple 2-field form */}
+        {/* Simple form with conditional text box when অন্যান্য is chosen */}
         <div className="space-y-4">
           <div>
             <label
@@ -145,7 +151,7 @@ export function ReportIssueModal({
                   ? 'যেমন: রাফি / 017XXXXXXXX'
                   : 'e.g. Rafi / 017XXXXXXXX'
               }
-              className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] border border-gray-200 rounded-lg text-[#111827] placeholder:text-gray-400 focus:bg-white focus:border-[#065F46] focus:outline-none transition-colors"
+              className="w-full px-3.5 py-2.5 min-h-[44px] text-base sm:text-sm bg-[#F9FAFB] border border-gray-200 rounded-lg text-[#111827] placeholder:text-gray-400 focus:bg-white focus:border-[#065F46] focus:outline-none transition-colors"
             />
           </div>
 
@@ -159,8 +165,14 @@ export function ReportIssueModal({
             <select
               id="issue-type-select"
               value={issueType}
-              onChange={(e) => setIssueType(e.target.value)}
-              className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] border border-gray-200 rounded-lg text-[#111827] focus:bg-white focus:border-[#065F46] focus:outline-none transition-colors"
+              onChange={(e) => {
+                const nextValue = e.target.value;
+                setIssueType(nextValue);
+                if (nextValue !== 'অন্যান্য') {
+                  setOtherDetails('');
+                }
+              }}
+              className="w-full px-3.5 py-2.5 min-h-[44px] text-base sm:text-sm bg-[#F9FAFB] border border-gray-200 rounded-lg text-[#111827] focus:bg-white focus:border-[#065F46] focus:outline-none transition-colors"
             >
               {ISSUE_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -169,6 +181,30 @@ export function ReportIssueModal({
               ))}
             </select>
           </div>
+
+          {isOtherSelected && (
+            <div>
+              <label
+                htmlFor="issue-other-details"
+                className="block text-xs sm:text-sm font-medium text-[#111827] mb-1.5"
+              >
+                {lang === 'bn' ? 'সমস্যার বিবরণ লিখুন' : 'Describe your issue'}
+              </label>
+              <textarea
+                id="issue-other-details"
+                rows={3}
+                autoFocus
+                value={otherDetails}
+                onChange={(e) => setOtherDetails(e.target.value)}
+                placeholder={
+                  lang === 'bn'
+                    ? 'আপনার সমস্যাটি সংক্ষেপে এখানে লিখুন...'
+                    : 'Briefly describe the issue here...'
+                }
+                className="w-full px-3.5 py-2.5 text-base sm:text-sm bg-[#F9FAFB] border border-gray-200 rounded-lg text-[#111827] placeholder:text-gray-400 focus:bg-white focus:border-[#065F46] focus:outline-none resize-none transition-colors"
+              />
+            </div>
+          )}
         </div>
 
         {/* Primary green WhatsApp redirect button (real anchor link — popup safe) */}
@@ -178,7 +214,7 @@ export function ReportIssueModal({
             target="_blank"
             rel="noopener noreferrer"
             onClick={() => setSentHint(true)}
-            className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 text-sm font-semibold text-white bg-[#065F46] hover:bg-[#064E3B] rounded-lg transition-colors"
+            className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 px-4 py-3 text-sm font-semibold text-white bg-[#065F46] hover:bg-[#064E3B] rounded-lg transition-colors"
           >
             <MessageCircle className="w-4 h-4 shrink-0" />
             <span>

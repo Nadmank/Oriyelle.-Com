@@ -35,12 +35,9 @@ export function FloatingWhatsAppButton({lang}: FloatingWhatsAppButtonProps) {
           ? 'WhatsApp-এ মেসেজ বা ভয়েস পাঠান'
           : 'Message or voice note on WhatsApp'
       }
-      className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white shadow-lg transition-transform duration-150 hover:scale-105 px-4 py-3 sm:px-4 sm:py-3"
+      className="fixed bottom-4 right-4 z-40 w-12 h-12 hidden md:inline-flex items-center justify-center rounded-full bg-emerald-600 hover:bg-emerald-700 text-white shadow-lg transition-transform duration-150 hover:scale-105"
     >
       <MessageCircle className="w-5 h-5 shrink-0" />
-      <span className="hidden sm:inline text-xs font-semibold whitespace-nowrap">
-        {lang === 'bn' ? 'WhatsApp সহায়তা' : 'WhatsApp'}
-      </span>
     </a>
   );
 }

@@ -1,19 +1,22 @@
 import React, {useEffect, useState} from 'react';
 import {CheckCircle2, MessageCircle, ShieldCheck, X} from 'lucide-react';
+import {ORDER_PHONE, type StoreOrder} from '../types';
 import {
-  DEFAULT_DELIVERY_AREA_ID,
-  DELIVERY_AREAS,
-  ORDER_PHONE,
-  type DeliveryAreaId,
-  type StoreOrder,
-} from '../types';
+  DEFAULT_DISTRICT_ID,
+  DEFAULT_THANA_ID,
+  DEFAULT_UNION_ID,
+  formatLocationLabel,
+  type ResolvedLocationSelection,
+} from '../config/gazipurLocations';
 import {useCart, WINTER_OFFER_CODE} from '../context/CartContext';
-import {createCartOrderInFirestore} from '../services/firestoreService';
+import {createSplitCartOrdersInFirestore} from '../services/firestoreService';
 import {
+  calculateCartRouteDelivery,
   toBengaliDigits,
   type GpsDeliveryResult,
 } from '../utils/deliveryCalculator';
 import {formatBdt} from '../utils/imageUtils';
+import {isValidBdPhone, normalizeBdPhone} from '../utils/phoneValidation';
 import type {Language} from '../i18n/translations';
 import {PostOrderFeedbackCard} from './PostOrderFeedbackCard';
 import {DeliveryLocationSelector} from './DeliveryLocationSelector';
@@ -33,6 +36,7 @@ export function CodCheckoutModal({
     items,
     subtotal,
     offerSettings,
+    sellerLocations,
     offerQualified,
     offerIsManual,
     discountAmount,
@@ -41,15 +45,21 @@ export function CodCheckoutModal({
 
   const [customerName, setCustomerName] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
-  const [deliveryAreaId, setDeliveryAreaId] = useState<DeliveryAreaId>(
-    DEFAULT_DELIVERY_AREA_ID,
-  );
+  const [locationSelection, setLocationSelection] =
+    useState<ResolvedLocationSelection>({
+      districtId: DEFAULT_DISTRICT_ID,
+      thanaId: DEFAULT_THANA_ID,
+      unionId: DEFAULT_UNION_ID,
+    });
+  const [isGpsActive, setIsGpsActive] = useState(false);
   const [gpsResult, setGpsResult] = useState<GpsDeliveryResult | null>(null);
   const [fullAddress, setFullAddress] = useState('');
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [phoneError, setPhoneError] = useState<string | null>(null);
   const [confirmedOrder, setConfirmedOrder] = useState<StoreOrder | null>(null);
+  const [confirmedOrders, setConfirmedOrders] = useState<StoreOrder[]>([]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -62,23 +72,38 @@ export function CodCheckoutModal({
 
   if (!isOpen) return null;
 
-  const isGpsActive = deliveryAreaId === 'gps_distance' && gpsResult !== null;
-  const selectedArea =
-    DELIVERY_AREAS.find((a) => a.id === deliveryAreaId) ?? DELIVERY_AREAS[1];
-  const deliveryCharge = isGpsActive ? gpsResult.charge : selectedArea.charge;
-  const deliveryLabel = isGpsActive
+  const gpsActive = isGpsActive && gpsResult !== null;
+  const cartSellerNames = items.map((line) => line.item.sellerName);
+  const routeSummary = calculateCartRouteDelivery({
+    sellerNames: cartSellerNames,
+    sellerLocations,
+    customerLocation: locationSelection,
+    customerGps: gpsActive
+      ? {lat: gpsResult.lat, lng: gpsResult.lng}
+      : null,
+  });
+  const deliveryAreaId = routeSummary.deliveryAreaId;
+  const deliveryCharge = routeSummary.charge;
+  const deliveryLabel = gpsActive
     ? lang === 'bn'
-      ? `GPS দূরত্ব (~${toBengaliDigits(gpsResult.roadKm.toFixed(1))} কিমি)`
-      : `GPS Distance (~${gpsResult.roadKm.toFixed(1)} km)`
+      ? `GPS · ~${toBengaliDigits(routeSummary.roadKm.toFixed(1))} কিমি`
+      : `GPS · ~${routeSummary.roadKm.toFixed(1)} km`
     : lang === 'bn'
-      ? selectedArea.shortBn
-      : selectedArea.shortEn;
-  const deliveryLabelBnForOrder = isGpsActive
-    ? `GPS দূরত্ব (প্রায় ${toBengaliDigits(gpsResult.roadKm.toFixed(1))} কিমি)`
-    : selectedArea.shortBn;
+      ? routeSummary.isSameArea
+        ? 'একই এলাকা'
+        : routeSummary.customerAreaBn
+      : routeSummary.isSameArea
+        ? 'Same area'
+        : routeSummary.customerAreaEn;
+  const deliveryLabelBnForOrder = gpsActive
+    ? `GPS দূরত্ব (প্রায় ${toBengaliDigits(routeSummary.roadKm.toFixed(1))} কিমি)`
+    : routeSummary.isSameArea
+      ? `একই এলাকা (${routeSummary.customerAreaBn})`
+      : `${routeSummary.customerAreaBn} (প্রায় ${toBengaliDigits(routeSummary.roadKm.toFixed(1))} কিমি)`;
+  const combinedFullAddress = `${fullAddress.trim()}, ${formatLocationLabel(locationSelection, 'bn')}`;
   const totalAmount = Math.max(0, subtotal - discountAmount + deliveryCharge);
 
-  const primarySellerName = items[0]?.item.sellerName;
+  const primarySellerName = routeSummary.usedSellerName || items[0]?.item.sellerName;
 
   const cleanPhone = ORDER_PHONE.replace(/[^0-9]/g, '');
   const whatsappPhone = cleanPhone.startsWith('880')
@@ -88,30 +113,47 @@ export function CodCheckoutModal({
       : `880${cleanPhone}`;
 
   const buildWhatsAppFallbackUrl = (order?: StoreOrder | null) => {
-    const lineSummary = order?.items
-      ? order.items
-          .map(
-            (line) =>
-              `${line.name} (${line.selectedSize || ''}) ×${line.quantity} = ৳${line.unitPrice * line.quantity}`,
-          )
-          .join('\n')
-      : items
-          .map(
-            (line) =>
-              `${line.item.name} (${line.selectedSize}) ×${line.quantity} = ৳${line.unitPrice * line.quantity}`,
-          )
-          .join('\n');
+    const batch = confirmedOrders.length > 0 ? confirmedOrders : order ? [order] : [];
+    const batchItems = batch.flatMap((o) => o.items ?? []);
+    const lineSummary =
+      batchItems.length > 0
+        ? batchItems
+            .map(
+              (line) =>
+                `${line.name} (${line.selectedSize || ''}) ×${line.quantity} = ৳${line.unitPrice * line.quantity}`,
+            )
+            .join('\n')
+        : items
+            .map(
+              (line) =>
+                `${line.item.name} (${line.selectedSize}) ×${line.quantity} = ৳${line.unitPrice * line.quantity}`,
+            )
+            .join('\n');
 
-    const header = order
-      ? `অর্ডার কনফার্মেশন (Oriyelle.com): ${order.orderNumber}`
+    const orderNumbersLabel =
+      batch.length > 1
+        ? batch.map((o) => o.orderNumber).join(', ')
+        : order?.orderNumber || '';
+    const combinedDelivery =
+      batch.length > 0
+        ? batch.reduce((s, o) => s + o.deliveryCharge, 0)
+        : deliveryCharge;
+    const combinedTotal =
+      batch.length > 0
+        ? batch.reduce((s, o) => s + o.totalAmount, 0)
+        : totalAmount;
+
+    const header = orderNumbersLabel
+      ? `অর্ডার কনফার্মেশন (Oriyelle.com): ${orderNumbersLabel}`
       : 'নতুন COD অর্ডার (Oriyelle.com)';
-    const msg = `${header}\nনাম: ${order?.customerName || customerName}\nফোন: ${order?.phoneNumber || phoneNumber}\nএলাকা/দূরত্ব: ${order?.deliveryArea || deliveryLabelBnForOrder}\nঠিকানা: ${order?.fullAddress || fullAddress}\nপণ্য:\n${lineSummary}\nডেলিভারি চার্জ: ৳${order?.deliveryCharge ?? deliveryCharge}\nসর্বমোট বিল: ৳${order?.totalAmount ?? totalAmount} (সম্পূর্ণ COD)`;
+    const msg = `${header}\nনাম: ${order?.customerName || customerName}\nফোন: ${order?.phoneNumber || phoneNumber}\nএলাকা/দূরত্ব: ${order?.deliveryArea || deliveryLabelBnForOrder}\nঠিকানা: ${order?.fullAddress || combinedFullAddress}\nপণ্য:\n${lineSummary}\nডেলিভারি চার্জ: ৳${combinedDelivery}\nসর্বমোট বিল: ৳${combinedTotal} (সম্পূর্ণ COD)`;
     return `https://wa.me/${whatsappPhone}?text=${encodeURIComponent(msg)}`;
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setPhoneError(null);
 
     if (!customerName.trim() || !phoneNumber.trim() || !fullAddress.trim()) {
       setError(
@@ -121,13 +163,8 @@ export function CodCheckoutModal({
       );
       return;
     }
-    const digits = phoneNumber.replace(/[^0-9]/g, '');
-    if (digits.length < 10) {
-      setError(
-        lang === 'bn'
-          ? 'সঠিক মোবাইল নম্বর দিন (কমপক্ষে ১০-১১ ডিজিট)।'
-          : 'Please enter a valid phone number.',
-      );
+    if (!isValidBdPhone(phoneNumber)) {
+      setPhoneError('সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন');
       return;
     }
     if (items.length === 0) {
@@ -144,14 +181,14 @@ export function CodCheckoutModal({
 
     setSubmitting(true);
     try {
-      const created = await createCartOrderInFirestore({
+      const createdOrders = await createSplitCartOrdersInFirestore({
         cartItems: items,
         deliveryAreaId,
         deliveryAreaLabelOverride: deliveryLabelBnForOrder,
         deliveryChargeOverride: deliveryCharge,
         customerName,
-        phoneNumber,
-        fullAddress,
+        phoneNumber: normalizeBdPhone(phoneNumber),
+        fullAddress: combinedFullAddress,
         notes: mergedNotes,
         discountAmount: offerQualified ? discountAmount : 0,
         promoCode:
@@ -159,7 +196,8 @@ export function CodCheckoutModal({
             ? WINTER_OFFER_CODE
             : undefined,
       });
-      setConfirmedOrder(created);
+      setConfirmedOrders(createdOrders);
+      setConfirmedOrder(createdOrders[0] ?? null);
       clearCart();
     } catch (err) {
       setError(
@@ -176,19 +214,26 @@ export function CodCheckoutModal({
 
   const handleCloseDone = () => {
     setConfirmedOrder(null);
+    setConfirmedOrders([]);
     setCustomerName('');
     setPhoneNumber('');
-    setDeliveryAreaId(DEFAULT_DELIVERY_AREA_ID);
+    setLocationSelection({
+      districtId: DEFAULT_DISTRICT_ID,
+      thanaId: DEFAULT_THANA_ID,
+      unionId: DEFAULT_UNION_ID,
+    });
+    setIsGpsActive(false);
     setGpsResult(null);
     setFullAddress('');
     setNotes('');
     setError(null);
+    setPhoneError(null);
     onClose();
   };
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={
@@ -200,7 +245,7 @@ export function CodCheckoutModal({
         onClick={confirmedOrder ? handleCloseDone : onClose}
       />
 
-      <div className="relative z-10 w-full max-w-lg max-h-[90vh] overflow-y-auto bg-white rounded-2xl shadow-2xl border border-gray-200 p-6 sm:p-7 space-y-5">
+      <div className="relative z-10 w-full sm:max-w-lg max-h-[92dvh] overflow-y-auto bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl border border-gray-200 p-5 sm:p-7 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-5">
         <div className="flex items-start justify-between gap-4 pb-3 border-b border-gray-100">
           <div>
             <h2 className="font-display text-xl sm:text-2xl font-semibold text-[#111827]">
@@ -225,7 +270,7 @@ export function CodCheckoutModal({
             type="button"
             onClick={confirmedOrder ? handleCloseDone : onClose}
             aria-label={lang === 'bn' ? 'বন্ধ করুন' : 'Close'}
-            className="p-1.5 text-[#4B5563] hover:text-[#111827] hover:bg-gray-100 rounded-lg transition-colors"
+            className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#4B5563] hover:text-[#111827] hover:bg-gray-100 rounded-lg transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -243,12 +288,14 @@ export function CodCheckoutModal({
             </div>
 
             <div className="bg-[#F9FAFB] border border-gray-200 rounded-xl p-4 space-y-2.5 text-sm">
-              <div className="flex justify-between">
-                <span className="text-[#4B5563]">
+              <div className="flex justify-between gap-3">
+                <span className="text-[#4B5563] shrink-0">
                   {lang === 'bn' ? 'অর্ডার নম্বর' : 'Order ID'}
                 </span>
-                <span className="font-mono font-semibold text-[#065F46]">
-                  {confirmedOrder.orderNumber}
+                <span className="font-mono font-semibold text-[#065F46] text-right">
+                  {confirmedOrders.length > 1
+                    ? confirmedOrders.map((o) => o.orderNumber).join(', ')
+                    : confirmedOrder.orderNumber}
                 </span>
               </div>
               <div className="flex justify-between">
@@ -265,7 +312,12 @@ export function CodCheckoutModal({
                 </span>
                 <span className="text-right text-[#111827] text-xs">
                   {confirmedOrder.deliveryArea} (
-                  {formatBdt(confirmedOrder.deliveryCharge)})
+                  {formatBdt(
+                    confirmedOrders.length > 0
+                      ? confirmedOrders.reduce((s, o) => s + o.deliveryCharge, 0)
+                      : confirmedOrder.deliveryCharge,
+                  )}
+                  )
                 </span>
               </div>
               <div className="flex justify-between gap-4">
@@ -277,25 +329,31 @@ export function CodCheckoutModal({
                 </span>
               </div>
 
-              {confirmedOrder.items && confirmedOrder.items.length > 0 && (
+              {(confirmedOrders.length > 0 ? confirmedOrders : [confirmedOrder]).flatMap(
+                (o) => o.items ?? [],
+              ).length > 0 && (
                 <div className="pt-2 border-t border-gray-200 space-y-1 text-xs">
-                  {confirmedOrder.items.map((line, idx) => (
-                    <div
-                      key={`${line.productId}-${idx}`}
-                      className="flex justify-between gap-2 text-[#4B5563]"
-                    >
-                      <span className="truncate">
-                        {line.name} ×{line.quantity}
-                      </span>
-                      <span className="font-mono tabular-nums shrink-0 text-[#111827]">
-                        {formatBdt(line.unitPrice * line.quantity)}
-                      </span>
-                    </div>
-                  ))}
+                  {(confirmedOrders.length > 0 ? confirmedOrders : [confirmedOrder])
+                    .flatMap((o) => o.items ?? [])
+                    .map((line, idx) => (
+                      <div
+                        key={`${line.productId}-${idx}`}
+                        className="flex justify-between gap-2 text-[#4B5563]"
+                      >
+                        <span className="truncate">
+                          {line.name} ×{line.quantity}
+                        </span>
+                        <span className="font-mono tabular-nums shrink-0 text-[#111827]">
+                          {formatBdt(line.unitPrice * line.quantity)}
+                        </span>
+                      </div>
+                    ))}
                 </div>
               )}
 
-              {confirmedOrder.discountAmount ? (
+              {(confirmedOrders.length > 0
+                ? confirmedOrders.reduce((s, o) => s + (o.discountAmount || 0), 0)
+                : confirmedOrder.discountAmount || 0) > 0 ? (
                 <div className="flex justify-between text-xs text-[#065F46] font-medium">
                   <span>
                     {lang === 'bn'
@@ -303,7 +361,15 @@ export function CodCheckoutModal({
                       : `Winter Offer (${confirmedOrder.promoCode || WINTER_OFFER_CODE})`}
                   </span>
                   <span className="font-mono tabular-nums">
-                    -{formatBdt(confirmedOrder.discountAmount)}
+                    -
+                    {formatBdt(
+                      confirmedOrders.length > 0
+                        ? confirmedOrders.reduce(
+                            (s, o) => s + (o.discountAmount || 0),
+                            0,
+                          )
+                        : confirmedOrder.discountAmount || 0,
+                    )}
                   </span>
                 </div>
               ) : null}
@@ -315,7 +381,11 @@ export function CodCheckoutModal({
                     : 'Total Payable (COD)'}
                 </span>
                 <span className="font-mono tabular-nums text-[#065F46]">
-                  {formatBdt(confirmedOrder.totalAmount)}
+                  {formatBdt(
+                    confirmedOrders.length > 0
+                      ? confirmedOrders.reduce((s, o) => s + o.totalAmount, 0)
+                      : confirmedOrder.totalAmount,
+                  )}
                 </span>
               </div>
             </div>
@@ -327,7 +397,7 @@ export function CodCheckoutModal({
                 href={buildWhatsAppFallbackUrl(confirmedOrder)}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-2 py-2.5 px-4 text-sm font-medium text-[#065F46] bg-[#ECFDF5] border border-[#065F46]/25 hover:bg-[#D1FAE5] rounded-lg transition-colors"
+                className="min-h-[44px] inline-flex items-center justify-center gap-2 py-2.5 px-4 text-sm font-medium text-[#065F46] bg-[#ECFDF5] border border-[#065F46]/25 hover:bg-[#D1FAE5] rounded-lg transition-colors"
               >
                 <MessageCircle className="w-4 h-4 shrink-0" />
                 {lang === 'bn' ? 'WhatsApp কপি পাঠান' : 'Send on WhatsApp'}
@@ -335,7 +405,7 @@ export function CodCheckoutModal({
               <button
                 type="button"
                 onClick={handleCloseDone}
-                className="py-2.5 px-4 text-sm font-semibold text-white bg-[#065F46] hover:bg-[#064E3B] rounded-lg transition-colors"
+                className="min-h-[44px] py-2.5 px-4 text-sm font-semibold text-white bg-[#065F46] hover:bg-[#064E3B] rounded-lg transition-colors"
               >
                 {lang === 'bn' ? 'সম্পন্ন' : 'Done'}
               </button>
@@ -356,7 +426,7 @@ export function CodCheckoutModal({
                   placeholder={
                     lang === 'bn' ? 'আপনার নাম লিখুন' : 'Enter your name'
                   }
-                  className="w-full px-3.5 py-2.5 text-sm bg-white border border-gray-200 rounded-lg focus:border-[#065F46] focus:outline-none"
+                  className="w-full px-3.5 py-2.5 min-h-[44px] text-base sm:text-sm bg-white border border-gray-200 rounded-lg focus:border-[#065F46] focus:outline-none"
                 />
               </div>
 
@@ -366,29 +436,47 @@ export function CodCheckoutModal({
                 </label>
                 <input
                   type="tel"
+                  inputMode="numeric"
                   required
                   value={phoneNumber}
-                  onChange={(e) => setPhoneNumber(e.target.value)}
+                  onChange={(e) => {
+                    setPhoneNumber(e.target.value);
+                    if (phoneError) setPhoneError(null);
+                  }}
                   placeholder="01XXXXXXXXX"
-                  className="w-full px-3.5 py-2.5 text-sm font-mono bg-white border border-gray-200 rounded-lg focus:border-[#065F46] focus:outline-none"
+                  aria-invalid={Boolean(phoneError)}
+                  className={`w-full px-3.5 py-2.5 min-h-[44px] text-base sm:text-sm font-mono bg-white border rounded-lg focus:outline-none ${
+                    phoneError
+                      ? 'border-red-400 focus:border-red-500'
+                      : 'border-gray-200 focus:border-[#065F46]'
+                  }`}
                 />
+                {phoneError && (
+                  <p className="mt-1 text-xs font-medium text-red-600">
+                    {phoneError}
+                  </p>
+                )}
               </div>
             </div>
 
-            {/* Free GPS + Gazipur Area Dropdown + Required Full Address */}
+            {/* Free GPS + 3 Compact Gazipur Dropdowns + House Address */}
             <DeliveryLocationSelector
               lang={lang}
               sellerName={primarySellerName}
-              deliveryAreaId={deliveryAreaId}
+              sellerLocations={sellerLocations}
+              routeSummary={routeSummary}
+              locationSelection={locationSelection}
+              isGpsActive={gpsActive}
               gpsResult={gpsResult}
               fullAddress={fullAddress}
-              onSelectArea={(nextAreaId) => {
-                setDeliveryAreaId(nextAreaId);
+              onLocationChange={(nextLocation) => {
+                setLocationSelection(nextLocation);
+                setIsGpsActive(false);
                 setGpsResult(null);
               }}
               onGpsResolved={(result) => {
                 setGpsResult(result);
-                setDeliveryAreaId('gps_distance');
+                setIsGpsActive(true);
               }}
               onAddressChange={setFullAddress}
             />
@@ -406,7 +494,7 @@ export function CodCheckoutModal({
                     ? 'বাসার ল্যান্ডমার্ক বা সাইজ নোট'
                     : 'Landmark or sizing note'
                 }
-                className="w-full px-3.5 py-2 text-sm bg-white border border-gray-200 rounded-lg focus:border-[#065F46] focus:outline-none"
+                className="w-full px-3.5 py-2.5 min-h-[44px] text-base sm:text-sm bg-white border border-gray-200 rounded-lg focus:border-[#065F46] focus:outline-none"
               />
             </div>
 
@@ -495,7 +583,7 @@ export function CodCheckoutModal({
             <button
               type="submit"
               disabled={submitting}
-              className="w-full py-3.5 text-sm sm:text-base font-semibold text-white bg-[#065F46] hover:bg-[#064E3B] rounded-lg transition-colors disabled:opacity-60"
+              className="w-full min-h-[48px] py-3.5 text-sm sm:text-base font-semibold text-white bg-[#065F46] hover:bg-[#064E3B] rounded-lg transition-colors disabled:opacity-60"
             >
               {submitting
                 ? lang === 'bn'

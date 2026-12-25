@@ -1,20 +1,30 @@
 import {useState} from 'react';
 import {AlertCircle, CheckCircle2, Loader2, LocateFixed} from 'lucide-react';
-import {DELIVERY_AREAS, type DeliveryAreaId} from '../types';
+import {
+  DELIVERY_DISTRICTS,
+  resolveGazipurLocation,
+  type ResolvedLocationSelection,
+  type SellerLocationsMap,
+} from '../config/gazipurLocations';
 import {
   calculateGpsDelivery,
-  formatDistanceLabel,
+  toBengaliDigits,
   type GpsDeliveryResult,
+  type RouteDeliveryResult,
 } from '../utils/deliveryCalculator';
+import {formatBdt} from '../utils/imageUtils';
 import type {Language} from '../i18n/translations';
 
 interface DeliveryLocationSelectorProps {
   lang: Language;
   sellerName?: string;
-  deliveryAreaId: DeliveryAreaId;
+  sellerLocations?: SellerLocationsMap;
+  routeSummary?: RouteDeliveryResult | null;
+  locationSelection: ResolvedLocationSelection;
+  isGpsActive: boolean;
   gpsResult: GpsDeliveryResult | null;
   fullAddress: string;
-  onSelectArea: (areaId: DeliveryAreaId) => void;
+  onLocationChange: (next: ResolvedLocationSelection) => void;
   onGpsResolved: (result: GpsDeliveryResult) => void;
   onAddressChange: (value: string) => void;
 }
@@ -22,15 +32,20 @@ interface DeliveryLocationSelectorProps {
 export function DeliveryLocationSelector({
   lang,
   sellerName,
-  deliveryAreaId,
+  sellerLocations,
+  routeSummary,
+  locationSelection,
+  isGpsActive,
   gpsResult,
   fullAddress,
-  onSelectArea,
+  onLocationChange,
   onGpsResolved,
   onAddressChange,
 }: DeliveryLocationSelectorProps) {
   const [locating, setLocating] = useState(false);
   const [geoError, setGeoError] = useState<string | null>(null);
+
+  const {district, thana, union} = resolveGazipurLocation(locationSelection);
 
   const handleUseGps = () => {
     setGeoError(null);
@@ -38,8 +53,8 @@ export function DeliveryLocationSelector({
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
       setGeoError(
         lang === 'bn'
-          ? 'আপনার ব্রাউজারে GPS লোকেশন সাপোর্ট নেই। অনুগ্রহ করে নিচের ড্রপডাউন থেকে এলাকা বেছে নিন।'
-          : 'GPS location is not supported in this browser. Please select your area from the dropdown below.',
+          ? 'আপনার ব্রাউজারে GPS লোকেশন সাপোর্ট নেই। অনুগ্রহ করে নিচের জেলা, থানা ও ইউনিয়ন বেছে নিন।'
+          : 'GPS location is not supported in this browser. Please select your district, thana, and union below.',
       );
       return;
     }
@@ -53,6 +68,7 @@ export function DeliveryLocationSelector({
             lng: position.coords.longitude,
           },
           sellerName,
+          sellerLocations,
         );
         onGpsResolved(result);
         setLocating(false);
@@ -62,14 +78,14 @@ export function DeliveryLocationSelector({
         if (err.code === err.PERMISSION_DENIED) {
           setGeoError(
             lang === 'bn'
-              ? 'লোকেশন অনুমতি দেওয়া হয়নি। নিচের তালিকা থেকে আপনার এলাকা বেছে নিন।'
-              : 'Location permission was denied. Please pick your area from the dropdown below.',
+              ? 'লোকেশন অনুমতি দেওয়া হয়নি। নিচে জেলা, থানা ও ইউনিয়ন বেছে নিন।'
+              : 'Location permission was denied. Please pick your district, thana, and union below.',
           );
         } else {
           setGeoError(
             lang === 'bn'
-              ? 'এই মুহূর্তে লোকেশন পাওয়া যায়নি। নিচের তালিকা থেকে এলাকা বেছে নিন।'
-              : 'Could not detect your location right now. Please select an area below.',
+              ? 'এই মুহূর্তে লোকেশন পাওয়া যায়নি। নিচে জেলা, থানা ও ইউনিয়ন বেছে নিন।'
+              : 'Could not detect your location right now. Please select below.',
           );
         }
       },
@@ -77,12 +93,70 @@ export function DeliveryLocationSelector({
     );
   };
 
-  const selectedDropdownValue =
-    deliveryAreaId === 'gps_distance'
-      ? ''
-      : DELIVERY_AREAS.some((a) => a.id === deliveryAreaId)
-        ? deliveryAreaId
-        : DELIVERY_AREAS[1].id;
+  const handleDistrictChange = (nextDistrictId: string) => {
+    setGeoError(null);
+    const nextDistrict =
+      DELIVERY_DISTRICTS.find((d) => d.id === nextDistrictId) ??
+      DELIVERY_DISTRICTS[0];
+    const firstThana = nextDistrict.thanas[0];
+    const firstUnion = firstThana.unions[0];
+    onLocationChange({
+      districtId: nextDistrict.id,
+      thanaId: firstThana.id,
+      unionId: firstUnion.id,
+    });
+  };
+
+  const handleThanaChange = (nextThanaId: string) => {
+    setGeoError(null);
+    const nextThana =
+      district.thanas.find((t) => t.id === nextThanaId) ?? district.thanas[0];
+    const firstUnion = nextThana.unions[0];
+    onLocationChange({
+      districtId: district.id,
+      thanaId: nextThana.id,
+      unionId: firstUnion.id,
+    });
+  };
+
+  const handleUnionChange = (nextUnionId: string) => {
+    setGeoError(null);
+    onLocationChange({
+      districtId: district.id,
+      thanaId: thana.id,
+      unionId: nextUnionId,
+    });
+  };
+
+  const renderRouteBadge = () => {
+    if (!routeSummary) return null;
+    const kmTextBn = toBengaliDigits(routeSummary.roadKm.toFixed(1));
+    const kmTextEn = routeSummary.roadKm.toFixed(1);
+
+    return (
+      <div className="flex items-center justify-between gap-2 bg-[#ECFDF5] border border-[#065F46]/25 rounded-lg px-3 py-2 text-xs font-medium text-[#065F46]">
+        <span className="inline-flex items-center gap-1.5 min-w-0">
+          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">
+            {isGpsActive
+              ? lang === 'bn'
+                ? `আনুমানিক দূরত্ব: প্রায় ${kmTextBn} কিমি`
+                : `Estimated distance: ~${kmTextEn} km`
+              : routeSummary.isSameArea
+                ? lang === 'bn'
+                  ? 'একই এলাকা · বেস ডেলিভারি চার্জ'
+                  : 'Same area · Base delivery fee'
+                : lang === 'bn'
+                  ? 'ডেলিভারি চার্জ'
+                  : 'Delivery charge'}
+          </span>
+        </span>
+        <span className="font-mono font-semibold shrink-0">
+          {formatBdt(routeSummary.charge)}
+        </span>
+      </div>
+    );
+  };
 
   return (
     <div className="space-y-3.5">
@@ -92,7 +166,7 @@ export function DeliveryLocationSelector({
           type="button"
           onClick={handleUseGps}
           disabled={locating}
-          className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold text-[#065F46] bg-[#ECFDF5] border border-[#065F46]/30 hover:bg-[#D1FAE5] rounded-lg transition-colors disabled:opacity-60"
+          className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold text-[#065F46] bg-[#ECFDF5] border border-[#065F46]/30 hover:bg-[#D1FAE5] rounded-lg transition-colors disabled:opacity-60"
         >
           {locating ? (
             <Loader2 className="w-4 h-4 animate-spin shrink-0" />
@@ -110,14 +184,7 @@ export function DeliveryLocationSelector({
           </span>
         </button>
 
-        {gpsResult && deliveryAreaId === 'gps_distance' && (
-          <div className="flex items-center gap-2 bg-[#ECFDF5] border border-[#065F46]/25 rounded-lg px-3 py-2 text-xs font-medium text-[#065F46]">
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
-            <span>
-              {formatDistanceLabel(gpsResult.roadKm, lang)}
-            </span>
-          </div>
-        )}
+        {gpsResult && isGpsActive && renderRouteBadge()}
 
         {geoError && (
           <div className="flex items-start gap-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 text-xs text-amber-800">
@@ -127,44 +194,79 @@ export function DeliveryLocationSelector({
         )}
       </div>
 
-      {/* Backup Option: Gazipur Area Dropdown */}
-      <div>
-        <label className="block text-xs font-medium text-[#111827] mb-1.5">
+      {/* 3 Compact Side-by-Side Dropdowns: জেলা / থানা / ইউনিয়ন */}
+      <div className="space-y-1.5">
+        <p className="text-xs font-medium text-[#111827]">
           {lang === 'bn'
-            ? 'অথবা আপনার এলাকা বেছে নিন (গাজীপুর ও সারা বাংলাদেশ)'
-            : 'Or select your area (Gazipur & Nationwide)'}
-        </label>
-        <select
-          value={selectedDropdownValue}
-          onChange={(e) => {
-            if (e.target.value) {
-              setGeoError(null);
-              onSelectArea(e.target.value as DeliveryAreaId);
-            }
-          }}
-          className="w-full px-3.5 py-2.5 text-sm bg-white border border-gray-200 rounded-lg text-[#111827] focus:border-[#065F46] focus:outline-none"
-        >
-          {deliveryAreaId === 'gps_distance' && (
-            <option value="">
-              {lang === 'bn'
-                ? 'GPS লোকেশন নির্বাচিত (পরিবর্তন করতে এলাকা বাছুন)'
-                : 'GPS location active (choose area to override)'}
-            </option>
-          )}
-          {DELIVERY_AREAS.map((area) => (
-            <option key={area.id} value={area.id}>
-              {lang === 'bn' ? area.labelBn : area.labelEn}
-            </option>
-          ))}
-        </select>
+            ? 'অথবা ঠিকানা বেছে নিন (শুধুমাত্র গাজীপুর)'
+            : 'Or select area (Gazipur only)'}
+        </p>
+
+        <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
+          <div className="min-w-0">
+            <label className="block text-[10px] sm:text-[11px] font-medium text-[#4B5563] mb-1 truncate">
+              {lang === 'bn' ? 'জেলা' : 'District'}
+            </label>
+            <select
+              value={district.id}
+              onChange={(e) => handleDistrictChange(e.target.value)}
+              aria-label={lang === 'bn' ? 'জেলা' : 'District'}
+              className="w-full min-h-[40px] px-1.5 sm:px-2 py-2 text-[11px] sm:text-sm bg-white border border-gray-200 rounded-lg text-[#111827] focus:border-[#065F46] focus:outline-none truncate"
+            >
+              {DELIVERY_DISTRICTS.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {lang === 'bn' ? d.nameBn : d.nameEn}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="min-w-0">
+            <label className="block text-[10px] sm:text-[11px] font-medium text-[#4B5563] mb-1 truncate">
+              {lang === 'bn' ? 'থানা' : 'Thana'}
+            </label>
+            <select
+              value={thana.id}
+              onChange={(e) => handleThanaChange(e.target.value)}
+              aria-label={lang === 'bn' ? 'থানা' : 'Thana'}
+              className="w-full min-h-[40px] px-1.5 sm:px-2 py-2 text-[11px] sm:text-sm bg-white border border-gray-200 rounded-lg text-[#111827] focus:border-[#065F46] focus:outline-none truncate"
+            >
+              {district.thanas.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {lang === 'bn' ? t.nameBn : t.nameEn}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="min-w-0">
+            <label className="block text-[10px] sm:text-[11px] font-medium text-[#4B5563] mb-1 truncate">
+              {lang === 'bn' ? 'ইউনিয়ন / এলাকা' : 'Union / Area'}
+            </label>
+            <select
+              value={union.id}
+              onChange={(e) => handleUnionChange(e.target.value)}
+              aria-label={lang === 'bn' ? 'ইউনিয়ন বা এলাকা' : 'Union or Area'}
+              className="w-full min-h-[40px] px-1.5 sm:px-2 py-2 text-[11px] sm:text-sm bg-white border border-gray-200 rounded-lg text-[#111827] focus:border-[#065F46] focus:outline-none truncate"
+            >
+              {thana.unions.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {lang === 'bn' ? u.nameBn : u.nameEn}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {!isGpsActive && renderRouteBadge()}
       </div>
 
-      {/* Required Full Address Input */}
+      {/* House Address Input directly below the 3 compact dropdowns */}
       <div>
         <label className="block text-xs font-medium text-[#111827] mb-1.5">
           {lang === 'bn'
-            ? 'বিস্তারিত ঠিকানা (বাসা নং, রোড, বাজার বা ল্যান্ডমার্ক) *'
-            : 'Full Address (House No., Road, Bazar or Landmark) *'}
+            ? 'বাসার ঠিকানা (বাসা নং, রোড, বাজার বা ল্যান্ডমার্ক) *'
+            : 'House Address (House No., Road, Bazar or Landmark) *'}
         </label>
         <textarea
           required
@@ -176,7 +278,7 @@ export function DeliveryLocationSelector({
               ? 'যেমন: বাসা ১২, রোড ৪, বড় বাজারের পাশে'
               : 'e.g. House 12, Road 4, beside main bazar'
           }
-          className="w-full px-3.5 py-2.5 text-sm bg-white border border-gray-200 rounded-lg text-[#111827] placeholder:text-gray-400 focus:border-[#065F46] focus:outline-none resize-none"
+          className="w-full px-3.5 py-2.5 text-base sm:text-sm bg-white border border-gray-200 rounded-lg text-[#111827] placeholder:text-gray-400 focus:border-[#065F46] focus:outline-none resize-none"
         />
       </div>
     </div>

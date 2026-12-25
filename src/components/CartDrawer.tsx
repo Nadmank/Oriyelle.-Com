@@ -55,7 +55,7 @@ export function CartDrawer({lang, onProceedToOrder}: CartDrawerProps) {
       {/* Slide-over Panel */}
       <aside className="relative z-10 w-full max-w-md bg-white h-full flex flex-col shadow-2xl border-l border-gray-200">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200">
+        <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b border-gray-200">
           <div className="flex items-center gap-2.5">
             <ShoppingBag className="w-5 h-5 text-[#065F46]" strokeWidth={1.8} />
             <h2 className="font-display text-lg font-semibold text-[#111827]">
@@ -70,14 +70,14 @@ export function CartDrawer({lang, onProceedToOrder}: CartDrawerProps) {
             type="button"
             onClick={closeCart}
             aria-label={lang === 'bn' ? 'ব্যাগ বন্ধ করুন' : 'Close bag'}
-            className="p-2 text-[#4B5563] hover:text-[#111827] hover:bg-gray-100 rounded-lg transition-colors"
+            className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#4B5563] hover:text-[#111827] hover:bg-gray-100 rounded-lg transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Cart Items List */}
-        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
+        <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 sm:py-5 space-y-5">
           {items.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-center py-12 space-y-3">
               <div className="w-14 h-14 rounded-full bg-[#F3F4F6] flex items-center justify-center text-[#065F46]">
@@ -124,7 +124,7 @@ export function CartDrawer({lang, onProceedToOrder}: CartDrawerProps) {
                         type="button"
                         onClick={() => removeItem(line.key)}
                         aria-label={`Remove ${line.item.name}`}
-                        className="p-1 text-gray-400 hover:text-red-600 transition-colors shrink-0"
+                        className="min-w-[36px] min-h-[36px] flex items-center justify-center text-gray-400 hover:text-red-600 transition-colors shrink-0 -mr-1.5 -mt-1"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -142,7 +142,7 @@ export function CartDrawer({lang, onProceedToOrder}: CartDrawerProps) {
                             updateQuantity(line.key, line.quantity - 1)
                           }
                           aria-label="Decrease quantity"
-                          className="p-1.5 text-[#4B5563] hover:text-[#111827]"
+                          className="min-w-[36px] min-h-[36px] flex items-center justify-center text-[#4B5563] hover:text-[#111827]"
                         >
                           <Minus className="w-3.5 h-3.5" />
                         </button>
@@ -155,7 +155,7 @@ export function CartDrawer({lang, onProceedToOrder}: CartDrawerProps) {
                             updateQuantity(line.key, line.quantity + 1)
                           }
                           aria-label="Increase quantity"
-                          className="p-1.5 text-[#4B5563] hover:text-[#111827]"
+                          className="min-w-[36px] min-h-[36px] flex items-center justify-center text-[#4B5563] hover:text-[#111827]"
                         >
                           <Plus className="w-3.5 h-3.5" />
                         </button>
@@ -174,7 +174,7 @@ export function CartDrawer({lang, onProceedToOrder}: CartDrawerProps) {
 
         {/* Sticky Footer */}
         {items.length > 0 && (
-          <div className="border-t border-gray-200 bg-[#F9FAFB] px-6 py-5 space-y-4">
+          <div className="border-t border-gray-200 bg-[#F9FAFB] px-4 sm:px-6 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-4">
             {offerSettings.enabled && (
               <div
                 className={`text-xs rounded-lg px-3 py-2 border ${
@@ -222,8 +222,8 @@ export function CartDrawer({lang, onProceedToOrder}: CartDrawerProps) {
                 <span>{lang === 'bn' ? 'ডেলিভারি চার্জ' : 'Delivery'}</span>
                 <span>
                   {lang === 'bn'
-                    ? 'লোকেশন অনুযায়ী ৳৪০–৳১২০'
-                    : 'Distance-based ৳40–৳120'}
+                    ? 'ঠিকানা অনুযায়ী ৳৪০–৳১০০'
+                    : 'Address-based ৳40–৳100'}
                 </span>
               </div>
 
@@ -238,7 +238,7 @@ export function CartDrawer({lang, onProceedToOrder}: CartDrawerProps) {
             <button
               type="button"
               onClick={onProceedToOrder}
-              className="w-full py-3.5 px-4 text-sm sm:text-base font-semibold text-white bg-[#065F46] hover:bg-[#064E3B] rounded-lg transition-colors whitespace-nowrap"
+              className="w-full min-h-[48px] py-3.5 px-4 text-sm sm:text-base font-semibold text-white bg-[#065F46] hover:bg-[#064E3B] rounded-lg transition-colors whitespace-nowrap"
             >
               {lang === 'bn' ? 'অর্ডার সম্পন্ন করুন' : 'Proceed to Order'}
             </button>

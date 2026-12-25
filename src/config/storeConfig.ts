@@ -30,7 +30,7 @@ export const DELIVERY_PRICING = {
   baseCharge: 40, // প্রথম ৩ কিমির বেস চার্জ ৳৪০
   extraPerKm: 8, // ৩ কিমির পর প্রতি অতিরিক্ত কিমি ৳৮
   roundToNearest: 10, // নিকটস্থ ১০ টাকায় রাউন্ডিং
-  maxGazipurCap: 120, // সর্বোচ্চ ৳১২০
+  maxGazipurCap: 100, // সর্বোচ্চ ৳১০০ (শুধুমাত্র গাজীপুর)
 } as const;
 
 export interface TailorListing {

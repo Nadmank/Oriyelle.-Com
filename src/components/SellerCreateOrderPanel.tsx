@@ -1,14 +1,25 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import {CheckCircle2, Minus, Plus} from 'lucide-react';
 import {
-  DEFAULT_DELIVERY_AREA_ID,
-  DELIVERY_AREAS,
   YARD_OPTIONS,
   type ClothingItem,
-  type DeliveryAreaId,
   type StoreOrder,
 } from '../types';
+import {
+  DEFAULT_DISTRICT_ID,
+  DEFAULT_THANA_ID,
+  DEFAULT_UNION_ID,
+  DELIVERY_DISTRICTS,
+  formatLocationLabel,
+  resolveGazipurLocation,
+  type ResolvedLocationSelection,
+} from '../config/gazipurLocations';
+import {useCart} from '../context/CartContext';
 import {createClothingOrderInFirestore} from '../services/firestoreService';
+import {
+  calculateCartRouteDelivery,
+  toBengaliDigits,
+} from '../utils/deliveryCalculator';
 import {formatBdt} from '../utils/imageUtils';
 import {CatalogImage} from './CatalogImage';
 
@@ -17,6 +28,7 @@ interface SellerCreateOrderPanelProps {
 }
 
 export function SellerCreateOrderPanel({clothing}: SellerCreateOrderPanelProps) {
+  const {sellerLocations} = useCart();
   const [selectedClothingId, setSelectedClothingId] = useState<string>(
     () => clothing[0]?.id ?? '',
   );
@@ -24,9 +36,12 @@ export function SellerCreateOrderPanel({clothing}: SellerCreateOrderPanelProps) 
   const [selectedSize, setSelectedSize] = useState<string>('M');
   const [selectedColor, setSelectedColor] = useState<string>('স্ট্যান্ডার্ড');
   const [quantity, setQuantity] = useState<number>(1);
-  const [deliveryAreaId, setDeliveryAreaId] = useState<DeliveryAreaId>(
-    DEFAULT_DELIVERY_AREA_ID,
-  );
+  const [locationSelection, setLocationSelection] =
+    useState<ResolvedLocationSelection>({
+      districtId: DEFAULT_DISTRICT_ID,
+      thanaId: DEFAULT_THANA_ID,
+      unionId: DEFAULT_UNION_ID,
+    });
 
   // Customer fields
   const [customerName, setCustomerName] = useState<string>('');
@@ -74,10 +89,18 @@ export function SellerCreateOrderPanel({clothing}: SellerCreateOrderPanelProps) 
     return activeClothing.price;
   }, [activeClothing, selectedYards]);
 
-  const selectedArea =
-    DELIVERY_AREAS.find((a) => a.id === deliveryAreaId) ?? DELIVERY_AREAS[1];
+  const resolvedLocation = resolveGazipurLocation(locationSelection);
+  const routeSummary = calculateCartRouteDelivery({
+    sellerNames: activeClothing?.sellerName ? [activeClothing.sellerName] : [],
+    sellerLocations,
+    customerLocation: locationSelection,
+  });
+  const deliveryAreaId = routeSummary.deliveryAreaId;
   const subtotalAmount = unitPrice * quantity;
-  const deliveryCharge = selectedArea.charge;
+  const deliveryCharge = routeSummary.charge;
+  const locationLabelBn = routeSummary.isSameArea
+    ? `একই এলাকা (${formatLocationLabel(locationSelection, 'bn')})`
+    : `${routeSummary.customerAreaBn} (প্রায় ${toBengaliDigits(routeSummary.roadKm.toFixed(1))} কিমি)`;
   const totalAmount = subtotalAmount + deliveryCharge;
 
   const selectedYardOption =
@@ -85,7 +108,11 @@ export function SellerCreateOrderPanel({clothing}: SellerCreateOrderPanelProps) 
 
   const resetForm = () => {
     setQuantity(1);
-    setDeliveryAreaId(DEFAULT_DELIVERY_AREA_ID);
+    setLocationSelection({
+      districtId: DEFAULT_DISTRICT_ID,
+      thanaId: DEFAULT_THANA_ID,
+      unionId: DEFAULT_UNION_ID,
+    });
     setCustomerName('');
     setPhoneNumber('');
     setFullAddress('');
@@ -121,9 +148,11 @@ export function SellerCreateOrderPanel({clothing}: SellerCreateOrderPanelProps) 
         unitPriceOverride: unitPrice,
         quantity,
         deliveryAreaId,
+        deliveryAreaLabelOverride: locationLabelBn,
+        deliveryChargeOverride: deliveryCharge,
         customerName,
         phoneNumber,
-        fullAddress,
+        fullAddress: `${fullAddress.trim()}, ${locationLabelBn}`,
         notes,
       });
       setCreatedOrder(order);
@@ -215,7 +244,7 @@ export function SellerCreateOrderPanel({clothing}: SellerCreateOrderPanelProps) 
   }
 
   return (
-    <div className="max-w-3xl mx-auto bg-white border border-zinc-200 rounded-2xl p-6 sm:p-8 space-y-6">
+    <div className="max-w-3xl mx-auto bg-white border border-zinc-200 rounded-2xl p-4 sm:p-8 space-y-5 sm:space-y-6">
       <div className="space-y-1">
         <h2 className="font-display text-xl sm:text-2xl font-semibold text-[#18181B]">
           ম্যানুয়াল অর্ডার তৈরি করুন
@@ -363,23 +392,94 @@ export function SellerCreateOrderPanel({clothing}: SellerCreateOrderPanelProps) 
               </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-medium text-[#18181B] mb-1.5">
-                ডেলিভারি এলাকা
-              </label>
-              <select
-                value={deliveryAreaId}
-                onChange={(e) =>
-                  setDeliveryAreaId(e.target.value as DeliveryAreaId)
-                }
-                className="w-full px-3 py-2 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
-              >
-                {DELIVERY_AREAS.map((area) => (
-                  <option key={area.id} value={area.id}>
-                    {area.labelBn}
-                  </option>
-                ))}
-              </select>
+            <div className="sm:col-span-2 space-y-1.5">
+              <p className="text-xs font-medium text-[#18181B]">
+                ডেলিভারি এলাকা (শুধুমাত্র গাজীপুর)
+              </p>
+              <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
+                <div className="min-w-0">
+                  <label className="block text-[10px] sm:text-[11px] text-[#52525B] mb-1 truncate">
+                    জেলা
+                  </label>
+                  <select
+                    value={resolvedLocation.district.id}
+                    onChange={(e) => {
+                      const nextDistrict =
+                        DELIVERY_DISTRICTS.find(
+                          (d) => d.id === e.target.value,
+                        ) ?? DELIVERY_DISTRICTS[0];
+                      const firstThana = nextDistrict.thanas[0];
+                      setLocationSelection({
+                        districtId: nextDistrict.id,
+                        thanaId: firstThana.id,
+                        unionId: firstThana.unions[0].id,
+                      });
+                    }}
+                    className="w-full min-h-[40px] px-1.5 sm:px-2 py-2 text-[11px] sm:text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none truncate"
+                  >
+                    {DELIVERY_DISTRICTS.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.nameBn}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="min-w-0">
+                  <label className="block text-[10px] sm:text-[11px] text-[#52525B] mb-1 truncate">
+                    থানা
+                  </label>
+                  <select
+                    value={resolvedLocation.thana.id}
+                    onChange={(e) => {
+                      const nextThana =
+                        resolvedLocation.district.thanas.find(
+                          (t) => t.id === e.target.value,
+                        ) ?? resolvedLocation.district.thanas[0];
+                      setLocationSelection({
+                        districtId: resolvedLocation.district.id,
+                        thanaId: nextThana.id,
+                        unionId: nextThana.unions[0].id,
+                      });
+                    }}
+                    className="w-full min-h-[40px] px-1.5 sm:px-2 py-2 text-[11px] sm:text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none truncate"
+                  >
+                    {resolvedLocation.district.thanas.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.nameBn}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="min-w-0">
+                  <label className="block text-[10px] sm:text-[11px] text-[#52525B] mb-1 truncate">
+                    ইউনিয়ন / এলাকা
+                  </label>
+                  <select
+                    value={resolvedLocation.union.id}
+                    onChange={(e) =>
+                      setLocationSelection({
+                        districtId: resolvedLocation.district.id,
+                        thanaId: resolvedLocation.thana.id,
+                        unionId: e.target.value,
+                      })
+                    }
+                    className="w-full min-h-[40px] px-1.5 sm:px-2 py-2 text-[11px] sm:text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none truncate"
+                  >
+                    {resolvedLocation.thana.unions.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.nameBn}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <p className="text-[11px] font-medium text-[#065F46]">
+                {routeSummary.isSameArea
+                  ? `একই এলাকা · বেস ডেলিভারি চার্জ ${formatBdt(deliveryCharge)}`
+                  : `দূরত্ব: প্রায় ${toBengaliDigits(routeSummary.roadKm.toFixed(1))} কিমি · ডেলিভারি চার্জ ${formatBdt(deliveryCharge)}`}
+              </p>
             </div>
           </div>
 
@@ -395,7 +495,7 @@ export function SellerCreateOrderPanel({clothing}: SellerCreateOrderPanelProps) 
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}
                 placeholder="গ্রাহকের পূর্ণ নাম"
-                className="w-full px-3 py-2 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
+                className="w-full min-h-[44px] px-3 py-2 text-base sm:text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
               />
             </div>
 
@@ -405,11 +505,12 @@ export function SellerCreateOrderPanel({clothing}: SellerCreateOrderPanelProps) 
               </label>
               <input
                 type="tel"
+                inputMode="numeric"
                 required
                 value={phoneNumber}
                 onChange={(e) => setPhoneNumber(e.target.value)}
                 placeholder="01XXXXXXXXX"
-                className="w-full px-3 py-2 text-sm font-mono bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
+                className="w-full min-h-[44px] px-3 py-2 text-base sm:text-sm font-mono bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
               />
             </div>
 
@@ -423,7 +524,7 @@ export function SellerCreateOrderPanel({clothing}: SellerCreateOrderPanelProps) 
                 value={fullAddress}
                 onChange={(e) => setFullAddress(e.target.value)}
                 placeholder="বাসা, রোড, এলাকা / থানা"
-                className="w-full px-3 py-2 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
+                className="w-full min-h-[44px] px-3 py-2 text-base sm:text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
               />
             </div>
 
@@ -436,7 +537,7 @@ export function SellerCreateOrderPanel({clothing}: SellerCreateOrderPanelProps) 
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="ফোন বা মেসেঞ্জার অর্ডারের রেফারেন্স"
-                className="w-full px-3 py-2 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
+                className="w-full min-h-[44px] px-3 py-2 text-base sm:text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#065F46] focus:outline-none"
               />
             </div>
           </div>
@@ -451,7 +552,7 @@ export function SellerCreateOrderPanel({clothing}: SellerCreateOrderPanelProps) 
             </div>
             <div className="flex justify-between">
               <span className="text-[#52525B]">
-                ডেলিভারি চার্জ ({selectedArea.shortBn})
+                ডেলিভারি চার্জ ({locationLabelBn})
               </span>
               <span className="font-mono tabular-nums">
                 {formatBdt(deliveryCharge)}
@@ -485,7 +586,7 @@ export function SellerCreateOrderPanel({clothing}: SellerCreateOrderPanelProps) 
           <button
             type="submit"
             disabled={submitting}
-            className="w-full py-2.5 text-sm font-medium text-white bg-[#065F46] hover:bg-[#064E3B] rounded-lg transition-colors disabled:opacity-60"
+            className="w-full min-h-[48px] py-2.5 text-sm font-medium text-white bg-[#065F46] hover:bg-[#064E3B] rounded-lg transition-colors disabled:opacity-60"
           >
             {submitting ? 'অর্ডার জমা হচ্ছে...' : 'অর্ডার তৈরি করুন'}
           </button>

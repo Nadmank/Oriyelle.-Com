@@ -85,28 +85,28 @@ export function ClothingCatalog({
   };
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-5 sm:space-y-8">
       {/* Top Back + Header */}
-      <div className="space-y-4">
+      <div className="space-y-3.5 sm:space-y-4">
         <button
           type="button"
           onClick={onBackHome}
-          className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-[#4B5563] hover:text-[#111827] transition-colors"
+          className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-[#4B5563] hover:text-[#111827] transition-colors py-1"
         >
           <ArrowLeft className="w-4 h-4" />
           {lang === 'bn' ? 'হোমপেজে ফিরুন' : 'Back to Home'}
         </button>
 
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 sm:gap-4">
           <div className="space-y-1">
-            <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#111827]">
+            <h1 className="font-display text-xl sm:text-3xl font-semibold text-[#111827]">
               {selectedCategory === 'সব'
                 ? lang === 'bn'
                   ? 'সব পোশাক ও কাপড়'
                   : 'All Clothing & Fabrics'
                 : selectedCategory}
             </h1>
-            <p className="text-sm text-[#4B5563]">
+            <p className="text-xs sm:text-sm text-[#4B5563]">
               {filteredItems.length}{' '}
               {lang === 'bn' ? 'টি পণ্য পাওয়া গেছে' : 'items available'}
             </p>
@@ -119,13 +119,13 @@ export function ClothingCatalog({
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder={t.searchPlaceholder}
-              className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-gray-200 rounded-lg focus:border-[#065F46] focus:outline-none"
+              className="w-full pl-9 pr-3 py-2.5 min-h-[44px] text-base sm:text-sm bg-white border border-gray-200 rounded-lg focus:border-[#065F46] focus:outline-none"
             />
           </div>
         </div>
 
         {/* Category Filter Tabs */}
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4 sm:mx-0 sm:px-0">
           {CLOTHING_CATEGORY_FILTERS.map((cat) => {
             const active = selectedCategory === cat;
             return (
@@ -138,7 +138,7 @@ export function ClothingCatalog({
                     setSelectedKidsAge('সব বয়স');
                   }
                 }}
-                className={`px-3.5 py-2 text-xs sm:text-sm font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
+                className={`px-3.5 py-2 min-h-[40px] text-xs sm:text-sm font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
                   active
                     ? 'bg-[#065F46] text-white border-[#065F46]'
                     : 'bg-white text-[#4B5563] border-gray-200 hover:text-[#111827] hover:border-gray-300'
@@ -176,14 +176,14 @@ export function ClothingCatalog({
 
       {/* Product Grid: 2 cols mobile, 4 cols desktop, uniform 1:1 square images */}
       {loading ? (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-6">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-6">
           {Array.from({length: 8}).map((_, i) => (
             <div
               key={i}
               className="bg-white border border-gray-200 rounded-xl overflow-hidden animate-pulse"
             >
               <div className="aspect-square bg-gray-200" />
-              <div className="p-4 space-y-2.5">
+              <div className="p-2.5 sm:p-4 space-y-2.5">
                 <div className="h-4 bg-gray-200 rounded w-3/4" />
                 <div className="h-4 bg-gray-200 rounded w-1/3" />
                 <div className="h-9 bg-gray-200 rounded" />
@@ -224,7 +224,7 @@ export function ClothingCatalog({
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-6">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-6">
           {filteredItems.map((item) => {
             const isAvailable = item.availability === 'Available';
             const isFabric = item.category === 'থান/গজ কাপড়';
@@ -251,17 +251,17 @@ export function ClothingCatalog({
                   )}
                 </button>
 
-                <div className="p-3 sm:p-4 flex flex-col flex-1 gap-2.5">
+                <div className="p-2.5 sm:p-4 flex flex-col flex-1 gap-2 sm:gap-2.5">
                   <div className="flex-1 space-y-1">
                     <p className="text-[11px] text-[#4B5563] truncate">
-                      {item.sellerName}
+                      {item.shopName || item.sellerName}
                     </p>
                     <button
                       type="button"
                       onClick={() => handleOpenProduct(item)}
                       className="text-left w-full"
                     >
-                      <h2 className="text-sm sm:text-[15px] font-semibold text-[#111827] leading-snug line-clamp-2 group-hover:text-[#065F46] transition-colors">
+                      <h2 className="text-[13px] sm:text-[15px] font-semibold text-[#111827] leading-snug line-clamp-2 group-hover:text-[#065F46] transition-colors">
                         {item.name}
                       </h2>
                     </button>
@@ -281,18 +281,18 @@ export function ClothingCatalog({
                   </div>
 
                   {isAvailable ? (
-                    <div className="flex flex-col gap-2">
+                    <div className="flex flex-col gap-1.5 sm:gap-2">
                       <button
                         type="button"
                         onClick={() => handleOpenProduct(item)}
-                        className="w-full inline-flex items-center justify-center py-2.5 px-3 text-xs sm:text-sm font-semibold rounded-lg bg-[#065F46] hover:bg-[#064E3B] text-white transition-colors whitespace-nowrap"
+                        className="w-full min-h-[40px] inline-flex items-center justify-center py-2 px-2.5 sm:px-3 text-xs sm:text-sm font-semibold rounded-lg bg-[#065F46] hover:bg-[#064E3B] text-white transition-colors whitespace-nowrap"
                       >
                         {lang === 'bn' ? 'এখনই কিনুন' : 'Buy Now'}
                       </button>
                       <button
                         type="button"
                         onClick={() => addToCart({item})}
-                        className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 text-xs sm:text-sm font-medium rounded-lg border border-[#065F46] text-[#065F46] bg-white hover:bg-[#ECFDF5] transition-colors whitespace-nowrap"
+                        className="w-full min-h-[40px] inline-flex items-center justify-center gap-1.5 py-2 px-2 sm:px-3 text-[11px] sm:text-sm font-medium rounded-lg border border-[#065F46] text-[#065F46] bg-white hover:bg-[#ECFDF5] transition-colors whitespace-nowrap"
                       >
                         <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
                         <span>
@@ -304,7 +304,7 @@ export function ClothingCatalog({
                     <button
                       type="button"
                       disabled
-                      className="w-full inline-flex items-center justify-center py-2.5 px-3 text-xs sm:text-sm font-medium rounded-lg border border-gray-200 bg-gray-100 text-gray-400 cursor-not-allowed whitespace-nowrap"
+                      className="w-full min-h-[40px] inline-flex items-center justify-center py-2 px-3 text-xs sm:text-sm font-medium rounded-lg border border-gray-200 bg-gray-100 text-gray-400 cursor-not-allowed whitespace-nowrap"
                     >
                       {t.outOfStockLabel}
                     </button>
@@ -318,7 +318,7 @@ export function ClothingCatalog({
 
       {/* Nearby Tailors Directory shown conditionally for Yardage Fabric */}
       {isYardageTab && (
-        <section className="bg-white border border-gray-200 rounded-2xl p-6 space-y-4">
+        <section className="bg-white border border-gray-200 rounded-2xl p-4 sm:p-6 space-y-4">
           <div className="flex items-start gap-2.5">
             <MapPin className="w-5 h-5 text-[#065F46] shrink-0 mt-0.5" />
             <div className="space-y-1">
