@@ -23,6 +23,12 @@ import {useCart} from '../context/CartContext';
 import {createClothingOrderInFirestore} from '../services/firestoreService';
 import {TRANSLATIONS, type Language} from '../i18n/translations';
 import {
+  localizeColor,
+  localizeProductName,
+  localizeShopName,
+  localizeSize,
+} from '../i18n/catalogText';
+import {
   calculateCartRouteDelivery,
   toBengaliDigits,
   type GpsDeliveryResult,
@@ -115,11 +121,24 @@ export function ClothingCheckoutPage({
   const combinedFullAddress = `${fullAddress.trim()}, ${formatLocationLabel(locationSelection, 'bn')}`;
   const totalAmount = subtotalAmount + deliveryCharge;
 
+  const localizedItemName = localizeProductName(item.name, lang);
+  const localizedShopName = localizeShopName(
+    item.shopName || item.sellerName,
+    lang,
+  );
   const variantSummary = isYardage
-    ? selectedYardOption.labelBn
+    ? lang === 'bn'
+      ? selectedYardOption.labelBn
+      : selectedYardOption.labelEn
     : isKids
-      ? `${item.ageRange || selectedSize} (${selectedSize}) · ${selectedColor}`
-      : `${selectedSize} · ${selectedColor}`;
+      ? `${localizeSize(item.ageRange || selectedSize, lang)} (${localizeSize(
+          selectedSize,
+          lang,
+        )}) · ${localizeColor(selectedColor, lang)}`
+      : `${localizeSize(selectedSize, lang)} · ${localizeColor(
+          selectedColor,
+          lang,
+        )}`;
 
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -136,7 +155,11 @@ export function ClothingCheckoutPage({
     }
 
     if (!isValidBdPhone(phoneNumber)) {
-      setPhoneError('সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন');
+      setPhoneError(
+        lang === 'bn'
+          ? 'সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন'
+          : 'Please enter a valid 11-digit BD phone number',
+      );
       return;
     }
 
@@ -192,26 +215,37 @@ export function ClothingCheckoutPage({
             </span>
           </div>
           <div className="flex justify-between gap-4">
-            <span className="text-[#52525B]">{confirmedOrder.itemName}</span>
+            <span className="text-[#52525B]">
+              {localizeProductName(confirmedOrder.itemName, lang)}
+            </span>
             <span className="font-mono tabular-nums">
               {confirmedOrder.quantity} × {formatBdt(confirmedOrder.unitPrice)}
             </span>
           </div>
           {confirmedOrder.selectedYards ? (
             <div className="flex justify-between gap-4">
-              <span className="text-[#52525B]">বাছাইকৃত গজ</span>
-              <span>{confirmedOrder.selectedSize}</span>
+              <span className="text-[#52525B]">
+                {lang === 'bn' ? 'বাছাইকৃত গজ' : 'Selected Yardage'}
+              </span>
+              <span>
+                {localizeSize(confirmedOrder.selectedSize || '', lang)}
+              </span>
             </div>
           ) : (
             <div className="flex justify-between gap-4">
-              <span className="text-[#52525B]">মাপ ও রং</span>
+              <span className="text-[#52525B]">
+                {lang === 'bn' ? 'মাপ ও রং' : 'Size & Color'}
+              </span>
               <span>
-                {confirmedOrder.selectedSize} · {confirmedOrder.selectedColor}
+                {localizeSize(confirmedOrder.selectedSize || '', lang)} ·{' '}
+                {localizeColor(confirmedOrder.selectedColor || '', lang)}
               </span>
             </div>
           )}
           <div className="flex justify-between gap-4">
-            <span className="text-[#52525B]">গ্রাহক ও ঠিকানা</span>
+            <span className="text-[#52525B]">
+              {lang === 'bn' ? 'গ্রাহক ও ঠিকানা' : 'Customer & Address'}
+            </span>
             <span className="text-right">
               {confirmedOrder.customerName} ({confirmedOrder.phoneNumber})
               <br />
@@ -413,17 +447,19 @@ export function ClothingCheckoutPage({
             <div className="w-20 h-16 rounded-lg overflow-hidden bg-zinc-100 border border-zinc-200 shrink-0">
               <CatalogImage
                 src={item.imageUrl}
-                alt={item.name}
+                alt={localizedItemName}
                 category="clothing"
-                fallbackTitle={item.name}
+                fallbackTitle={localizedItemName}
                 className="w-full h-full object-cover"
               />
             </div>
             <div className="min-w-0 flex-1 space-y-1">
               <p className="text-sm font-semibold text-[#18181B] leading-snug">
-                {item.name}
+                {localizedItemName}
               </p>
-              <p className="text-xs text-[#52525B]">সেলার: {item.shopName || item.sellerName}</p>
+              <p className="text-xs text-[#52525B]">
+                {lang === 'bn' ? 'সেলার:' : 'Seller:'} {localizedShopName}
+              </p>
               <p className="text-xs font-medium text-[#065F46]">
                 {variantSummary}
               </p>
@@ -432,7 +468,9 @@ export function ClothingCheckoutPage({
 
           {/* Quantity Adjuster */}
           <div className="flex items-center justify-between pt-2 border-t border-zinc-100">
-            <span className="text-xs font-medium text-[#52525B]">পরিমাণ</span>
+            <span className="text-xs font-medium text-[#52525B]">
+              {lang === 'bn' ? 'পরিমাণ' : 'Quantity'}
+            </span>
             <div className="inline-flex items-center border border-zinc-200 rounded-lg bg-white">
               <button
                 type="button"

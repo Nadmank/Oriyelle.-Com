@@ -12,6 +12,16 @@ import {
 } from '../config/storeConfig';
 import {useCart} from '../context/CartContext';
 import {TRANSLATIONS, type Language} from '../i18n/translations';
+import {
+  localizeCategory,
+  localizeKidsAge,
+  localizeProductDescription,
+  localizeProductName,
+  localizeShopName,
+  localizeSpecNote,
+  localizeTailor,
+  localizeTailorDisclaimer,
+} from '../i18n/catalogText';
 import {formatBdt} from '../utils/imageUtils';
 import {CatalogImage} from './CatalogImage';
 
@@ -62,11 +72,18 @@ export function ClothingCatalog({
         if (!matchesAge) return false;
       }
       if (!q) return true;
+      const publicShop = item.shopName || item.sellerName;
       return (
         item.name.toLowerCase().includes(q) ||
-        item.sellerName.toLowerCase().includes(q) ||
+        localizeProductName(item.name, 'en').toLowerCase().includes(q) ||
+        publicShop.toLowerCase().includes(q) ||
+        localizeShopName(publicShop, 'en').toLowerCase().includes(q) ||
         item.category.toLowerCase().includes(q) ||
-        item.description.toLowerCase().includes(q)
+        localizeCategory(item.category, 'en').toLowerCase().includes(q) ||
+        item.description.toLowerCase().includes(q) ||
+        localizeProductDescription(item.description, item, 'en')
+          .toLowerCase()
+          .includes(q)
       );
     });
   }, [clothing, selectedCategory, searchQuery, isKidsTab, selectedKidsAge]);
@@ -104,7 +121,7 @@ export function ClothingCatalog({
                 ? lang === 'bn'
                   ? 'সব পোশাক ও কাপড়'
                   : 'All Clothing & Fabrics'
-                : selectedCategory}
+                : localizeCategory(selectedCategory, lang)}
             </h1>
             <p className="text-xs sm:text-sm text-[#4B5563]">
               {filteredItems.length}{' '}
@@ -144,7 +161,7 @@ export function ClothingCatalog({
                     : 'bg-white text-[#4B5563] border-gray-200 hover:text-[#111827] hover:border-gray-300'
                 }`}
               >
-                {cat}
+                {localizeCategory(cat, lang)}
               </button>
             );
           })}
@@ -166,7 +183,7 @@ export function ClothingCatalog({
                       : 'bg-white text-[#4B5563] border-gray-200 hover:border-gray-400'
                   }`}
                 >
-                  {age}
+                  {localizeKidsAge(age, lang)}
                 </button>
               );
             })}
@@ -240,8 +257,8 @@ export function ClothingCatalog({
                 >
                   <CatalogImage
                     src={item.imageUrl}
-                    alt={item.name}
-                    fallbackTitle={item.name}
+                    alt={localizeProductName(item.name, lang)}
+                    fallbackTitle={localizeProductName(item.name, lang)}
                     className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
                   />
                   {!isAvailable && (
@@ -254,7 +271,7 @@ export function ClothingCatalog({
                 <div className="p-2.5 sm:p-4 flex flex-col flex-1 gap-2 sm:gap-2.5">
                   <div className="flex-1 space-y-1">
                     <p className="text-[11px] text-[#4B5563] truncate">
-                      {item.shopName || item.sellerName}
+                      {localizeShopName(item.shopName || item.sellerName, lang)}
                     </p>
                     <button
                       type="button"
@@ -262,12 +279,12 @@ export function ClothingCatalog({
                       className="text-left w-full"
                     >
                       <h2 className="text-[13px] sm:text-[15px] font-semibold text-[#111827] leading-snug line-clamp-2 group-hover:text-[#065F46] transition-colors">
-                        {item.name}
+                        {localizeProductName(item.name, lang)}
                       </h2>
                     </button>
                     {item.specNote && (
                       <p className="text-[11px] sm:text-xs text-[#4B5563] truncate">
-                        {item.specNote}
+                        {localizeSpecNote(item.specNote, lang)}
                       </p>
                     )}
                     <p className="font-mono text-sm sm:text-[15px] font-semibold text-[#065F46] tabular-nums">
@@ -323,14 +340,19 @@ export function ClothingCatalog({
             <MapPin className="w-5 h-5 text-[#065F46] shrink-0 mt-0.5" />
             <div className="space-y-1">
               <h2 className="font-display text-lg sm:text-xl font-semibold text-[#111827]">
-                কাছাকাছি দর্জি (ঠিকানা)
+                {lang === 'bn' ? 'কাছাকাছি দর্জি (ঠিকানা)' : 'Nearby Tailors (Directory)'}
               </h2>
-              <p className="text-xs text-[#4B5563]">{TAILOR_DISCLAIMER_BN}</p>
+              <p className="text-xs text-[#4B5563]">
+                {lang === 'bn'
+                  ? TAILOR_DISCLAIMER_BN
+                  : localizeTailorDisclaimer('en')}
+              </p>
             </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {TAILOR_DIRECTORY.map((tailor) => {
+            {TAILOR_DIRECTORY.map((rawTailor) => {
+              const tailor = localizeTailor(rawTailor, lang);
               const sanitizedPhone = tailor.phone?.replace(/[^0-9+]/g, '') ?? '';
               return (
                 <div
@@ -340,19 +362,19 @@ export function ClothingCatalog({
                   <p className="font-semibold text-[#111827]">{tailor.name}</p>
                   <p className="text-[#4B5563]">
                     <span className="font-medium text-[#111827]">
-                      গলি/মার্কেট:
+                      {lang === 'bn' ? 'গলি/মার্কেট:' : 'Location:'}
                     </span>{' '}
                     {tailor.location}
                   </p>
                   <p className="text-[#4B5563]">
                     <span className="font-medium text-[#111827]">
-                      কোন কাজে ভালো:
+                      {lang === 'bn' ? 'কোন কাজে ভালো:' : 'Specialty:'}
                     </span>{' '}
                     {tailor.specialty}
                   </p>
                   <p className="text-[#4B5563]">
                     <span className="font-medium text-[#111827]">
-                      আনুমানিক মজুরি:
+                      {lang === 'bn' ? 'আনুমানিক মজুরি:' : 'Est. Fee:'}
                     </span>{' '}
                     <span className="font-mono font-medium text-[#065F46]">
                       {tailor.wageRange}

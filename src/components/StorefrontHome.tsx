@@ -10,6 +10,10 @@ import type {ClothingItem, ClothingOrderSelection} from '../types';
 import {useCart} from '../context/CartContext';
 import type {Language} from '../i18n/translations';
 import {formatBdt} from '../utils/imageUtils';
+import {
+  localizeProductName,
+  localizeSpecNote,
+} from '../i18n/catalogText';
 import {CatalogImage} from './CatalogImage';
 
 interface StorefrontHomeProps {
@@ -148,10 +152,14 @@ function ProductCard({
     });
   };
 
+  const localizedName = localizeProductName(item.name, lang);
+  const localizedSpecNote = localizeSpecNote(item.specNote, lang);
   const specLine =
-    item.specNote ||
+    localizedSpecNote ||
     (isFabric
-      ? `${lang === 'bn' ? 'বহর' : 'Width'}: ${item.widthInfo || '৪৪ ইঞ্চি'}`
+      ? `${lang === 'bn' ? 'বহর' : 'Width'}: ${
+          lang === 'bn' ? item.widthInfo || '৪৪ ইঞ্চি' : '44 in'
+        }`
       : `${lang === 'bn' ? 'সাইজ' : 'Sizes'}: ${item.sizes.slice(0, 4).join(', ')}`);
 
   return (
@@ -164,8 +172,8 @@ function ProductCard({
       >
         <CatalogImage
           src={item.imageUrl}
-          alt={item.name}
-          fallbackTitle={item.name}
+          alt={localizedName}
+          fallbackTitle={localizedName}
           className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
         />
         <span
@@ -184,7 +192,7 @@ function ProductCard({
             className="text-left w-full"
           >
             <h3 className="text-[13px] sm:text-[15px] font-semibold text-[#111827] leading-snug line-clamp-2 group-hover:text-[#065F46] transition-colors">
-              {item.name}
+              {localizedName}
             </h3>
           </button>
           <p className="text-[11px] sm:text-xs text-[#4B5563] truncate">
@@ -353,14 +361,20 @@ export function StorefrontHome({
                 Oriyelle.com
               </p>
               <h1 className="font-display text-[26px] sm:text-5xl lg:text-[52px] font-semibold leading-[1.18] tracking-tight text-balance">
-                {lang === 'bn'
-                  ? 'সেরা মানের পোশাক ও গজ কাপড়, এখন আপনার হাতের মুঠোয়'
-                  : 'Premium Fashion & Quality Fabrics, Delivered to Your Door'}
+                {lang === 'bn' ? (
+                  'সেরা মানের পোশাক ও গজ কাপড়, এখন আপনার হাতের মুঠোয়'
+                ) : (
+                  <>
+                    What you need?
+                    <br />
+                    Search and Scroll!
+                  </>
+                )}
               </h1>
               <p className="text-sm sm:text-base lg:text-lg text-gray-100/95 leading-relaxed max-w-xl">
                 {lang === 'bn'
                   ? 'শীতের এক্সক্লুসিভ কালেকশন, ছেলেদের ফ্যাশন ও মেয়েদের ওড়না—গাজীপুর জুড়ে ক্যাশ অন ডেলিভারি সুবিধা।'
-                  : "Exclusive winter wear, men's fashion, women's orna, and yardage fabrics with Cash on Delivery across Gazipur."}
+                  : "Exclusive winter wear, men's fashion, Womens fashionable wears, and yardage fabrics with Cash on Delivery across Gazipur."}
               </p>
               <div className="pt-1 sm:pt-2">
                 <button

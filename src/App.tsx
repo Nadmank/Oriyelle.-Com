@@ -18,6 +18,7 @@ import {
   fetchSellerLocationsFromFirestore,
 } from './services/firestoreService';
 import {TRANSLATIONS, type Language} from './i18n/translations';
+import {localizeProductName} from './i18n/catalogText';
 import {CartProvider, useCart} from './context/CartContext';
 import {StorefrontHome} from './components/StorefrontHome';
 import {ClothingCatalog} from './components/ClothingCatalog';
@@ -731,7 +732,7 @@ function OriyelleAppShell() {
           <span className="text-xs sm:text-sm truncate max-w-[200px] sm:max-w-xs">
             {lang === 'bn'
               ? `"${toastText}" ব্যাগে যুক্ত হয়েছে`
-              : `Added "${toastText}" to bag`}
+              : `Added "${localizeProductName(toastText, 'en')}" to bag`}
           </span>
           <button
             type="button"

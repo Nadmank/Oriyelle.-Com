@@ -20,6 +20,18 @@ import {
   TAILOR_DISCLAIMER_BN,
 } from '../config/storeConfig';
 import {TRANSLATIONS, type Language} from '../i18n/translations';
+import {
+  localizeCategory,
+  localizeColor,
+  localizeFabricMeta,
+  localizeKidsAge,
+  localizeProductDescription,
+  localizeProductName,
+  localizeShopName,
+  localizeSize,
+  localizeTailor,
+  localizeTailorDisclaimer,
+} from '../i18n/catalogText';
 import {formatBdt} from '../utils/imageUtils';
 import {useCart} from '../context/CartContext';
 import {CatalogImage} from './CatalogImage';
@@ -157,9 +169,9 @@ export function ProductDetailPage({
           <div className="aspect-[4/3] bg-white border border-zinc-200 rounded-2xl overflow-hidden">
             <CatalogImage
               src={item.imageUrl}
-              alt={item.name}
+              alt={localizeProductName(item.name, lang)}
               category="clothing"
-              fallbackTitle={item.name}
+              fallbackTitle={localizeProductName(item.name, lang)}
               className="w-full h-full object-cover"
             />
           </div>
@@ -167,26 +179,25 @@ export function ProductDetailPage({
           {isFabric && (
             <div className="bg-white border border-zinc-200 rounded-xl p-4 sm:p-5 space-y-2 text-xs sm:text-sm text-[#52525B]">
               <h2 className="text-sm font-semibold text-[#18181B]">
-                কাপড়ের বিবরণ ও নোট
+                {lang === 'bn' ? 'কাপড়ের বিবরণ ও নোট' : 'Fabric Details & Notes'}
               </h2>
               <p>
                 <span className="font-semibold text-[#18181B]">
                   {t.widthLabel}:
                 </span>{' '}
-                {item.widthInfo || '৪৪ ইঞ্চি'}
+                {localizeFabricMeta(item.widthInfo, 'width', lang)}
               </p>
               <p>
                 <span className="font-semibold text-[#18181B]">
                   {t.fabricTypeLabel}:
                 </span>{' '}
-                {item.fabricType || '১০০% সুতি লন'}
+                {localizeFabricMeta(item.fabricType, 'fabric', lang)}
               </p>
               <p>
                 <span className="font-semibold text-[#18181B]">
                   {t.shrinkageNoteLabel}:
                 </span>{' '}
-                {item.shrinkageNote ||
-                  'রঙ পাকা; প্রথম ধোয়ায় ~২% হালকা সঙ্কোচন হতে পারে'}
+                {localizeFabricMeta(item.shrinkageNote, 'shrinkage', lang)}
               </p>
             </div>
           )}
@@ -196,7 +207,9 @@ export function ProductDetailPage({
               <p className="text-[#18181B]">
                 <span className="font-semibold">{t.ageRangeLabel}:</span>{' '}
                 <span className="font-medium text-[#065F46]">
-                  {item.ageRange || item.sizes.join(', ')}
+                  {item.ageRange
+                    ? localizeKidsAge(item.ageRange, lang)
+                    : item.sizes.map((s) => localizeSize(s, lang)).join(', ')}
                 </span>
               </p>
               <p className="text-[#52525B]">{t.kidsSizeNote}</p>
@@ -208,18 +221,20 @@ export function ProductDetailPage({
         <div className="lg:col-span-6 bg-white border border-zinc-200 rounded-2xl p-4 sm:p-8 space-y-5 sm:space-y-6 lg:sticky lg:top-24">
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="text-[#52525B]">{item.category}</span>
+              <span className="text-[#52525B]">
+                {localizeCategory(item.category, lang)}
+              </span>
               <span aria-hidden="true" className="text-[#52525B]">·</span>
               <span className="font-semibold text-[#065F46]">
                 {lang === 'bn' ? 'সেলার শপ:' : 'Seller Shop:'}{' '}
-                {item.shopName || item.sellerName}
+                {localizeShopName(item.shopName || item.sellerName, lang)}
               </span>
             </div>
             <h1 className="font-display text-xl sm:text-3xl font-semibold text-[#18181B] leading-snug">
-              {item.name}
+              {localizeProductName(item.name, lang)}
             </h1>
             <p className="text-sm text-[#52525B] leading-relaxed">
-              {item.description}
+              {localizeProductDescription(item.description, item, lang)}
             </p>
           </div>
 
@@ -228,7 +243,8 @@ export function ProductDetailPage({
             {isFabric ? (
               <>
                 <p className="text-xs text-[#52525B] font-mono tabular-nums">
-                  প্রতি গজ: {formatBdt(item.price)}
+                  {lang === 'bn' ? 'প্রতি গজ:' : 'Per yard:'}{' '}
+                  {formatBdt(item.price)}
                   {t.perYardSuffix}
                 </p>
                 <div className="flex items-baseline gap-3">
@@ -236,7 +252,13 @@ export function ProductDetailPage({
                     {formatBdt(subtotalAmount)}
                   </p>
                   <span className="text-xs text-[#52525B]">
-                    ({selectedYardOption.shortBn} × {quantity})
+                    (
+                    {lang === 'bn'
+                      ? selectedYardOption.shortBn
+                      : `${selectedYardOption.yards} ${
+                          selectedYardOption.yards === 1 ? 'yd' : 'yds'
+                        }`}{' '}
+                    × {quantity})
                   </span>
                 </div>
               </>
@@ -271,7 +293,7 @@ export function ProductDetailPage({
             {isFabric ? (
               <div className="space-y-2">
                 <label className="block text-xs font-semibold text-[#18181B]">
-                  গজ বাছাই করুন
+                  {lang === 'bn' ? 'গজ বাছাই করুন' : 'Select Yardage'}
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {YARD_OPTIONS.map((opt) => {
@@ -287,7 +309,7 @@ export function ProductDetailPage({
                             : 'bg-[#FAFAFA] text-[#18181B] border-zinc-200 hover:border-[#065F46]/40'
                         }`}
                       >
-                        {opt.labelBn}
+                        {lang === 'bn' ? opt.labelBn : opt.labelEn}
                       </button>
                     );
                   })}
@@ -296,7 +318,13 @@ export function ProductDetailPage({
             ) : (
               <div className="space-y-2">
                 <label className="block text-xs font-semibold text-[#18181B]">
-                  {isKids ? 'বয়স ও মাপ বেছে নিন' : 'মাপ বেছে নিন'}
+                  {isKids
+                    ? lang === 'bn'
+                      ? 'বয়স ও মাপ বেছে নিন'
+                      : 'Select Age & Size'
+                    : lang === 'bn'
+                      ? 'মাপ বেছে নিন'
+                      : 'Select Size'}
                 </label>
                 <div className="flex flex-wrap gap-2">
                   {item.sizes.map((sz) => (
@@ -310,7 +338,7 @@ export function ProductDetailPage({
                           : 'bg-white text-[#18181B] border-zinc-200 hover:border-zinc-400'
                       }`}
                     >
-                      {sz}
+                      {localizeSize(sz, lang)}
                     </button>
                   ))}
                 </div>
@@ -320,7 +348,7 @@ export function ProductDetailPage({
             {item.colors.length > 0 && (
               <div className="space-y-2">
                 <label className="block text-xs font-semibold text-[#18181B]">
-                  রং বেছে নিন
+                  {lang === 'bn' ? 'রং বেছে নিন' : 'Select Color'}
                 </label>
                 <div className="flex flex-wrap gap-2">
                   {item.colors.map((clr) => (
@@ -334,7 +362,7 @@ export function ProductDetailPage({
                           : 'bg-white text-[#18181B] border-zinc-200 hover:border-zinc-400'
                       }`}
                     >
-                      {clr}
+                      {localizeColor(clr, lang)}
                     </button>
                   ))}
                 </div>
@@ -344,7 +372,7 @@ export function ProductDetailPage({
             <div className="flex items-center justify-between gap-4 pt-1">
               <div className="space-y-1">
                 <span className="block text-xs font-semibold text-[#18181B]">
-                  পরিমাণ
+                  {lang === 'bn' ? 'পরিমাণ' : 'Quantity'}
                 </span>
                 <div className="inline-flex items-center border border-zinc-200 rounded-lg bg-white">
                   <button
@@ -424,14 +452,19 @@ export function ProductDetailPage({
             <MapPin className="w-5 h-5 text-[#065F46] shrink-0 mt-0.5" />
             <div className="space-y-1">
               <h2 className="font-display text-lg sm:text-xl font-semibold text-[#18181B]">
-                কাছাকাছি দর্জি (ঠিকানা)
+                {lang === 'bn' ? 'কাছাকাছি দর্জি (ঠিকানা)' : 'Nearby Tailors (Directory)'}
               </h2>
-              <p className="text-xs text-[#52525B]">{TAILOR_DISCLAIMER_BN}</p>
+              <p className="text-xs text-[#52525B]">
+                {lang === 'bn'
+                  ? TAILOR_DISCLAIMER_BN
+                  : localizeTailorDisclaimer('en')}
+              </p>
             </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {TAILOR_DIRECTORY.map((tailor) => {
+            {TAILOR_DIRECTORY.map((rawTailor) => {
+              const tailor = localizeTailor(rawTailor, lang);
               const sanitizedPhone = tailor.phone?.replace(/[^0-9+]/g, '') ?? '';
               return (
                 <div
@@ -441,19 +474,19 @@ export function ProductDetailPage({
                   <p className="font-semibold text-[#18181B]">{tailor.name}</p>
                   <p className="text-[#52525B]">
                     <span className="font-medium text-[#18181B]">
-                      গলি/মার্কেট:
+                      {lang === 'bn' ? 'গলি/মার্কেট:' : 'Location:'}
                     </span>{' '}
                     {tailor.location}
                   </p>
                   <p className="text-[#52525B]">
                     <span className="font-medium text-[#18181B]">
-                      কোন কাজে ভালো:
+                      {lang === 'bn' ? 'কোন কাজে ভালো:' : 'Specialty:'}
                     </span>{' '}
                     {tailor.specialty}
                   </p>
                   <p className="text-[#52525B]">
                     <span className="font-medium text-[#18181B]">
-                      আনুমানিক মজুরি:
+                      {lang === 'bn' ? 'আনুমানিক মজুরি:' : 'Est. Fee:'}
                     </span>{' '}
                     <span className="font-mono font-medium text-[#065F46]">
                       {tailor.wageRange}

@@ -18,6 +18,7 @@ import {
 import {formatBdt} from '../utils/imageUtils';
 import {isValidBdPhone, normalizeBdPhone} from '../utils/phoneValidation';
 import type {Language} from '../i18n/translations';
+import {localizeProductName} from '../i18n/catalogText';
 import {PostOrderFeedbackCard} from './PostOrderFeedbackCard';
 import {DeliveryLocationSelector} from './DeliveryLocationSelector';
 
@@ -164,7 +165,11 @@ export function CodCheckoutModal({
       return;
     }
     if (!isValidBdPhone(phoneNumber)) {
-      setPhoneError('সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন');
+      setPhoneError(
+        lang === 'bn'
+          ? 'সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন'
+          : 'Please enter a valid 11-digit BD phone number',
+      );
       return;
     }
     if (items.length === 0) {
@@ -341,7 +346,7 @@ export function CodCheckoutModal({
                         className="flex justify-between gap-2 text-[#4B5563]"
                       >
                         <span className="truncate">
-                          {line.name} ×{line.quantity}
+                          {localizeProductName(line.name, lang)} ×{line.quantity}
                         </span>
                         <span className="font-mono tabular-nums shrink-0 text-[#111827]">
                           {formatBdt(line.unitPrice * line.quantity)}

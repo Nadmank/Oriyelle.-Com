@@ -3,6 +3,11 @@ import {Minus, Plus, ShoppingBag, Trash2, X} from 'lucide-react';
 import {useCart} from '../context/CartContext';
 import {formatBdt} from '../utils/imageUtils';
 import type {Language} from '../i18n/translations';
+import {
+  localizeColor,
+  localizeProductName,
+  localizeSize,
+} from '../i18n/catalogText';
 import {CatalogImage} from './CatalogImage';
 
 interface CartDrawerProps {
@@ -109,8 +114,8 @@ export function CartDrawer({lang, onProceedToOrder}: CartDrawerProps) {
                   <div className="w-20 h-20 aspect-square rounded-lg overflow-hidden bg-[#F3F4F6] border border-gray-200 shrink-0">
                     <CatalogImage
                       src={line.item.imageUrl}
-                      alt={line.item.name}
-                      fallbackTitle={line.item.name}
+                      alt={localizeProductName(line.item.name, lang)}
+                      fallbackTitle={localizeProductName(line.item.name, lang)}
                       className="w-full h-full object-cover"
                     />
                   </div>
@@ -118,12 +123,12 @@ export function CartDrawer({lang, onProceedToOrder}: CartDrawerProps) {
                   <div className="flex-1 min-w-0 space-y-1.5">
                     <div className="flex items-start justify-between gap-2">
                       <p className="text-sm font-semibold text-[#111827] leading-snug line-clamp-2">
-                        {line.item.name}
+                        {localizeProductName(line.item.name, lang)}
                       </p>
                       <button
                         type="button"
                         onClick={() => removeItem(line.key)}
-                        aria-label={`Remove ${line.item.name}`}
+                        aria-label={`Remove ${localizeProductName(line.item.name, lang)}`}
                         className="min-w-[36px] min-h-[36px] flex items-center justify-center text-gray-400 hover:text-red-600 transition-colors shrink-0 -mr-1.5 -mt-1"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -131,7 +136,8 @@ export function CartDrawer({lang, onProceedToOrder}: CartDrawerProps) {
                     </div>
 
                     <p className="text-xs text-[#4B5563]">
-                      {line.selectedSize} · {line.selectedColor}
+                      {localizeSize(line.selectedSize, lang)} ·{' '}
+                      {localizeColor(line.selectedColor, lang)}
                     </p>
 
                     <div className="flex items-center justify-between pt-1">
