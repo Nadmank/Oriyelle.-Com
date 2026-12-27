@@ -8,6 +8,7 @@ import {GoogleGenAI} from '@google/genai';
 import {
   BASE_CATEGORIES,
   archiveSellerProductServer,
+  SellerAuthError,
   authenticateSeller,
   cancelOrderItemAdmin,
   checkRateLimit,
@@ -26,11 +27,13 @@ import {
   listSellerProducts,
   listSellerTransactions,
   markOrderItemSettlementPaidAdmin,
+  normalizeBdPhone,
   readAdminSession,
   readSellerSession,
   registerSellerAccount,
   setAdminSessionCookie,
   setSellerSessionCookie,
+  toEnglishDigits,
   updateMarketplaceSettings,
   updateSellerOrderItemStatus,
   updateSellerProductServer,
@@ -244,10 +247,11 @@ async function startServer() {
 
   app.post('/api/seller/login', requireCsrf, async (req, res) => {
     const ip = getClientIp(req);
-    const phoneKey = String(req.body?.phone || '').replace(/[^0-9]/g, '');
+    const phoneKey = normalizeBdPhone(String(req.body?.phone || ''));
     if (!checkRateLimit(`login:${ip}:${phoneKey}`, 12, 10 * 60 * 1000)) {
       res.status(429).json({
         error: 'অনেকবার ভুল চেষ্টা হয়েছে। ১০ মিনিট পর আবার চেষ্টা করুন।',
+        code: 'RATE_LIMITED',
       });
       return;
     }
@@ -260,6 +264,10 @@ async function startServer() {
       setSellerSessionCookie(req, res, profile.sellerId);
       res.json({seller: profile});
     } catch (err) {
+      if (err instanceof SellerAuthError) {
+        res.status(err.status).json({error: err.message, code: err.code});
+        return;
+      }
       const message =
         err instanceof Error ? err.message : 'লগইন করা যায়নি।';
       const status = message.includes('স্থগিত') ? 403 : 401;
@@ -678,7 +686,7 @@ async function startServer() {
         : typeof req.body?.password === 'string'
           ? req.body.password
           : '';
-    if (!safeSecretEqual(raw.trim(), ADMIN_PIN)) {
+    if (!safeSecretEqual(toEnglishDigits(raw.trim()), toEnglishDigits(ADMIN_PIN))) {
       res.status(401).json({error: 'অ্যাডমিন পিন সঠিক নয়! আবার চেষ্টা করুন।'});
       return;
     }

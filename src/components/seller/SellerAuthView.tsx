@@ -23,7 +23,7 @@ import {
   resolveGazipurLocation,
 } from '../../config/gazipurLocations';
 import {sellerLoginApi, sellerRegisterApi} from '../../services/sellerApi';
-import {isValidBdPhone, normalizeBdPhone} from '../../utils/phoneValidation';
+import {isValidBdPhone, normalizeBdPhone, toEnglishDigits} from '../../utils/phoneValidation';
 import {SellerPWAInstallButton} from './SellerPWAInstallButton';
 
 interface SellerAuthViewProps {
@@ -60,6 +60,7 @@ export function SellerAuthView({
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [errorCode, setErrorCode] = useState<string | null>(null);
 
   const district = DELIVERY_DISTRICTS[0];
   const selectedThana =
@@ -79,9 +80,11 @@ export function SellerAuthView({
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setErrorCode(null);
 
     const normalized = normalizeBdPhone(loginPhone);
     if (!isValidBdPhone(normalized)) {
+      setErrorCode('INVALID_PHONE');
       setError(
         isBn
           ? 'সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন (01XXXXXXXXX)।'
@@ -90,8 +93,9 @@ export function SellerAuthView({
       return;
     }
 
-    const secret = loginSecret.trim();
+    const secret = toEnglishDigits(loginSecret.trim());
     if (!secret) {
+      setErrorCode('MISSING_PASSWORD');
       setError(
         isBn
           ? 'আপনার ৪ ডিজিটের PIN অথবা পাসওয়ার্ড লিখুন।'
@@ -108,13 +112,35 @@ export function SellerAuthView({
       });
       onAuthenticated(seller);
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : isBn
-            ? 'লগইন করা যায়নি। আবার চেষ্টা করুন।'
-            : 'Could not log in. Please try again.',
-      );
+      const typedErr = err as Error & {code?: string; status?: number};
+      setErrorCode(typedErr.code || null);
+      if (typedErr.code === 'ACCOUNT_NOT_FOUND' || typedErr.status === 404) {
+        setError(
+          isBn
+            ? 'এই নম্বরে কোনো সেলার অ্যাকাউন্ট নেই। প্রথমে নতুন সেলার অ্যাকাউন্ট তৈরি করুন।'
+            : 'No seller account found with this number. Please create a new account first.',
+        );
+      } else if (typedErr.code === 'INVALID_CREDENTIALS') {
+        setError(
+          isBn
+            ? 'আপনার PIN বা পাসওয়ার্ড ভুল হয়েছে। আবার সঠিকটি দিয়ে চেষ্টা করুন।'
+            : 'Your PIN or password is incorrect. Please try again.',
+        );
+      } else if (typedErr.code === 'ACCOUNT_SUSPENDED') {
+        setError(
+          isBn
+            ? 'আপনার সেলার অ্যাকাউন্ট সাময়িকভাবে স্থগিত করা হয়েছে। সাপোর্টে যোগাযোগ করুন।'
+            : 'Your seller account is temporarily suspended. Please contact support.',
+        );
+      } else {
+        setError(
+          err instanceof Error
+            ? err.message
+            : isBn
+              ? 'লগইন করা যায়নি। আবার চেষ্টা করুন।'
+              : 'Could not log in. Please try again.',
+        );
+      }
     } finally {
       setSubmitting(false);
     }
@@ -149,7 +175,7 @@ export function SellerAuthView({
       );
       return;
     }
-    const cleanPin = regPin.trim();
+    const cleanPin = toEnglishDigits(regPin.trim());
     if (!/^\d{4}$/.test(cleanPin)) {
       setError(
         isBn
@@ -253,9 +279,28 @@ export function SellerAuthView({
           {error && (
             <div
               role="alert"
-              className="text-xs font-medium text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-xl px-3.5 py-2.5 leading-relaxed"
+              className="text-xs font-medium text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-xl px-3.5 py-2.5 leading-relaxed space-y-2"
             >
-              {error}
+              <p>{error}</p>
+              {mode === 'login' && errorCode === 'ACCOUNT_NOT_FOUND' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const normalized = normalizeBdPhone(loginPhone);
+                    if (isValidBdPhone(normalized)) {
+                      setRegPhone(normalized);
+                    }
+                    setError(null);
+                    setErrorCode(null);
+                    onSwitchMode('register');
+                  }}
+                  className="inline-flex items-center justify-center min-h-[36px] px-3 rounded-lg bg-[#059669] hover:bg-[#047857] text-white text-[11px] font-bold transition-colors"
+                >
+                  {isBn
+                    ? 'এই নম্বর দিয়ে নতুন অ্যাকাউন্ট তৈরি করুন'
+                    : 'Create Account With This Number'}
+                </button>
+              )}
             </div>
           )}
 
@@ -278,7 +323,7 @@ export function SellerAuthView({
                     maxLength={14}
                     required
                     value={loginPhone}
-                    onChange={(e) => setLoginPhone(e.target.value)}
+                    onChange={(e) => setLoginPhone(toEnglishDigits(e.target.value))}
                     placeholder="01XXXXXXXXX"
                     className="w-full min-h-[48px] pl-10 pr-3.5 text-sm bg-white border border-[#D1D5DB] rounded-xl focus:border-[#059669] focus:ring-2 focus:ring-[#059669]/15 focus:outline-none transition-colors"
                   />
@@ -300,7 +345,7 @@ export function SellerAuthView({
                     autoComplete="current-password"
                     required
                     value={loginSecret}
-                    onChange={(e) => setLoginSecret(e.target.value)}
+                    onChange={(e) => setLoginSecret(toEnglishDigits(e.target.value))}
                     placeholder={isBn ? 'PIN বা পাসওয়ার্ড লিখুন' : 'Enter PIN or password'}
                     className="w-full min-h-[48px] pl-10 pr-12 text-sm bg-white border border-[#D1D5DB] rounded-xl focus:border-[#059669] focus:ring-2 focus:ring-[#059669]/15 focus:outline-none transition-colors"
                   />
@@ -388,7 +433,7 @@ export function SellerAuthView({
                     maxLength={14}
                     required
                     value={regPhone}
-                    onChange={(e) => setRegPhone(e.target.value)}
+                    onChange={(e) => setRegPhone(toEnglishDigits(e.target.value))}
                     placeholder="01XXXXXXXXX"
                     className="w-full min-h-[46px] pl-10 pr-3.5 text-sm bg-white border border-[#D1D5DB] rounded-xl focus:border-[#059669] focus:ring-2 focus:ring-[#059669]/15 focus:outline-none"
                   />
@@ -462,7 +507,11 @@ export function SellerAuthView({
                     required
                     value={regPin}
                     onChange={(e) =>
-                      setRegPin(e.target.value.replace(/[^0-9]/g, '').slice(0, 4))
+                      setRegPin(
+                        toEnglishDigits(e.target.value)
+                          .replace(/[^0-9]/g, '')
+                          .slice(0, 4),
+                      )
                     }
                     placeholder="••••"
                     className="w-full min-h-[46px] pl-10 pr-12 text-sm font-mono tracking-[0.25em] bg-white border border-[#D1D5DB] rounded-xl focus:border-[#059669] focus:ring-2 focus:ring-[#059669]/15 focus:outline-none"
@@ -514,6 +563,7 @@ export function SellerAuthView({
               type="button"
               onClick={() => {
                 setError(null);
+                setErrorCode(null);
                 onSwitchMode('register');
               }}
               className="w-full min-h-[48px] bg-white hover:bg-[#F7F8FA] text-[#1C1E21] border border-[#D1D5DB] text-sm font-bold rounded-xl transition-colors"

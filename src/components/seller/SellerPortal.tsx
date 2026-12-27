@@ -59,7 +59,7 @@ import {
   getDiscountPercent,
 } from '../../utils/imageUtils';
 import {localizeCategory} from '../../i18n/catalogText';
-import {isValidBdPhone, normalizeBdPhone} from '../../utils/phoneValidation';
+import {isValidBdPhone, normalizeBdPhone, toEnglishDigits} from '../../utils/phoneValidation';
 import {SellerAuthView} from './SellerAuthView';
 import {SellerProductForm} from './SellerProductForm';
 import {SellerBottomDock} from './SellerBottomDock';
@@ -1534,7 +1534,7 @@ export function SellerPortal() {
                   maxLength={14}
                   required
                   value={accPhone}
-                  onChange={(e) => setAccPhone(e.target.value)}
+                  onChange={(e) => setAccPhone(toEnglishDigits(e.target.value))}
                   className="w-full min-h-[46px] px-3.5 text-sm font-mono border border-[#D1D5DB] rounded-xl focus:border-[#059669] focus:outline-none"
                 />
                 {phoneChanged && (
@@ -1550,7 +1550,9 @@ export function SellerPortal() {
                         type={showCurrentPin ? 'text' : 'password'}
                         required
                         value={accCurrentPin}
-                        onChange={(e) => setAccCurrentPin(e.target.value)}
+                        onChange={(e) =>
+                          setAccCurrentPin(toEnglishDigits(e.target.value))
+                        }
                         placeholder={
                           isBn ? 'বর্তমান PIN / পাসওয়ার্ড' : 'Current PIN / Password'
                         }

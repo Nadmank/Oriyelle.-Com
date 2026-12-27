@@ -11,10 +11,12 @@ const BN_TO_EN_DIGITS: Record<string, string> = {
   '৯': '9',
 };
 
+export function toEnglishDigits(raw: string): string {
+  return raw.replace(/[০-৯]/g, (d) => BN_TO_EN_DIGITS[d] ?? d);
+}
+
 export function normalizeBdPhone(raw: string): string {
-  return raw
-    .replace(/[০-৯]/g, (d) => BN_TO_EN_DIGITS[d] ?? d)
-    .replace(/[\s-]/g, '');
+  return toEnglishDigits(raw).replace(/[\s-]/g, '');
 }
 
 export function isValidBdPhone(raw: string): boolean {

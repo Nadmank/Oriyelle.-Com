@@ -224,10 +224,12 @@ const BN_TO_EN_DIGITS: Record<string, string> = {
   '৯': '9',
 };
 
+export function toEnglishDigits(raw: string): string {
+  return raw.replace(/[০-৯]/g, (d) => BN_TO_EN_DIGITS[d] ?? d);
+}
+
 export function normalizeBdPhone(raw: string): string {
-  const digits = raw
-    .replace(/[০-৯]/g, (d) => BN_TO_EN_DIGITS[d] ?? d)
-    .replace(/[^0-9]/g, '');
+  const digits = toEnglishDigits(raw).replace(/[^0-9]/g, '');
   if (digits.startsWith('880') && digits.length === 13) {
     return `0${digits.slice(3)}`;
   }
@@ -236,6 +238,17 @@ export function normalizeBdPhone(raw: string): string {
 
 export function isValidBdPhone(raw: string): boolean {
   return /^01[0-9]{9}$/.test(normalizeBdPhone(raw));
+}
+
+export class SellerAuthError extends Error {
+  code: string;
+  status: number;
+  constructor(message: string, code: string, status: number) {
+    super(message);
+    this.name = 'SellerAuthError';
+    this.code = code;
+    this.status = status;
+  }
 }
 
 function toIso(value: unknown): string {
@@ -714,10 +727,10 @@ export async function registerSellerAccount(input: {
   const ownerName = input.ownerName.trim().slice(0, 80);
   const normalizedPhone = normalizeBdPhone(input.phone);
   const pickupLocationLabel = input.pickupLocationLabel.trim().slice(0, 160);
-  const password = input.password.trim();
+  const password = toEnglishDigits(input.password.trim());
   const confirmPassword =
     typeof input.confirmPassword === 'string' && input.confirmPassword.length > 0
-      ? input.confirmPassword.trim()
+      ? toEnglishDigits(input.confirmPassword.trim())
       : password;
 
   if (!shopName) {
@@ -796,15 +809,22 @@ export async function authenticateSeller(input: {
   password: string;
 }): Promise<SellerPublicProfile> {
   const normalizedPhone = normalizeBdPhone(input.phone);
-  const password = input.password;
+  const rawPassword = input.password;
+  const asciiPassword = toEnglishDigits(rawPassword);
 
   if (!isValidBdPhone(normalizedPhone)) {
-    throw new Error(
-      'সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন। / Enter a valid 11-digit mobile number.',
+    throw new SellerAuthError(
+      'সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন (01XXXXXXXXX)। / Enter a valid 11-digit mobile number.',
+      'INVALID_PHONE',
+      400,
     );
   }
-  if (!password) {
-    throw new Error('পাসওয়ার্ড দিন। / Please enter your password.');
+  if (!rawPassword.trim()) {
+    throw new SellerAuthError(
+      'আপনার ৪ ডিজিটের PIN অথবা পাসওয়ার্ড দিন। / Please enter your 4-digit PIN or password.',
+      'MISSING_PASSWORD',
+      400,
+    );
   }
 
   const snap = await getDocs(
@@ -816,8 +836,10 @@ export async function authenticateSeller(input: {
   );
 
   if (snap.empty) {
-    throw new Error(
-      'মোবাইল নম্বর বা পাসওয়ার্ড সঠিক নয়। / Invalid mobile number or password.',
+    throw new SellerAuthError(
+      'এই নম্বরে কোনো সেলার অ্যাকাউন্ট নেই। প্রথমে নতুন সেলার অ্যাকাউন্ট তৈরি করুন। / No seller account found for this number. Please create a new account first.',
+      'ACCOUNT_NOT_FOUND',
+      404,
     );
   }
 
@@ -826,30 +848,60 @@ export async function authenticateSeller(input: {
   const passwordHash =
     typeof data.passwordHash === 'string' ? data.passwordHash : '';
 
+  const candidates =
+    asciiPassword !== rawPassword
+      ? [asciiPassword, rawPassword]
+      : [rawPassword];
+
   if (passwordHash) {
-    const valid = await verifyPassword(password, passwordHash);
+    let valid = false;
+    for (const candidate of candidates) {
+      if (await verifyPassword(candidate, passwordHash)) {
+        valid = true;
+        break;
+      }
+      if (
+        candidate.trim() !== candidate &&
+        (await verifyPassword(candidate.trim(), passwordHash))
+      ) {
+        valid = true;
+        break;
+      }
+    }
     if (!valid) {
-      throw new Error(
-        'মোবাইল নম্বর বা পাসওয়ার্ড সঠিক নয়। / Invalid mobile number or password.',
+      throw new SellerAuthError(
+        'আপনার PIN বা পাসওয়ার্ড ভুল হয়েছে। আবার সঠিকটি দিয়ে চেষ্টা করুন। / Your PIN or password is incorrect. Please try again.',
+        'INVALID_CREDENTIALS',
+        401,
       );
     }
   } else {
-    // Reject legacy PIN-only accounts unless migrated securely; verify via timing-safe comparison if legacy pin exists
     const legacyPin = typeof data.pin === 'string' ? data.pin.trim() : '';
     if (!legacyPin) {
-      throw new Error(
+      throw new SellerAuthError(
         'অ্যাকাউন্টটির পাসওয়ার্ড সেট করা নেই। অ্যাডমিনের সাথে যোগাযোগ করুন।',
+        'INVALID_CREDENTIALS',
+        401,
       );
     }
-    const a = Buffer.from(password.trim(), 'utf8');
+    const legacyCandidates =
+      asciiPassword.trim() !== rawPassword.trim()
+        ? [asciiPassword.trim(), rawPassword.trim()]
+        : [rawPassword.trim()];
     const b = Buffer.from(legacyPin, 'utf8');
-    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
-      throw new Error(
-        'মোবাইল নম্বর বা পাসওয়ার্ড সঠিক নয়। / Invalid mobile number or password.',
+    const matched = legacyCandidates.find((cand) => {
+      const a = Buffer.from(cand, 'utf8');
+      return a.length === b.length && crypto.timingSafeEqual(a, b);
+    });
+    if (!matched) {
+      throw new SellerAuthError(
+        'আপনার PIN বা পাসওয়ার্ড ভুল হয়েছে। আবার সঠিকটি দিয়ে চেষ্টা করুন। / Your PIN or password is incorrect. Please try again.',
+        'INVALID_CREDENTIALS',
+        401,
       );
     }
     // Seamlessly upgrade legacy account to scrypt hash and remove plaintext pin
-    const upgradedHash = await hashPassword(password.trim());
+    const upgradedHash = await hashPassword(toEnglishDigits(matched));
     await updateDoc(doc(db, SELLERS_COLLECTION, docSnap.id), {
       passwordHash: upgradedHash,
       pin: '',
@@ -860,8 +912,10 @@ export async function authenticateSeller(input: {
   }
 
   if (data.accountStatus === 'suspended') {
-    throw new Error(
+    throw new SellerAuthError(
       'আপনার সেলার অ্যাকাউন্ট সাময়িকভাবে স্থগিত করা হয়েছে। অ্যাডমিনের সাথে যোগাযোগ করুন। / Your seller account is suspended.',
+      'ACCOUNT_SUSPENDED',
+      403,
     );
   }
 
@@ -910,26 +964,39 @@ export async function updateSellerProfile(
       );
     }
     if (nextPhone !== existing.phone) {
-      const providedPin =
+      const providedRaw =
         typeof input.currentPin === 'string' ? input.currentPin.trim() : '';
-      if (!providedPin) {
+      const providedAscii = toEnglishDigits(providedRaw);
+      if (!providedRaw) {
         throw new Error(
           'মোবাইল নম্বর পরিবর্তন করতে বর্তমান PIN / পাসওয়ার্ড দিন। / Enter your current PIN/password to change your mobile number.',
         );
       }
 
+      const pinCandidates =
+        providedAscii !== providedRaw
+          ? [providedAscii, providedRaw]
+          : [providedRaw];
+
       const passwordHash =
         typeof rawData.passwordHash === 'string' ? rawData.passwordHash : '';
       let verified = false;
       if (passwordHash) {
-        verified = await verifyPassword(providedPin, passwordHash);
+        for (const cand of pinCandidates) {
+          if (await verifyPassword(cand, passwordHash)) {
+            verified = true;
+            break;
+          }
+        }
       } else {
         const legacyPin =
           typeof rawData.pin === 'string' ? rawData.pin.trim() : '';
         if (legacyPin) {
-          const a = Buffer.from(providedPin, 'utf8');
           const b = Buffer.from(legacyPin, 'utf8');
-          verified = a.length === b.length && crypto.timingSafeEqual(a, b);
+          verified = pinCandidates.some((cand) => {
+            const a = Buffer.from(cand, 'utf8');
+            return a.length === b.length && crypto.timingSafeEqual(a, b);
+          });
         }
       }
       if (!verified) {
