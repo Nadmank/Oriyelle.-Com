@@ -221,6 +221,8 @@ export interface ClothingItem {
   stockStatus?: 'Available' | 'Sold Out';
   publicationStatus?: 'active' | 'archived';
   sellerSponsoredFreeDelivery?: boolean;
+  limitedStock?: boolean;
+  customSizeNote?: string;
   createdAt: string;
   updatedAt?: string;
   collectionTag?: ClothingCollectionTag;

@@ -75,45 +75,62 @@ export async function compressImageToJpegBlob(
  */
 export async function uploadProductImageToCloudinary(
   file: File,
+  onProgress?: (percent: number) => void,
 ): Promise<string> {
+  if (onProgress) onProgress(10);
   const compressedBlob = await compressImageToJpegBlob(file, 800, 0.8);
+  if (onProgress) onProgress(30);
   const safeName = (file.name || 'product').replace(/\.[^/.]+$/, '');
   const formData = new FormData();
   formData.append('file', compressedBlob, `${safeName}.jpg`);
   formData.append('upload_preset', CLOUDINARY_UPLOAD_PRESET);
 
-  let response: Response;
-  try {
-    response = await fetch(CLOUDINARY_UPLOAD_URL, {
-      method: 'POST',
-      body: formData,
-    });
-  } catch {
-    throw new Error(
-      'ইন্টারনেট সংযোগের সমস্যা হয়েছে। ছবি আপলোড করা যায়নি, আবার চেষ্টা করুন।',
-    );
-  }
+  return new Promise<string>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', CLOUDINARY_UPLOAD_URL, true);
 
-  let data: Record<string, unknown> = {};
-  try {
-    data = (await response.json()) as Record<string, unknown>;
-  } catch {
-    // Non-JSON error body handled below
-  }
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && onProgress) {
+        const ratio = event.loaded / event.total;
+        onProgress(Math.min(98, Math.round(30 + ratio * 68)));
+      }
+    };
 
-  if (!response.ok || typeof data.secure_url !== 'string') {
-    const apiErr =
-      typeof data.error === 'object' &&
-      data.error !== null &&
-      typeof (data.error as Record<string, unknown>).message === 'string'
-        ? String((data.error as Record<string, unknown>).message)
-        : '';
-    throw new Error(
-      apiErr
-        ? `ছবি আপলোড ব্যর্থ হয়েছে: ${apiErr}`
-        : 'Cloudinary-তে ছবি আপলোড করা যায়নি। আবার চেষ্টা করুন।',
-    );
-  }
+    xhr.onerror = () => {
+      reject(
+        new Error(
+          'ইন্টারনেট সংযোগের সমস্যা হয়েছে। ছবি আপলোড করা যায়নি, আবার চেষ্টা করুন।',
+        ),
+      );
+    };
 
-  return data.secure_url;
+    xhr.onload = () => {
+      let data: Record<string, unknown> = {};
+      try {
+        data = JSON.parse(xhr.responseText || '{}') as Record<string, unknown>;
+      } catch {
+        // Non-JSON error body handled below
+      }
+      if (xhr.status < 200 || xhr.status >= 300 || typeof data.secure_url !== 'string') {
+        const apiErr =
+          typeof data.error === 'object' &&
+          data.error !== null &&
+          typeof (data.error as Record<string, unknown>).message === 'string'
+            ? String((data.error as Record<string, unknown>).message)
+            : '';
+        reject(
+          new Error(
+            apiErr
+              ? `ছবি আপলোড ব্যর্থ হয়েছে: ${apiErr}`
+              : 'Cloudinary-তে ছবি আপলোড করা যায়নি। আবার চেষ্টা করুন।',
+          ),
+        );
+        return;
+      }
+      if (onProgress) onProgress(100);
+      resolve(data.secure_url);
+    };
+
+    xhr.send(formData);
+  });
 }

@@ -384,6 +384,11 @@ export function ProductDetailPage({
                   : 'In Stock · 100% Cash on Delivery (COD)'
                 : t.outOfStockLabel}
             </p>
+            {item.limitedStock && isAvailable && (
+              <p className="text-xs font-semibold text-[#B45309]">
+                {lang === 'bn' ? 'লিমিটেড স্টক' : 'Limited Stock'}
+              </p>
+            )}
             {item.sellerSponsoredFreeDelivery && isAvailable && (
               <p className="inline-block mt-1 px-2.5 py-1 text-[11px] font-bold bg-[#ECFDF5] text-[#065F46] border border-[#059669]/25 rounded-[2px]">
                 {lang === 'bn'

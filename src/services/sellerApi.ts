@@ -113,7 +113,7 @@ export async function sellerRegisterApi(input: {
     unionId: string;
   };
   password: string;
-  confirmPassword: string;
+  confirmPassword?: string;
 }): Promise<SellerProfile> {
   const res = await apiRequest<{seller: SellerProfile}>('/api/seller/register', {
     method: 'POST',
@@ -142,6 +142,8 @@ export async function sellerLogoutApi(): Promise<void> {
 export async function updateSellerProfileApi(input: {
   shopName?: string;
   ownerName?: string;
+  phone?: string;
+  currentPin?: string;
   pickupLocationLabel?: string;
   pickupCoords?: {lat: number; lng: number};
   pickupLocationSelection?: {
@@ -200,6 +202,8 @@ export interface SaveSellerProductPayload {
   colors?: string[];
   specNote?: string;
   inStock: boolean;
+  limitedStock?: boolean;
+  customSizeNote?: string;
   sellerSponsoredFreeDelivery: boolean;
   nameBn?: string;
   nameEn?: string;
@@ -242,6 +246,14 @@ export async function archiveSellerProductApi(
     `/api/seller/products/${encodeURIComponent(productId)}`,
     {method: 'DELETE'},
   );
+}
+
+export async function fetchSellerPendingOrderCountApi(): Promise<number> {
+  const res = await apiRequest<{pendingCount: number}>(
+    '/api/seller/orders/pending-count',
+    {method: 'GET'},
+  );
+  return Math.max(0, Number(res.pendingCount) || 0);
 }
 
 export async function fetchSellerOrdersApi(): Promise<SellerOrderItem[]> {

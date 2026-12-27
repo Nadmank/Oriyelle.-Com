@@ -17,6 +17,7 @@ import {
   createSellerProductServer,
   getMarketplaceSettings,
   getSellerDashboardSummary,
+  getSellerPendingOrderCount,
   getSellerProductById,
   getSellerProfileById,
   listAllOrderItemsAdmin,
@@ -226,7 +227,11 @@ async function startServer() {
             : undefined,
         pickupLocationSelection: req.body?.pickupLocationSelection,
         password: String(req.body?.password || ''),
-        confirmPassword: String(req.body?.confirmPassword || ''),
+        confirmPassword:
+          typeof req.body?.confirmPassword === 'string' &&
+          req.body.confirmPassword.length > 0
+            ? String(req.body.confirmPassword)
+            : undefined,
       });
       setSellerSessionCookie(req, res, profile.sellerId);
       res.status(201).json({seller: profile});
@@ -293,6 +298,14 @@ async function startServer() {
             typeof req.body?.ownerName === 'string'
               ? req.body.ownerName
               : undefined,
+          phone:
+            typeof req.body?.phone === 'string' ? req.body.phone : undefined,
+          currentPin:
+            typeof req.body?.currentPin === 'string'
+              ? req.body.currentPin
+              : typeof req.body?.currentPassword === 'string'
+                ? req.body.currentPassword
+                : undefined,
           pickupLocationLabel:
             typeof req.body?.pickupLocationLabel === 'string'
               ? req.body.pickupLocationLabel
@@ -393,6 +406,11 @@ async function startServer() {
               ? req.body.specNote
               : undefined,
           inStock: req.body?.inStock !== false,
+          limitedStock: Boolean(req.body?.limitedStock),
+          customSizeNote:
+            typeof req.body?.customSizeNote === 'string'
+              ? req.body.customSizeNote
+              : undefined,
           sellerSponsoredFreeDelivery: Boolean(
             req.body?.sellerSponsoredFreeDelivery,
           ),
@@ -466,6 +484,14 @@ async function startServer() {
             inStock:
               typeof req.body?.inStock === 'boolean'
                 ? req.body.inStock
+                : undefined,
+            limitedStock:
+              typeof req.body?.limitedStock === 'boolean'
+                ? req.body.limitedStock
+                : undefined,
+            customSizeNote:
+              typeof req.body?.customSizeNote === 'string'
+                ? req.body.customSizeNote
                 : undefined,
             sellerSponsoredFreeDelivery:
               typeof req.body?.sellerSponsoredFreeDelivery === 'boolean'
@@ -546,6 +572,22 @@ async function startServer() {
   );
 
   // Seller Orders & Fulfillment Status Workflow
+  app.get(
+    '/api/seller/orders/pending-count',
+    requireSellerAuth,
+    async (req: AuthedSellerRequest, res) => {
+      try {
+        const pendingCount = await getSellerPendingOrderCount(
+          req.sellerProfile!.sellerId,
+        );
+        res.json({pendingCount});
+      } catch (err) {
+        console.error('Seller pending count error:', err);
+        res.status(500).json({error: 'পেন্ডিং অর্ডার সংখ্যা লোড করা যায়নি।'});
+      }
+    },
+  );
+
   app.get(
     '/api/seller/orders',
     requireSellerAuth,

@@ -393,6 +393,11 @@ function mapDocToClothing(
     publicationStatus:
       data.publicationStatus === 'archived' ? 'archived' : 'active',
     sellerSponsoredFreeDelivery: data.sellerSponsoredFreeDelivery === true,
+    limitedStock: data.limitedStock === true,
+    customSizeNote:
+      typeof data.customSizeNote === 'string' && data.customSizeNote.trim()
+        ? data.customSizeNote.trim()
+        : undefined,
     createdAt,
     updatedAt: typeof data.updatedAt === 'string' ? data.updatedAt : undefined,
     collectionTag,

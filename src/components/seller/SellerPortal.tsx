@@ -1,23 +1,24 @@
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {
-  Archive,
+  ArrowLeft,
   CheckCircle2,
-  ClipboardList,
   Edit3,
+  Eye,
+  EyeOff,
   Languages,
-  LayoutDashboard,
   Loader2,
+  Lock,
   LogOut,
   MapPin,
   Package,
+  Phone,
   Plus,
+  ReceiptText,
   RefreshCw,
   RotateCcw,
   ShoppingBag,
-  Store,
-  Truck,
+  Trash2,
   User,
-  Wallet,
 } from 'lucide-react';
 import type {Language} from '../../i18n/translations';
 import {
@@ -42,6 +43,7 @@ import {
   archiveSellerProductApi,
   fetchSellerDashboardApi,
   fetchSellerOrdersApi,
+  fetchSellerPendingOrderCountApi,
   fetchSellerProductByIdApi,
   fetchSellerProductsApi,
   fetchSellerTransactionsApi,
@@ -51,28 +53,39 @@ import {
   updateSellerProductApi,
   updateSellerProfileApi,
 } from '../../services/sellerApi';
-import {formatBdt} from '../../utils/imageUtils';
+import {
+  formatBdt,
+  formatDiscountLabel,
+  getDiscountPercent,
+} from '../../utils/imageUtils';
 import {localizeCategory} from '../../i18n/catalogText';
+import {isValidBdPhone, normalizeBdPhone} from '../../utils/phoneValidation';
 import {SellerAuthView} from './SellerAuthView';
 import {SellerProductForm} from './SellerProductForm';
+import {SellerBottomDock} from './SellerBottomDock';
+import {SellerOrderDetailModal} from './SellerOrderDetailModal';
 import {SellerPWAInstallButton} from './SellerPWAInstallButton';
 
 type SellerRoute =
   | {view: 'login'}
   | {view: 'register'}
   | {view: 'dashboard'}
-  | {view: 'products'}
+  | {view: 'shop'}
   | {view: 'product-new'}
   | {view: 'product-edit'; productId: string}
-  | {view: 'orders'}
-  | {view: 'account'};
+  | {view: 'ledger'}
+  | {view: 'profile'};
 
 function parseSellerRoute(pathname: string): SellerRoute {
   const clean = pathname.replace(/\/+$/, '') || '/seller';
   if (clean === '/seller/login') return {view: 'login'};
   if (clean === '/seller/register') return {view: 'register'};
-  if (clean === '/seller/dashboard') return {view: 'dashboard'};
-  if (clean === '/seller/products') return {view: 'products'};
+  if (clean === '/seller/dashboard' || clean === '/seller/orders') {
+    return {view: 'dashboard'};
+  }
+  if (clean === '/seller/shop' || clean === '/seller/products') {
+    return {view: 'shop'};
+  }
   if (clean === '/seller/products/new') return {view: 'product-new'};
   if (clean.startsWith('/seller/products/edit/')) {
     const productId = decodeURIComponent(
@@ -80,8 +93,10 @@ function parseSellerRoute(pathname: string): SellerRoute {
     );
     if (productId) return {view: 'product-edit', productId};
   }
-  if (clean === '/seller/orders') return {view: 'orders'};
-  if (clean === '/seller/account') return {view: 'account'};
+  if (clean === '/seller/ledger') return {view: 'ledger'};
+  if (clean === '/seller/profile' || clean === '/seller/account') {
+    return {view: 'profile'};
+  }
   return {view: 'dashboard'};
 }
 
@@ -93,16 +108,16 @@ function buildSellerPath(route: SellerRoute): string {
       return '/seller/register';
     case 'dashboard':
       return '/seller/dashboard';
-    case 'products':
-      return '/seller/products';
+    case 'shop':
+      return '/seller/shop';
     case 'product-new':
       return '/seller/products/new';
     case 'product-edit':
       return `/seller/products/edit/${encodeURIComponent(route.productId)}`;
-    case 'orders':
-      return '/seller/orders';
-    case 'account':
-      return '/seller/account';
+    case 'ledger':
+      return '/seller/ledger';
+    case 'profile':
+      return '/seller/profile';
   }
 }
 
@@ -117,34 +132,18 @@ const NEXT_STATUS_MAP: Record<
   Cancelled: null,
 };
 
-function getStatusBadgeClass(status: FulfillmentStatus): string {
+function getStatusTextClass(status: FulfillmentStatus): string {
   switch (status) {
     case 'Pending':
-      return 'bg-amber-50 text-amber-800 border-amber-200';
+      return 'text-[#B45309]';
     case 'Packed':
-      return 'bg-blue-50 text-blue-800 border-blue-200';
+      return 'text-[#1D4ED8]';
     case 'Handed to Rider':
-      return 'bg-purple-50 text-purple-800 border-purple-200';
+      return 'text-[#6D28D9]';
     case 'Delivered':
-      return 'bg-emerald-50 text-emerald-800 border-emerald-200';
+      return 'text-[#059669]';
     case 'Cancelled':
-      return 'bg-red-50 text-red-700 border-red-200';
-  }
-}
-
-function getStatusLabel(status: FulfillmentStatus, isBn: boolean): string {
-  if (!isBn) return status;
-  switch (status) {
-    case 'Pending':
-      return 'Pending (অপেক্ষমান)';
-    case 'Packed':
-      return 'Packed (প্যাকড)';
-    case 'Handed to Rider':
-      return 'Handed to Rider (রাইডারকে হস্তান্তর)';
-    case 'Delivered':
-      return 'Delivered (ডেলিভারড)';
-    case 'Cancelled':
-      return 'Cancelled (বাতিল)';
+      return 'text-[#DC2626]';
   }
 }
 
@@ -155,6 +154,18 @@ function formatDateTime(iso: string): string {
       month: 'short',
       hour: '2-digit',
       minute: '2-digit',
+    });
+  } catch {
+    return iso;
+  }
+}
+
+function formatDateShort(iso: string): string {
+  try {
+    return new Date(iso).toLocaleDateString('en-BD', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
     });
   } catch {
     return iso;
@@ -181,26 +192,31 @@ export function SellerPortal() {
   const [products, setProducts] = useState<ClothingItem[]>([]);
   const [orderItems, setOrderItems] = useState<SellerOrderItem[]>([]);
   const [transactions, setTransactions] = useState<SellerTransaction[]>([]);
+  const [pendingCount, setPendingCount] = useState(0);
+
   const [editingProduct, setEditingProduct] = useState<ClothingItem | null>(
     null,
   );
+  const [selectedOrderItem, setSelectedOrderItem] =
+    useState<SellerOrderItem | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<ClothingItem | null>(null);
 
   const [loadingView, setLoadingView] = useState(false);
   const [portalError, setPortalError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [confirmArchive, setConfirmArchive] = useState<ClothingItem | null>(
-    null,
-  );
 
   const [catalogFilter, setCatalogFilter] = useState<'active' | 'archived'>(
     'active',
   );
   const [orderFilter, setOrderFilter] = useState<string>('ALL');
 
-  // Account editor state
+  // Shop Profile editor state
   const [accShopName, setAccShopName] = useState('');
   const [accOwnerName, setAccOwnerName] = useState('');
+  const [accPhone, setAccPhone] = useState('');
+  const [accCurrentPin, setAccCurrentPin] = useState('');
+  const [showCurrentPin, setShowCurrentPin] = useState(false);
   const [accPickupLabel, setAccPickupLabel] = useState('');
   const [accThanaId, setAccThanaId] = useState(DEFAULT_THANA_ID);
   const [accUnionId, setAccUnionId] = useState(DEFAULT_UNION_ID);
@@ -272,6 +288,8 @@ export function SellerPortal() {
   const syncAccountFields = useCallback((profile: SellerProfile) => {
     setAccShopName(profile.shopName);
     setAccOwnerName(profile.ownerName);
+    setAccPhone(profile.phone);
+    setAccCurrentPin('');
     setAccPickupLabel(profile.pickupLocationLabel);
     if (profile.pickupLocationSelection) {
       setAccThanaId(profile.pickupLocationSelection.thanaId);
@@ -292,6 +310,7 @@ export function SellerPortal() {
       setSeller(dashRes.seller);
       syncAccountFields(dashRes.seller);
       setDashboard(dashRes.summary);
+      setPendingCount(dashRes.summary.orders.pending);
       setCommissionRate(dashRes.summary.commissionRate);
       if (dashRes.summary.categories?.length) {
         setCategories(dashRes.summary.categories);
@@ -353,6 +372,49 @@ export function SellerPortal() {
     }
   }, [seller?.sellerId, authChecking]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Secure 15-second live polling for Pending Orders red badge (pauses when tab is hidden)
+  useEffect(() => {
+    if (!seller || authChecking) return;
+
+    let cancelled = false;
+    const pollPendingCount = async () => {
+      if (document.visibilityState === 'hidden') return;
+      try {
+        const count = await fetchSellerPendingOrderCountApi();
+        if (!cancelled) {
+          setPendingCount(count);
+        }
+      } catch (err) {
+        const e = err as Error & {status?: number};
+        if (e.status === 401 || e.status === 403) {
+          if (!cancelled) {
+            setSeller(null);
+            navigate({view: 'login'}, true);
+          }
+        }
+      }
+    };
+
+    const intervalId = window.setInterval(() => {
+      void pollPendingCount();
+    }, 15000);
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        void pollPendingCount();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    window.addEventListener('focus', handleVisibilityOrFocus);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+    };
+  }, [seller?.sellerId, authChecking, navigate]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Load single product for /seller/products/edit/:id (strict server ownership check)
   useEffect(() => {
     if (route.view !== 'product-edit' || !seller) {
@@ -377,7 +439,7 @@ export function SellerPortal() {
               ? err.message
               : 'পণ্যটি খুঁজে পাওয়া যায়নি বা দেখার অনুমতি নেই।',
           );
-          navigate({view: 'products'}, true);
+          navigate({view: 'shop'}, true);
         }
       })
       .finally(() => {
@@ -403,19 +465,36 @@ export function SellerPortal() {
     try {
       await sellerLogoutApi();
     } catch {
-      // Clear local state regardless
+      // Clear client state even if request fails
     }
     setSeller(null);
     setDashboard(null);
     setProducts([]);
     setOrderItems([]);
     setTransactions([]);
+    setPendingCount(0);
+    setSelectedOrderItem(null);
     navigate({view: 'login'}, true);
   };
 
   const handleToggleStock = async (item: ClothingItem) => {
     const nextInStock = item.availability !== 'Available';
+    const prevAvailability = item.availability;
+    const prevStockStatus = item.stockStatus;
+
+    // Optimistic instant feedback synced with server
     setBusyId(item.id);
+    setProducts((prev) =>
+      prev.map((p) =>
+        p.id === item.id
+          ? {
+              ...p,
+              availability: nextInStock ? 'Available' : 'Out of Stock',
+              stockStatus: nextInStock ? 'Available' : 'Sold Out',
+            }
+          : p,
+      ),
+    );
     try {
       const updated = await updateSellerProductApi(item.id, {
         inStock: nextInStock,
@@ -426,13 +505,25 @@ export function SellerPortal() {
       showToast(
         nextInStock
           ? isBn
-            ? 'স্টক চালু হয়েছে (Available)'
+            ? 'স্টক চালু হয়েছে (In Stock)'
             : 'Marked as In Stock'
           : isBn
             ? 'স্টক বন্ধ করা হয়েছে (Sold Out)'
             : 'Marked as Sold Out',
       );
     } catch (err) {
+      // Roll back if server rejected
+      setProducts((prev) =>
+        prev.map((p) =>
+          p.id === item.id
+            ? {
+                ...p,
+                availability: prevAvailability,
+                stockStatus: prevStockStatus,
+              }
+            : p,
+        ),
+      );
       setPortalError(
         err instanceof Error ? err.message : 'স্টক আপডেট করা যায়নি।',
       );
@@ -441,7 +532,7 @@ export function SellerPortal() {
     }
   };
 
-  const handleArchiveProduct = async (item: ClothingItem) => {
+  const handleDeleteProduct = async (item: ClothingItem) => {
     setBusyId(item.id);
     try {
       await archiveSellerProductApi(item.id);
@@ -457,15 +548,15 @@ export function SellerPortal() {
             : p,
         ),
       );
-      setConfirmArchive(null);
+      setConfirmDelete(null);
       showToast(
         isBn
-          ? 'পণ্যটি আর্কাইভ করা হয়েছে (পুরোনো অর্ডার নিরাপদ আছে)।'
-          : 'Item archived. Historical order records remain safe.',
+          ? 'পণ্যটি স্টোর থেকে সরানো হয়েছে (পুরোনো অর্ডার সুরক্ষিত)।'
+          : 'Product removed from store. Past orders preserved.',
       );
     } catch (err) {
       setPortalError(
-        err instanceof Error ? err.message : 'পণ্য আর্কাইভ করা যায়নি।',
+        err instanceof Error ? err.message : 'পণ্যটি সরানো যায়নি।',
       );
     } finally {
       setBusyId(null);
@@ -483,7 +574,7 @@ export function SellerPortal() {
         prev.map((p) => (p.id === updated.id ? updated : p)),
       );
       showToast(
-        isBn ? 'পণ্যটি আবার স্টোরে চালু হয়েছে।' : 'Item restored to store.',
+        isBn ? 'পণ্যটি আবার স্টোরে চালু হয়েছে।' : 'Product restored to store.',
       );
     } catch (err) {
       setPortalError(
@@ -507,10 +598,14 @@ export function SellerPortal() {
       setOrderItems((prev) =>
         prev.map((o) => (o.id === updated.id ? updated : o)),
       );
+      setSelectedOrderItem((prev) => (prev?.id === updated.id ? updated : prev));
+      if (orderItem.fulfillmentStatus === 'Pending') {
+        setPendingCount((c) => Math.max(0, c - 1));
+      }
       void loadAllSellerData();
       showToast(
         isBn
-          ? `অর্ডার স্ট্যাটাস আপডেট হয়েছে: ${getStatusLabel(nextStatus, true)}`
+          ? `অর্ডার আপডেট হয়েছে: ${nextStatus}`
           : `Order updated to ${nextStatus}`,
       );
     } catch (err) {
@@ -522,10 +617,44 @@ export function SellerPortal() {
     }
   };
 
+  const phoneChanged = seller
+    ? normalizeBdPhone(accPhone) !== seller.phone && accPhone.trim().length > 0
+    : false;
+
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSavingProfile(true);
+    if (!seller) return;
     setPortalError(null);
+
+    if (!accShopName.trim() || !accOwnerName.trim()) {
+      setPortalError(
+        isBn
+          ? 'শপের নাম ও মালিকের নাম ফাঁকা রাখা যাবে না।'
+          : 'Shop name and owner name are required.',
+      );
+      return;
+    }
+
+    const nextNormalizedPhone = normalizeBdPhone(accPhone);
+    if (!isValidBdPhone(nextNormalizedPhone)) {
+      setPortalError(
+        isBn
+          ? 'সঠিক ১১ ডিজিটের WhatsApp মোবাইল নম্বর দিন (01XXXXXXXXX)।'
+          : 'Enter a valid 11-digit WhatsApp mobile number.',
+      );
+      return;
+    }
+
+    if (nextNormalizedPhone !== seller.phone && !accCurrentPin.trim()) {
+      setPortalError(
+        isBn
+          ? 'মোবাইল নম্বর পরিবর্তন করতে বর্তমান PIN / পাসওয়ার্ড লিখুন।'
+          : 'Enter your current PIN or password to change your WhatsApp number.',
+      );
+      return;
+    }
+
+    setSavingProfile(true);
     try {
       const selection = {
         districtId: DEFAULT_DISTRICT_ID,
@@ -536,6 +665,12 @@ export function SellerPortal() {
       const updated = await updateSellerProfileApi({
         shopName: accShopName.trim(),
         ownerName: accOwnerName.trim(),
+        phone:
+          nextNormalizedPhone !== seller.phone ? nextNormalizedPhone : undefined,
+        currentPin:
+          nextNormalizedPhone !== seller.phone
+            ? accCurrentPin.trim()
+            : undefined,
         pickupLocationLabel:
           accPickupLabel.trim() || formatLocationLabel(selection, 'en'),
         pickupCoords: resolved.union.coords,
@@ -570,16 +705,17 @@ export function SellerPortal() {
 
   if (authChecking) {
     return (
-      <div className="min-h-screen bg-[#F6F7F8] flex flex-col items-center justify-center gap-3 p-6 text-center">
+      <div className="min-h-screen bg-white flex flex-col items-center justify-center gap-3 p-6 text-center">
         <img
           src={OFFICIAL_LOGO_URL}
           alt="Oriyelle Seller"
-          className="w-12 h-12 rounded-full object-cover bg-white shadow-sm"
+          referrerPolicy="no-referrer"
+          className="w-12 h-12 rounded-full object-cover border border-[#E5E7EB]"
         />
-        <Loader2 className="w-6 h-6 animate-spin text-[#059669]" />
-        <p className="text-sm font-medium text-gray-600">
+        <Loader2 className="w-5 h-5 animate-spin text-[#059669]" />
+        <p className="text-xs font-medium text-[#6B7280]">
           {isBn
-            ? 'Oriyelle Seller সেশন যাচাই হচ্ছে...'
+            ? 'সেলার সেশন যাচাই হচ্ছে...'
             : 'Verifying your Seller session...'}
         </p>
       </div>
@@ -604,25 +740,28 @@ export function SellerPortal() {
   const selectedThana =
     district.thanas.find((t) => t.id === accThanaId) ?? district.thanas[0];
 
-  const activeNavTab =
-    route.view === 'products' ||
-    route.view === 'product-new' ||
-    route.view === 'product-edit'
-      ? 'products'
-      : route.view === 'orders'
-        ? 'orders'
-        : route.view === 'account'
-          ? 'account'
-          : 'dashboard';
+  const activeDockTab =
+    route.view === 'shop' ||
+    route.view === 'ledger' ||
+    route.view === 'profile'
+      ? 'shop'
+      : 'home';
 
-  const hideBottomNav =
+  const hideBottomDock =
     route.view === 'product-new' || route.view === 'product-edit';
 
+  const activeProductsCount = products.filter(
+    (p) => p.publicationStatus !== 'archived',
+  ).length;
+  const archivedProductsCount = products.filter(
+    (p) => p.publicationStatus === 'archived',
+  ).length;
+
   return (
-    <div className="min-h-screen bg-[#F6F7F8] text-[#1C1E21] flex flex-col">
-      {/* Independent Seller Portal Header */}
-      <header className="sticky top-0 z-30 bg-[#1C1E21] text-white border-b border-white/10">
-        <div className="max-w-4xl mx-auto px-4 h-14 flex items-center justify-between gap-3">
+    <div className="min-h-screen bg-[#F7F8FA] text-[#1C1E21] flex flex-col">
+      {/* Compact Clean White Mobile-First Header */}
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#E5E7EB]">
+        <div className="max-w-4xl mx-auto px-4 h-[52px] flex items-center justify-between gap-3">
           <button
             type="button"
             onClick={() => navigate({view: 'dashboard'})}
@@ -630,25 +769,21 @@ export function SellerPortal() {
           >
             <img
               src={OFFICIAL_LOGO_URL}
-              alt="Oriyelle Seller"
-              className="w-8 h-8 rounded-full object-cover bg-white shrink-0"
+              alt={seller.shopName}
+              referrerPolicy="no-referrer"
+              className="w-8 h-8 rounded-full object-cover border border-[#E5E7EB] shrink-0"
             />
-            <div className="min-w-0">
-              <p className="text-sm font-bold leading-tight truncate">
-                {seller.shopName}
-              </p>
-              <p className="text-[10px] text-emerald-300 font-medium leading-tight truncate">
-                Oriyelle Seller · {Math.round(commissionRate * 100)}% fee
-              </p>
-            </div>
+            <span className="text-sm font-extrabold text-[#1C1E21] truncate whitespace-nowrap">
+              {seller.shopName}
+            </span>
           </button>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => void loadAllSellerData()}
               aria-label="Refresh"
-              className="w-9 h-9 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors"
+              className="min-w-[40px] min-h-[40px] rounded-xl hover:bg-[#F3F4F6] text-[#374151] flex items-center justify-center transition-colors"
             >
               <RefreshCw
                 className={`w-4 h-4 ${loadingView ? 'animate-spin' : ''}`}
@@ -657,7 +792,7 @@ export function SellerPortal() {
             <button
               type="button"
               onClick={() => setLang((prev) => (prev === 'bn' ? 'en' : 'bn'))}
-              className="inline-flex items-center gap-1 px-2.5 h-9 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold transition-colors"
+              className="inline-flex items-center gap-1 px-2.5 min-h-[38px] rounded-xl border border-[#E5E7EB] hover:bg-[#F7F8FA] text-xs font-semibold text-[#1C1E21] transition-colors whitespace-nowrap shrink-0"
             >
               <Languages className="w-3.5 h-3.5" />
               <span>{isBn ? 'EN' : 'বাং'}</span>
@@ -669,357 +804,451 @@ export function SellerPortal() {
       {/* Main Content */}
       <main
         className={`flex-1 w-full max-w-4xl mx-auto px-4 pt-5 ${
-          hideBottomNav ? 'pb-6' : 'pb-24'
+          hideBottomDock ? 'pb-8' : 'pb-28 md:pb-32'
         } space-y-5`}
       >
         {portalError && (
           <div
             role="alert"
-            className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-xl px-4 py-3 flex items-center justify-between gap-2"
+            className="text-xs font-medium text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-xl px-4 py-3 flex items-center justify-between gap-3"
           >
-            <span>{portalError}</span>
+            <span className="leading-relaxed">{portalError}</span>
             <button
               type="button"
               onClick={() => setPortalError(null)}
-              className="font-bold underline shrink-0"
+              className="font-bold underline shrink-0 min-h-[32px] px-1"
             >
               {isBn ? 'বন্ধ' : 'Close'}
             </button>
           </div>
         )}
 
-        {/* 1. DASHBOARD */}
+        {/* ════════════════════════════════════════════════════════════════
+            1. HOME DASHBOARD (/seller/dashboard)
+           ════════════════════════════════════════════════════════════════ */}
         {route.view === 'dashboard' && (
           <div className="space-y-5">
-            {/* Hero CTA Row */}
-            <div className="bg-white border border-gray-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div>
-                <p className="text-xs font-semibold text-[#059669] uppercase tracking-wider">
-                  {isBn ? 'সেলার ড্যাশবোর্ড' : 'Seller Dashboard'}
+            {/* 4 Compact Real-Data Summary Cards */}
+            <section
+              aria-label="Shop summary"
+              className="grid grid-cols-2 lg:grid-cols-4 gap-3"
+            >
+              <div className="bg-white border border-[#E5E7EB] rounded-2xl p-4 space-y-1">
+                <p className="text-[11px] font-semibold text-[#6B7280]">
+                  {isBn ? 'মোট অর্ডার' : 'Total Orders'}
                 </p>
-                <h1 className="text-xl font-bold text-[#1C1E21]">
-                  {seller.shopName}
-                </h1>
-                <p className="text-xs text-gray-500 mt-0.5">
-                  {seller.pickupLocationLabel}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => navigate({view: 'product-new'})}
-                className="min-h-[48px] px-5 rounded-xl bg-[#059669] hover:bg-[#047857] text-white text-sm font-bold tracking-wide inline-flex items-center justify-center gap-2 shadow-sm transition-colors shrink-0"
-              >
-                <Plus className="w-5 h-5" />
-                <span>{isBn ? '+ নতুন পণ্য যোগ করুন' : 'ADD NEW ITEM'}</span>
-              </button>
-            </div>
-
-            {/* 4 Primary Summary Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-              {/* Card 1: Total Orders */}
-              <div className="bg-white border border-gray-200 rounded-2xl p-4 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs font-semibold text-gray-500">
-                    {isBn ? 'মোট অর্ডার' : 'Total Orders'}
-                  </p>
-                  <ShoppingBag className="w-4 h-4 text-[#1C1E21]" />
-                </div>
                 <p className="font-mono text-2xl font-bold text-[#1C1E21] tabular-nums">
                   {dashboard?.orders.total ?? 0}
                 </p>
-                <div className="grid grid-cols-2 gap-1 text-[10px] font-medium text-gray-600 pt-1 border-t border-gray-100">
-                  <span>Pending: {dashboard?.orders.pending ?? 0}</span>
-                  <span>Packed: {dashboard?.orders.packed ?? 0}</span>
-                  <span>Rider: {dashboard?.orders.handedToRider ?? 0}</span>
-                  <span className="text-[#059669] font-semibold">
-                    Delivered: {dashboard?.orders.delivered ?? 0}
+                <p className="text-[11px] text-[#6B7280] tabular-nums">
+                  {isBn ? 'পেন্ডিং:' : 'Pending:'}{' '}
+                  <span className="font-semibold text-[#B45309]">
+                    {pendingCount}
                   </span>
-                </div>
+                </p>
               </div>
 
-              {/* Card 2: Gross Sales */}
-              <div className="bg-white border border-gray-200 rounded-2xl p-4 space-y-2">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs font-semibold text-gray-500">
-                    {isBn ? 'মোট বিক্রি (Gross)' : 'Gross Sales'}
-                  </p>
-                  <Store className="w-4 h-4 text-blue-600" />
-                </div>
+              <div className="bg-white border border-[#E5E7EB] rounded-2xl p-4 space-y-1">
+                <p className="text-[11px] font-semibold text-[#6B7280]">
+                  {isBn ? 'মোট বিক্রি (৳)' : 'Gross Sales ৳'}
+                </p>
                 <p className="font-mono text-2xl font-bold text-[#1C1E21] tabular-nums">
                   {formatBdt(dashboard?.grossSales ?? 0)}
                 </p>
-                <p className="text-[11px] text-gray-500 pt-1 border-t border-gray-100">
+                <p className="text-[11px] text-[#6B7280]">
                   {isBn
-                    ? `সক্রিয় পণ্য: ${dashboard?.productCounts.total ?? 0}টি`
-                    : `Active items: ${dashboard?.productCounts.total ?? 0}`}
+                    ? `ডেলিভারড: ${dashboard?.orders.delivered ?? 0}টি`
+                    : `Delivered: ${dashboard?.orders.delivered ?? 0}`}
                 </p>
               </div>
 
-              {/* Card 3: Platform Commission */}
-              <div className="bg-white border border-gray-200 rounded-2xl p-4 space-y-2">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs font-semibold text-gray-500">
-                    {isBn ? 'প্ল্যাটফর্ম কমিশন' : 'Platform Commission'}
-                  </p>
-                  <ClipboardList className="w-4 h-4 text-amber-600" />
-                </div>
-                <p className="font-mono text-2xl font-bold text-amber-700 tabular-nums">
+              <div className="bg-white border border-[#E5E7EB] rounded-2xl p-4 space-y-1">
+                <p className="text-[11px] font-semibold text-[#6B7280]">
+                  {isBn ? 'কমিশন কর্তন (৳)' : 'Commission Deducted ৳'}
+                </p>
+                <p className="font-mono text-2xl font-bold text-[#B91C1C] tabular-nums">
                   {formatBdt(dashboard?.totalCommission ?? 0)}
                 </p>
-                <p className="text-[11px] text-gray-500 pt-1 border-t border-gray-100">
-                  {isBn
-                    ? `বর্তমান রেট: ${Math.round(commissionRate * 100)}%`
-                    : `Active rate: ${Math.round(commissionRate * 100)}%`}
+                <p className="text-[11px] text-[#6B7280] tabular-nums">
+                  {Math.round(commissionRate * 100)}% {isBn ? 'রেট' : 'rate'}
                 </p>
               </div>
 
-              {/* Card 4: Net Payable */}
-              <div className="bg-[#ECFDF5] border border-[#059669]/30 rounded-2xl p-4 space-y-2">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs font-bold text-[#065F46]">
-                    {isBn ? 'আপনার নিট প্রাপ্য' : 'Net Payable'}
-                  </p>
-                  <Wallet className="w-4 h-4 text-[#059669]" />
-                </div>
+              <div className="bg-[#ECFDF5] border border-[#059669]/25 rounded-2xl p-4 space-y-1">
+                <p className="text-[11px] font-bold text-[#065F46]">
+                  {isBn ? 'নেট প্রাপ্য (৳)' : 'Net Payable ৳'}
+                </p>
                 <p className="font-mono text-2xl font-bold text-[#065F46] tabular-nums">
                   {formatBdt(dashboard?.netPayable ?? 0)}
                 </p>
-                <div className="text-[10px] font-medium text-[#065F46]/80 pt-1 border-t border-[#059669]/20 space-y-0.5">
-                  <p>
-                    {isBn ? 'পেন্ডিং সেটেলমেন্ট:' : 'Pending:'}{' '}
-                    {formatBdt(dashboard?.pendingSettlement ?? 0)}
+                <p className="text-[11px] text-[#065F46]/80 tabular-nums">
+                  {isBn ? 'পরিশোধিত:' : 'Paid:'}{' '}
+                  {formatBdt(dashboard?.paidSettlement ?? 0)}
+                </p>
+              </div>
+            </section>
+
+            {/* Incoming Orders Section */}
+            <section className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h1 className="text-base font-extrabold text-[#1C1E21]">
+                  {isBn ? 'আসা অর্ডারসমূহ' : 'Incoming Orders'}
+                </h1>
+                <span className="text-xs text-[#6B7280] font-mono tabular-nums">
+                  {filteredOrders.length} {isBn ? 'টি' : 'items'}
+                </span>
+              </div>
+
+              {/* Filter Tabs */}
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4 sm:mx-0 sm:px-0">
+                {[
+                  {key: 'ALL', label: isBn ? 'সব' : 'All'},
+                  {key: 'Pending', label: isBn ? 'Pending' : 'Pending'},
+                  {key: 'Packed', label: isBn ? 'Packed' : 'Packed'},
+                  {key: 'Handed to Rider', label: 'Rider'},
+                  {key: 'Delivered', label: 'Delivered'},
+                ].map((tab) => (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setOrderFilter(tab.key)}
+                    className={`min-h-[38px] px-3.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 border transition-colors ${
+                      orderFilter === tab.key
+                        ? 'bg-[#1C1E21] text-white border-[#1C1E21]'
+                        : 'bg-white text-[#6B7280] border-[#E5E7EB] hover:text-[#1C1E21]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              {filteredOrders.length === 0 ? (
+                <div className="bg-white border border-[#E5E7EB] rounded-2xl p-10 text-center space-y-2">
+                  <ShoppingBag className="w-9 h-9 text-[#D1D5DB] mx-auto" />
+                  <p className="text-sm font-semibold text-[#374151]">
+                    {isBn
+                      ? 'এই তালিকায় এখনো কোনো অর্ডার নেই'
+                      : 'No orders in this view yet'}
                   </p>
-                  <p>
-                    {isBn ? 'পরিশোধিত:' : 'Paid:'}{' '}
-                    {formatBdt(dashboard?.paidSettlement ?? 0)}
+                  <p className="text-xs text-[#6B7280]">
+                    {isBn
+                      ? 'নতুন অর্ডার এলে নিচের হোম আইকনে লাল ব্যাজ দেখাবে।'
+                      : 'New orders will show a red badge on the Home icon.'}
                   </p>
                 </div>
-              </div>
-            </div>
-
-            {/* Seller Delivery Subsidy Note if > 0 */}
-            {(dashboard?.totalDeliverySubsidy ?? 0) > 0 && (
-              <div className="bg-blue-50 border border-blue-200 rounded-xl px-4 py-3 text-xs text-blue-900 flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 font-medium">
-                  <Truck className="w-4 h-4 shrink-0" />
-                  {isBn
-                    ? 'সেলার-স্পনসরড ফ্রি ডেলিভারি ভর্তুকি (নেট প্রাপ্য থেকে বাদ দেওয়া হয়েছে)'
-                    : 'Seller-Sponsored Free Delivery Subsidy (deducted from net payable)'}
-                </span>
-                <span className="font-mono font-bold tabular-nums shrink-0">
-                  -{formatBdt(dashboard?.totalDeliverySubsidy ?? 0)}
-                </span>
-              </div>
-            )}
-
-            {/* Quick Links & Recent Ledger */}
-            <div className="grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => navigate({view: 'products'})}
-                className="bg-white border border-gray-200 hover:border-[#059669] rounded-2xl p-4 text-left space-y-1 transition-colors"
-              >
-                <Package className="w-5 h-5 text-[#059669]" />
-                <p className="text-sm font-bold text-[#1C1E21]">
-                  {isBn ? 'আমার ক্যাটালগ' : 'My Catalog'}
-                </p>
-                <p className="text-xs text-gray-500">
-                  {dashboard?.productCounts.inStock ?? 0}{' '}
-                  {isBn ? 'টি স্টকে আছে' : 'in stock'}
-                </p>
-              </button>
-              <button
-                type="button"
-                onClick={() => navigate({view: 'orders'})}
-                className="bg-white border border-gray-200 hover:border-[#059669] rounded-2xl p-4 text-left space-y-1 transition-colors"
-              >
-                <ClipboardList className="w-5 h-5 text-[#1C1E21]" />
-                <p className="text-sm font-bold text-[#1C1E21]">
-                  {isBn ? 'আমার অর্ডার' : 'My Orders'}
-                </p>
-                <p className="text-xs text-gray-500">
-                  {dashboard?.orders.pending ?? 0}{' '}
-                  {isBn ? 'টি নতুন অর্ডার' : 'pending'}
-                </p>
-              </button>
-            </div>
-
-            {/* Recent Financial Ledger */}
-            <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden">
-              <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between">
-                <h2 className="text-sm font-bold text-[#1C1E21]">
-                  {isBn ? 'সাম্প্রতিক লেনদেন' : 'Recent Transactions'}
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => navigate({view: 'account'})}
-                  className="text-xs font-semibold text-[#059669] hover:underline"
-                >
-                  {isBn ? 'সব দেখুন' : 'View all'}
-                </button>
-              </div>
-              {transactions.length === 0 ? (
-                <p className="p-6 text-center text-xs text-gray-500">
-                  {isBn
-                    ? 'এখনো কোনো অর্ডার বা লেনদেন হয়নি।'
-                    : 'No transactions recorded yet.'}
-                </p>
               ) : (
-                <div className="divide-y divide-gray-100">
-                  {transactions.slice(0, 6).map((tx) => (
-                    <div
-                      key={tx.id}
-                      className="px-4 py-3 flex items-center justify-between gap-3 text-xs"
-                    >
-                      <div className="min-w-0">
-                        <p className="font-semibold text-[#1C1E21] truncate">
-                          {tx.note || tx.type}
-                        </p>
-                        <p className="text-[11px] text-gray-500 font-mono">
-                          {tx.orderNumber} · {formatDateTime(tx.createdAt)}
-                        </p>
-                      </div>
-                      <span
-                        className={`font-mono font-bold tabular-nums shrink-0 ${
-                          tx.direction === 'debit'
-                            ? 'text-red-600'
-                            : 'text-[#059669]'
-                        }`}
+                <div className="space-y-3">
+                  {filteredOrders.map((item) => {
+                    const nextStatus = NEXT_STATUS_MAP[item.fulfillmentStatus];
+                    return (
+                      <article
+                        key={item.id}
+                        className="bg-white border border-[#E5E7EB] rounded-2xl p-4 space-y-3"
                       >
-                        {tx.direction === 'debit' ? '-' : '+'}
-                        {formatBdt(tx.amount)}
-                      </span>
-                    </div>
-                  ))}
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <div className="min-w-0 truncate">
+                            <span className="font-mono font-bold text-[#1C1E21]">
+                              {item.orderNumber}
+                            </span>
+                            <span className="text-[#D1D5DB] mx-1.5" aria-hidden="true">
+                              ·
+                            </span>
+                            <span className="text-[#6B7280]">
+                              {formatDateTime(item.createdAt)}
+                            </span>
+                          </div>
+                          <span
+                            className={`font-bold whitespace-nowrap shrink-0 ${getStatusTextClass(
+                              item.fulfillmentStatus,
+                            )}`}
+                          >
+                            {item.fulfillmentStatus}
+                          </span>
+                        </div>
+
+                        <div className="flex items-start gap-3">
+                          {item.productImageUrl ? (
+                            <img
+                              src={item.productImageUrl}
+                              alt={item.productName}
+                              referrerPolicy="no-referrer"
+                              className="w-16 h-16 rounded-xl object-cover bg-[#F3F4F6] border border-[#E5E7EB] shrink-0"
+                            />
+                          ) : (
+                            <div className="w-16 h-16 rounded-xl bg-[#F3F4F6] border border-[#E5E7EB] flex items-center justify-center shrink-0">
+                              <Package className="w-5 h-5 text-[#9CA3AF]" />
+                            </div>
+                          )}
+
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <p className="text-sm font-bold text-[#1C1E21] line-clamp-1">
+                              {item.productName}
+                            </p>
+                            <p className="text-xs text-[#6B7280] truncate">
+                              {item.customerName}
+                              <span aria-hidden="true"> · </span>
+                              {isBn ? 'পরিমাণ:' : 'Qty:'} {item.quantity}
+                            </p>
+                            <p className="font-mono text-sm font-bold text-[#1C1E21] tabular-nums">
+                              {formatBdt(item.grossAmount)}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedOrderItem(item)}
+                            className="min-h-[42px] px-3.5 rounded-xl border border-[#D1D5DB] text-xs font-semibold text-[#1C1E21] hover:bg-[#F7F8FA] transition-colors whitespace-nowrap"
+                          >
+                            {isBn ? 'বিস্তারিত' : 'Order Details'}
+                          </button>
+
+                          {nextStatus && (
+                            <button
+                              type="button"
+                              disabled={busyId === item.id}
+                              onClick={() =>
+                                void handleAdvanceOrderStatus(item, nextStatus)
+                              }
+                              className="flex-1 min-h-[42px] px-3.5 rounded-xl bg-[#059669] hover:bg-[#047857] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-60 whitespace-nowrap"
+                            >
+                              {busyId === item.id ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                              )}
+                              <span>{nextStatus}</span>
+                            </button>
+                          )}
+                        </div>
+                      </article>
+                    );
+                  })}
                 </div>
               )}
-            </div>
+            </section>
           </div>
         )}
 
-        {/* 2. MY CATALOG (WhatsApp Business Catalog Style) */}
-        {route.view === 'products' && (
+        {/* ════════════════════════════════════════════════════════════════
+            2. MY SHOP (/seller/shop) — WhatsApp Business Catalog Style
+           ════════════════════════════════════════════════════════════════ */}
+        {route.view === 'shop' && (
           <div className="space-y-4">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <h1 className="text-lg font-bold text-[#1C1E21]">
-                  {isBn ? 'আমার ক্যাটালগ' : 'My Catalog'}
-                </h1>
-                <p className="text-xs text-gray-500">
-                  {isBn
-                    ? 'স্টক চালু/বন্ধ, এডিট বা আর্কাইভ করুন'
-                    : 'Toggle availability, edit, or archive items'}
-                </p>
-              </div>
+            {/* Top Action Links: Transaction Ledger, Shop Profile, Logout */}
+            <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"
-                onClick={() => navigate({view: 'product-new'})}
-                className="min-h-[42px] px-4 rounded-xl bg-[#059669] hover:bg-[#047857] text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0"
+                onClick={() => navigate({view: 'ledger'})}
+                className="min-h-[48px] px-2 rounded-xl bg-white border border-[#E5E7EB] hover:border-[#059669] text-[#1C1E21] text-xs font-semibold inline-flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 transition-colors"
               >
-                <Plus className="w-4 h-4" />
-                <span>{isBn ? 'নতুন পণ্য' : 'Add Item'}</span>
+                <ReceiptText className="w-4 h-4 text-[#059669] shrink-0" />
+                <span className="truncate">
+                  {isBn ? 'লেনদেন লেজার' : 'Ledger'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate({view: 'profile'})}
+                className="min-h-[48px] px-2 rounded-xl bg-white border border-[#E5E7EB] hover:border-[#059669] text-[#1C1E21] text-xs font-semibold inline-flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 transition-colors"
+              >
+                <User className="w-4 h-4 text-[#1C1E21] shrink-0" />
+                <span className="truncate">
+                  {isBn ? 'শপ প্রোফাইল' : 'Profile'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleLogout()}
+                className="min-h-[48px] px-2 rounded-xl bg-white border border-[#E5E7EB] hover:border-[#DC2626] hover:bg-[#FEF2F2] text-[#DC2626] text-xs font-semibold inline-flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 transition-colors"
+              >
+                <LogOut className="w-4 h-4 shrink-0" />
+                <span className="truncate">
+                  {isBn ? 'লগআউট' : 'Logout'}
+                </span>
               </button>
             </div>
 
-            <div className="inline-flex bg-white border border-gray-200 rounded-xl p-1 gap-1">
-              <button
-                type="button"
-                onClick={() => setCatalogFilter('active')}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                  catalogFilter === 'active'
-                    ? 'bg-[#1C1E21] text-white'
-                    : 'text-gray-600'
-                }`}
-              >
-                {isBn ? 'সক্রিয়' : 'Active'} (
-                {
-                  products.filter((p) => p.publicationStatus !== 'archived')
-                    .length
-                }
-                )
-              </button>
-              <button
-                type="button"
-                onClick={() => setCatalogFilter('archived')}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                  catalogFilter === 'archived'
-                    ? 'bg-[#1C1E21] text-white'
-                    : 'text-gray-600'
-                }`}
-              >
-                {isBn ? 'আর্কাইভ' : 'Archived'} (
-                {
-                  products.filter((p) => p.publicationStatus === 'archived')
-                    .length
-                }
-                )
-              </button>
+            <div className="flex items-center justify-between gap-3 pt-1">
+              <h1 className="text-base font-extrabold text-[#1C1E21]">
+                {isBn ? 'আমার ক্যাটালগ' : 'My Shop Catalog'}
+              </h1>
+
+              <div className="inline-flex bg-white border border-[#E5E7EB] rounded-xl p-1 gap-1">
+                <button
+                  type="button"
+                  onClick={() => setCatalogFilter('active')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                    catalogFilter === 'active'
+                      ? 'bg-[#1C1E21] text-white'
+                      : 'text-[#6B7280]'
+                  }`}
+                >
+                  {isBn ? 'সক্রিয়' : 'Active'} ({activeProductsCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCatalogFilter('archived')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                    catalogFilter === 'archived'
+                      ? 'bg-[#1C1E21] text-white'
+                      : 'text-[#6B7280]'
+                  }`}
+                >
+                  {isBn ? 'আর্কাইভ' : 'Archived'} ({archivedProductsCount})
+                </button>
+              </div>
             </div>
 
             {filteredProducts.length === 0 ? (
-              <div className="bg-white border border-gray-200 rounded-2xl p-10 text-center space-y-3">
-                <Package className="w-10 h-10 text-gray-300 mx-auto" />
-                <p className="text-sm font-semibold text-gray-700">
-                  {catalogFilter === 'archived'
-                    ? isBn
-                      ? 'কোনো আর্কাইভ করা পণ্য নেই'
-                      : 'No archived items'
-                    : isBn
-                      ? 'এখনো কোনো পণ্য আপলোড করা হয়নি'
-                      : 'No items in your catalog yet'}
-                </p>
+              <div className="bg-white border border-[#E5E7EB] rounded-2xl p-10 text-center space-y-4">
+                <Package className="w-10 h-10 text-[#D1D5DB] mx-auto" />
+                <div className="space-y-1">
+                  <p className="text-sm font-bold text-[#1C1E21]">
+                    {catalogFilter === 'archived'
+                      ? isBn
+                        ? 'কোনো আর্কাইভ করা পণ্য নেই'
+                        : 'No archived items'
+                      : isBn
+                        ? 'আপনার শপে এখনো কোনো পণ্য নেই'
+                        : 'Your catalog is empty'}
+                  </p>
+                  {catalogFilter === 'active' && (
+                    <p className="text-xs text-[#6B7280]">
+                      {isBn
+                        ? 'প্রথম পণ্য যোগ করলেই তা সরাসরি Oriyelle.com-এ দেখা যাবে।'
+                        : 'Add your first product to start selling on Oriyelle.com.'}
+                    </p>
+                  )}
+                </div>
                 {catalogFilter === 'active' && (
                   <button
                     type="button"
                     onClick={() => navigate({view: 'product-new'})}
-                    className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#059669] text-white text-xs font-bold"
+                    className="inline-flex items-center justify-center gap-1.5 min-h-[46px] px-5 rounded-xl bg-[#059669] hover:bg-[#047857] text-white text-xs font-bold transition-colors"
                   >
                     <Plus className="w-4 h-4" />
-                    <span>{isBn ? 'প্রথম পণ্য যোগ করুন' : 'Add First Item'}</span>
+                    <span>
+                      {isBn
+                        ? '+ Add Your First Product'
+                        : 'Add Your First Product'}
+                    </span>
                   </button>
                 )}
               </div>
             ) : (
-              <div className="bg-white border border-gray-200 rounded-2xl divide-y divide-gray-100 overflow-hidden">
+              <div className="bg-white border border-[#E5E7EB] rounded-2xl divide-y divide-[#F3F4F6] overflow-hidden">
                 {filteredProducts.map((item) => {
                   const isAvailable = item.availability === 'Available';
                   const isArchived = item.publicationStatus === 'archived';
                   const thumb = item.images?.[0] || item.imageUrl;
+                  const discountPct = getDiscountPercent(
+                    item.price,
+                    item.originalPrice,
+                  );
+
                   return (
-                    <div key={item.id} className="p-3.5 sm:p-4 flex gap-3.5">
-                      <img
-                        src={thumb}
-                        alt={item.name}
-                        className="w-20 h-20 rounded-xl object-cover bg-gray-100 border border-gray-200 shrink-0"
-                      />
+                    <article
+                      key={item.id}
+                      className="p-3.5 sm:p-4 flex gap-3.5 items-start"
+                    >
+                      {thumb ? (
+                        <img
+                          src={thumb}
+                          alt={item.name}
+                          referrerPolicy="no-referrer"
+                          className={`w-20 h-20 rounded-xl object-cover bg-[#F3F4F6] border border-[#E5E7EB] shrink-0 ${
+                            !isAvailable || isArchived ? 'opacity-60' : ''
+                          }`}
+                        />
+                      ) : (
+                        <div className="w-20 h-20 rounded-xl bg-[#F3F4F6] border border-[#E5E7EB] flex items-center justify-center shrink-0">
+                          <Package className="w-6 h-6 text-[#9CA3AF]" />
+                        </div>
+                      )}
+
                       <div className="flex-1 min-w-0 space-y-1.5">
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
-                            <p className="text-sm font-bold text-[#1C1E21] truncate">
+                            <p className="text-sm font-bold text-[#1C1E21] line-clamp-1">
                               {item.name}
                             </p>
-                            <p className="text-[11px] text-gray-500 truncate">
+                            <p className="text-[11px] text-[#6B7280] truncate">
                               {isBn
                                 ? item.category
                                 : localizeCategory(item.category, 'en')}
-                              {item.images && item.images.length > 1
-                                ? ` · ${item.images.length} photos`
-                                : ''}
+                              {item.limitedStock && !isArchived && (
+                                <>
+                                  <span aria-hidden="true"> · </span>
+                                  <span className="font-semibold text-[#B45309]">
+                                    Limited Stock
+                                  </span>
+                                </>
+                              )}
+                              {item.sellerSponsoredFreeDelivery && !isArchived && (
+                                <>
+                                  <span aria-hidden="true"> · </span>
+                                  <span className="font-semibold text-[#059669]">
+                                    Free Delivery
+                                  </span>
+                                </>
+                              )}
                             </p>
                           </div>
-                          <p className="font-mono text-sm font-bold text-[#1C1E21] tabular-nums shrink-0">
-                            {formatBdt(item.price)}
-                          </p>
+
+                          {/* Instant In-Stock Toggle Switch */}
+                          {!isArchived && (
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={isAvailable}
+                              aria-label={
+                                isAvailable
+                                  ? `Mark ${item.name} Sold Out`
+                                  : `Mark ${item.name} In Stock`
+                              }
+                              disabled={busyId === item.id}
+                              onClick={() => void handleToggleStock(item)}
+                              className={`relative w-11 h-6 rounded-full transition-colors shrink-0 disabled:opacity-50 ${
+                                isAvailable ? 'bg-[#059669]' : 'bg-[#D1D5DB]'
+                              }`}
+                            >
+                              <span
+                                className={`block w-4 h-4 rounded-full bg-white shadow transform transition-transform ${
+                                  isAvailable ? 'translate-x-6' : 'translate-x-1'
+                                }`}
+                              />
+                            </button>
+                          )}
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-1.5">
+                        {/* Price + Regular Price + % OFF + Stock text */}
+                        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs">
+                          <span className="font-mono font-bold text-[#1C1E21] tabular-nums">
+                            {formatBdt(item.price)}
+                          </span>
+                          {discountPct > 0 && item.originalPrice && (
+                            <>
+                              <span className="font-mono text-[#6B7280] line-through tabular-nums">
+                                {formatBdt(item.originalPrice)}
+                              </span>
+                              <span className="font-mono font-bold text-[#DC2626] tabular-nums">
+                                {formatDiscountLabel(discountPct, lang)}
+                              </span>
+                            </>
+                          )}
+                          <span className="text-[#D1D5DB]" aria-hidden="true">
+                            ·
+                          </span>
                           <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                            className={`font-semibold ${
                               isArchived
-                                ? 'bg-gray-100 text-gray-600 border-gray-200'
+                                ? 'text-[#6B7280]'
                                 : isAvailable
-                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                  : 'bg-red-50 text-red-700 border-red-200'
+                                  ? 'text-[#059669]'
+                                  : 'text-[#DC2626]'
                             }`}
                           >
                             {isArchived
@@ -1027,33 +1256,17 @@ export function SellerPortal() {
                                 ? 'আর্কাইভড'
                                 : 'Archived'
                               : isAvailable
-                                ? 'Available'
+                                ? isBn
+                                  ? 'In Stock'
+                                  : 'In Stock'
                                 : 'Sold Out'}
                           </span>
-                          {item.sellerSponsoredFreeDelivery && (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
-                              {isBn ? 'ফ্রি ডেলিভারি' : 'Free Delivery'}
-                            </span>
-                          )}
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                        {/* Quick Controls: Edit & Delete */}
+                        <div className="flex items-center gap-2 pt-1">
                           {!isArchived ? (
                             <>
-                              <button
-                                type="button"
-                                disabled={busyId === item.id}
-                                onClick={() => void handleToggleStock(item)}
-                                className="min-h-[34px] px-3 rounded-lg border border-gray-300 text-[11px] font-semibold text-[#1C1E21] hover:bg-gray-50 disabled:opacity-50"
-                              >
-                                {isAvailable
-                                  ? isBn
-                                    ? 'Sold Out করুন'
-                                    : 'Mark Sold Out'
-                                  : isBn
-                                    ? 'Available করুন'
-                                    : 'Mark Available'}
-                              </button>
                               <button
                                 type="button"
                                 onClick={() => {
@@ -1063,18 +1276,18 @@ export function SellerPortal() {
                                     productId: item.id,
                                   });
                                 }}
-                                className="min-h-[34px] px-3 rounded-lg bg-[#1C1E21] text-white text-[11px] font-semibold inline-flex items-center gap-1"
+                                className="min-h-[38px] px-3.5 rounded-lg bg-[#1C1E21] hover:bg-black text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                               >
-                                <Edit3 className="w-3 h-3" />
+                                <Edit3 className="w-3.5 h-3.5" />
                                 <span>{isBn ? 'এডিট' : 'Edit'}</span>
                               </button>
                               <button
                                 type="button"
-                                onClick={() => setConfirmArchive(item)}
-                                className="min-h-[34px] px-2.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 text-[11px] font-semibold inline-flex items-center gap-1"
+                                onClick={() => setConfirmDelete(item)}
+                                className="min-h-[38px] px-3 rounded-lg border border-[#FECACA] text-[#DC2626] hover:bg-[#FEF2F2] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                               >
-                                <Archive className="w-3 h-3" />
-                                <span>{isBn ? 'আর্কাইভ' : 'Archive'}</span>
+                                <Trash2 className="w-3.5 h-3.5" />
+                                <span>{isBn ? 'মুছুন' : 'Delete'}</span>
                               </button>
                             </>
                           ) : (
@@ -1082,15 +1295,17 @@ export function SellerPortal() {
                               type="button"
                               disabled={busyId === item.id}
                               onClick={() => void handleRestoreProduct(item)}
-                              className="min-h-[34px] px-3 rounded-lg bg-[#059669] text-white text-[11px] font-semibold inline-flex items-center gap-1"
+                              className="min-h-[38px] px-3.5 rounded-lg bg-[#059669] hover:bg-[#047857] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                             >
-                              <RotateCcw className="w-3 h-3" />
-                              <span>{isBn ? 'আবার চালু করুন' : 'Restore'}</span>
+                              <RotateCcw className="w-3.5 h-3.5" />
+                              <span>
+                                {isBn ? 'আবার চালু করুন' : 'Restore'}
+                              </span>
                             </button>
                           )}
                         </div>
                       </div>
-                    </div>
+                    </article>
                   );
                 })}
               </div>
@@ -1098,16 +1313,19 @@ export function SellerPortal() {
           </div>
         )}
 
-        {/* 3. PRODUCT UPLOAD / EDIT */}
+        {/* ════════════════════════════════════════════════════════════════
+            3. ADD / EDIT ITEM (Floating + Button)
+           ════════════════════════════════════════════════════════════════ */}
         {(route.view === 'product-new' || route.view === 'product-edit') && (
           <SellerProductForm
             lang={lang}
+            shopName={seller.shopName}
             commissionRate={commissionRate}
             categories={categories}
             editingProduct={
               route.view === 'product-edit' ? editingProduct : null
             }
-            onCancel={() => navigate({view: 'products'})}
+            onCancel={() => navigate({view: 'shop'})}
             onSaved={(saved, isNew) => {
               setProducts((prev) =>
                 isNew
@@ -1119,219 +1337,125 @@ export function SellerPortal() {
                 isNew
                   ? isBn
                     ? 'পণ্য সফলভাবে স্টোরে পাবলিশ হয়েছে!'
-                    : 'Item published to Oriyelle.com!'
+                    : 'Published to Oriyelle.com!'
                   : isBn
                     ? 'পণ্যের পরিবর্তন সেভ হয়েছে!'
                     : 'Changes saved!',
               );
-              navigate({view: 'products'});
+              navigate({view: 'shop'});
             }}
           />
         )}
 
-        {/* 4. MY ORDERS */}
-        {route.view === 'orders' && (
+        {/* ════════════════════════════════════════════════════════════════
+            4. TRANSACTION LEDGER (/seller/ledger)
+           ════════════════════════════════════════════════════════════════ */}
+        {route.view === 'ledger' && (
           <div className="space-y-4">
-            <div>
-              <h1 className="text-lg font-bold text-[#1C1E21]">
-                {isBn ? 'আমার অর্ডার' : 'My Orders'}
-              </h1>
-              <p className="text-xs text-gray-500">
-                {isBn
-                  ? 'শুধুমাত্র আপনার দোকানের অর্ডার আইটেমগুলোই এখানে দেখাচ্ছে'
-                  : 'Strictly isolated order items belonging to your shop'}
-              </p>
-            </div>
-
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
-              {[
-                'ALL',
-                'Pending',
-                'Packed',
-                'Handed to Rider',
-                'Delivered',
-              ].map((st) => (
-                <button
-                  key={st}
-                  type="button"
-                  onClick={() => setOrderFilter(st)}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 border transition-colors ${
-                    orderFilter === st
-                      ? 'bg-[#1C1E21] text-white border-[#1C1E21]'
-                      : 'bg-white text-gray-600 border-gray-200'
-                  }`}
-                >
-                  {st === 'ALL'
-                    ? isBn
-                      ? 'সব'
-                      : 'All'
-                    : st}
-                </button>
-              ))}
-            </div>
-
-            {filteredOrders.length === 0 ? (
-              <div className="bg-white border border-gray-200 rounded-2xl p-10 text-center space-y-2">
-                <ShoppingBag className="w-10 h-10 text-gray-300 mx-auto" />
-                <p className="text-sm font-semibold text-gray-700">
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => navigate({view: 'shop'})}
+                aria-label="Back to My Shop"
+                className="min-w-[44px] min-h-[44px] rounded-xl bg-white border border-[#E5E7EB] flex items-center justify-center text-[#1C1E21]"
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </button>
+              <div>
+                <h1 className="text-base font-extrabold text-[#1C1E21]">
+                  {isBn ? 'লেনদেন লেজার' : 'Transaction Ledger'}
+                </h1>
+                <p className="text-xs text-[#6B7280]">
                   {isBn
-                    ? 'এই তালিকায় কোনো অর্ডার নেই'
-                    : 'No orders in this filter'}
+                    ? 'সার্ভার-ভিত্তিক রিড-অনলি আর্থিক বিবরণী'
+                    : 'Read-only backend-verified earnings statement'}
                 </p>
               </div>
+            </div>
+
+            {orderItems.length === 0 && transactions.length === 0 ? (
+              <div className="bg-white border border-[#E5E7EB] rounded-2xl p-10 text-center text-xs text-[#6B7280]">
+                {isBn
+                  ? 'এখনো কোনো লেনদেন রেকর্ড হয়নি।'
+                  : 'No financial transactions recorded yet.'}
+              </div>
             ) : (
-              <div className="space-y-3.5">
-                {filteredOrders.map((item) => {
-                  const nextStatus = NEXT_STATUS_MAP[item.fulfillmentStatus];
+              <div className="space-y-3">
+                {orderItems.map((oi) => {
                   const netAfterSubsidy = Math.max(
                     0,
-                    item.netPayable - item.sellerDeliverySubsidy,
+                    oi.netPayable - oi.sellerDeliverySubsidy,
                   );
                   return (
                     <div
-                      key={item.id}
-                      className="bg-white border border-gray-200 rounded-2xl p-4 space-y-3"
+                      key={oi.id}
+                      className="bg-white border border-[#E5E7EB] rounded-2xl p-4 space-y-2.5 text-xs"
                     >
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <p className="font-mono text-xs font-bold text-[#1C1E21]">
-                            {item.orderNumber}
+                      <div className="flex items-start justify-between gap-2 border-b border-[#F3F4F6] pb-2">
+                        <div className="min-w-0">
+                          <p className="font-mono font-bold text-[#1C1E21] truncate">
+                            {oi.orderNumber}
                           </p>
-                          <p className="text-[11px] text-gray-500">
-                            {formatDateTime(item.createdAt)}
+                          <p className="text-[11px] text-[#6B7280] font-mono truncate">
+                            TXN: {oi.id.slice(0, 10).toUpperCase()}
+                            <span aria-hidden="true"> · </span>
+                            {formatDateShort(oi.createdAt)}
                           </p>
                         </div>
                         <span
-                          className={`px-2.5 py-1 rounded-full text-[10px] font-bold border ${getStatusBadgeClass(
-                            item.fulfillmentStatus,
-                          )}`}
+                          className={`font-bold uppercase text-[11px] whitespace-nowrap ${
+                            oi.settlementStatus === 'paid'
+                              ? 'text-[#059669]'
+                              : oi.fulfillmentStatus === 'Cancelled'
+                                ? 'text-[#DC2626]'
+                                : 'text-[#B45309]'
+                          }`}
                         >
-                          {getStatusLabel(item.fulfillmentStatus, isBn)}
+                          {oi.fulfillmentStatus === 'Cancelled'
+                            ? 'Cancelled'
+                            : oi.settlementStatus}
                         </span>
                       </div>
 
-                      <div className="flex gap-3 items-start">
-                        <img
-                          src={item.productImageUrl}
-                          alt={item.productName}
-                          className="w-16 h-16 rounded-xl object-cover bg-gray-100 border border-gray-200 shrink-0"
-                        />
-                        <div className="min-w-0 flex-1 space-y-1">
-                          <p className="text-sm font-bold text-[#1C1E21]">
-                            {item.productName}
-                          </p>
-                          <p className="text-xs text-gray-600">
-                            Qty: <strong>{item.quantity}</strong> ×{' '}
-                            {formatBdt(item.unitPrice)}
-                            {item.selectedSize ? ` · ${item.selectedSize}` : ''}
-                            {item.selectedColor
-                              ? ` · ${item.selectedColor}`
-                              : ''}
-                          </p>
-                          <p className="text-[11px] text-gray-500">
-                            {item.customerName} ({item.customerPhone}) —{' '}
-                            {item.customerAddress}
-                          </p>
-                        </div>
-                      </div>
+                      <div className="grid grid-cols-2 gap-y-1.5 text-[12px]">
+                        <span className="text-[#6B7280]">
+                          {isBn ? 'বিক্রয় মূল্য' : 'Product Sales'}
+                        </span>
+                        <span className="text-right font-mono font-semibold tabular-nums text-[#1C1E21]">
+                          {formatBdt(oi.grossAmount)}
+                        </span>
 
-                      {/* Financial Snapshot Breakdown */}
-                      <div className="rounded-xl bg-[#F6F7F8] border border-gray-200 p-3 text-xs space-y-1">
-                        <div className="flex justify-between">
-                          <span className="text-gray-600">
-                            {isBn ? 'গ্রস বিক্রয়' : 'Gross Sale'}
-                          </span>
-                          <span className="font-mono font-semibold tabular-nums">
-                            {formatBdt(item.grossAmount)}
-                          </span>
-                        </div>
-                        <div className="flex justify-between text-red-700">
-                          <span>
-                            {isBn
-                              ? `কমিশন (${Math.round(
-                                  item.commissionRateSnapshot * 100,
-                                )}% স্ন্যাপশট)`
-                              : `Commission (${Math.round(
-                                  item.commissionRateSnapshot * 100,
-                                )}% snapshot)`}
-                          </span>
-                          <span className="font-mono font-semibold tabular-nums">
-                            -{formatBdt(item.commissionAmount)}
-                          </span>
-                        </div>
-                        {item.sellerDeliverySubsidy > 0 && (
-                          <div className="flex justify-between text-blue-700">
-                            <span>
+                        <span className="text-[#6B7280]">
+                          {isBn
+                            ? `কমিশন (${Math.round(oi.commissionRateSnapshot * 100)}%)`
+                            : `Commission (${Math.round(oi.commissionRateSnapshot * 100)}%)`}
+                        </span>
+                        <span className="text-right font-mono font-semibold tabular-nums text-[#B91C1C]">
+                          -{formatBdt(oi.commissionAmount)}
+                        </span>
+
+                        {oi.sellerDeliverySubsidy > 0 && (
+                          <>
+                            <span className="text-[#6B7280]">
                               {isBn
-                                ? 'সেলার ফ্রি ডেলিভারি ভর্তুকি'
-                                : 'Seller Delivery Subsidy'}
+                                ? 'সেলার ডেলিভারি ছাড়'
+                                : 'Seller Delivery Discount'}
                             </span>
-                            <span className="font-mono font-semibold tabular-nums">
-                              -{formatBdt(item.sellerDeliverySubsidy)}
+                            <span className="text-right font-mono font-semibold tabular-nums text-[#B45309]">
+                              -{formatBdt(oi.sellerDeliverySubsidy)}
                             </span>
-                          </div>
+                          </>
                         )}
-                        <div className="flex justify-between pt-1.5 border-t border-gray-200 font-bold text-[#065F46]">
-                          <span>
-                            {isBn ? 'আপনার নেট আয়' : 'Your Net Earning'}
-                          </span>
-                          <span className="font-mono tabular-nums">
-                            {formatBdt(netAfterSubsidy)}
-                          </span>
-                        </div>
-                        <div className="flex flex-wrap justify-between gap-2 text-[10px] text-gray-500 pt-1">
-                          <span>
-                            COD:{' '}
-                            {item.paymentStatus === 'cod_confirmed'
-                              ? isBn
-                                ? 'নিশ্চিত'
-                                : 'Confirmed by Admin'
-                              : isBn
-                                ? 'সংগ্রহ বাকি'
-                                : 'Pending Collection'}
-                          </span>
-                          <span>
-                            Settlement:{' '}
-                            <strong>{item.settlementStatus.toUpperCase()}</strong>
-                          </span>
-                        </div>
+
+                        <span className="font-bold text-[#065F46] pt-1.5 border-t border-[#F3F4F6]">
+                          {isBn ? 'নেট প্রাপ্য' : 'Net Payable'}
+                        </span>
+                        <span className="text-right font-mono font-bold tabular-nums text-[#065F46] pt-1.5 border-t border-[#F3F4F6]">
+                          {oi.fulfillmentStatus === 'Cancelled'
+                            ? formatBdt(0)
+                            : formatBdt(netAfterSubsidy)}
+                        </span>
                       </div>
-
-                      {/* Timestamped History */}
-                      {item.statusHistory.length > 0 && (
-                        <div className="flex flex-wrap gap-1.5 text-[10px] text-gray-500">
-                          {item.statusHistory.map((h, i) => (
-                            <span
-                              key={`${h.status}-${i}`}
-                              className="px-2 py-0.5 rounded bg-gray-100 border border-gray-200"
-                            >
-                              {h.status} · {formatDateTime(h.at)}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-
-                      {nextStatus && (
-                        <button
-                          type="button"
-                          disabled={busyId === item.id}
-                          onClick={() =>
-                            void handleAdvanceOrderStatus(item, nextStatus)
-                          }
-                          className="w-full min-h-[44px] rounded-xl bg-[#059669] hover:bg-[#047857] text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
-                        >
-                          {busyId === item.id ? (
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                          ) : (
-                            <CheckCircle2 className="w-4 h-4" />
-                          )}
-                          <span>
-                            {isBn
-                              ? `পরবর্তী ধাপে নিন: ${nextStatus}`
-                              : `Advance to: ${nextStatus}`}
-                          </span>
-                        </button>
-                      )}
                     </div>
                   );
                 })}
@@ -1340,31 +1464,36 @@ export function SellerPortal() {
           </div>
         )}
 
-        {/* 5. ACCOUNT & FULL TRANSACTIONS LEDGER */}
-        {route.view === 'account' && (
-          <div className="space-y-5">
-            <h1 className="text-lg font-bold text-[#1C1E21]">
-              {isBn ? 'অ্যাকাউন্ট ও লেনদেন' : 'Account & Ledger'}
-            </h1>
+        {/* ════════════════════════════════════════════════════════════════
+            5. SHOP PROFILE (/seller/profile)
+           ════════════════════════════════════════════════════════════════ */}
+        {route.view === 'profile' && (
+          <div className="space-y-4">
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => navigate({view: 'shop'})}
+                aria-label="Back to My Shop"
+                className="min-w-[44px] min-h-[44px] rounded-xl bg-white border border-[#E5E7EB] flex items-center justify-center text-[#1C1E21]"
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </button>
+              <div>
+                <h1 className="text-base font-extrabold text-[#1C1E21]">
+                  {isBn ? 'শপ প্রোফাইল' : 'Shop Profile'}
+                </h1>
+                <p className="text-xs text-[#6B7280]">
+                  {isBn
+                    ? 'আপনার দোকানের তথ্য ও পিকআপ ঠিকানা'
+                    : 'Manage your shop details and pickup location'}
+                </p>
+              </div>
+            </div>
 
             <form
               onSubmit={handleSaveProfile}
-              className="bg-white border border-gray-200 rounded-2xl p-4 sm:p-5 space-y-4"
+              className="bg-white border border-[#E5E7EB] rounded-2xl p-5 space-y-4"
             >
-              <div className="flex items-center justify-between gap-2 pb-2 border-b border-gray-100">
-                <div>
-                  <p className="text-sm font-bold text-[#1C1E21]">
-                    {isBn ? 'শপ প্রোফাইল ও পিকআপ লোকেশন' : 'Shop Profile & Pickup'}
-                  </p>
-                  <p className="text-xs text-gray-500 font-mono">
-                    ID: {seller.sellerId} · {seller.phone}
-                  </p>
-                </div>
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 uppercase">
-                  {seller.accountStatus}
-                </span>
-              </div>
-
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div className="space-y-1">
                   <label className="block text-xs font-semibold text-[#1C1E21]">
@@ -1375,7 +1504,7 @@ export function SellerPortal() {
                     required
                     value={accShopName}
                     onChange={(e) => setAccShopName(e.target.value)}
-                    className="w-full min-h-[42px] px-3 text-sm border border-gray-300 rounded-xl focus:border-[#059669] focus:outline-none"
+                    className="w-full min-h-[46px] px-3.5 text-sm border border-[#D1D5DB] rounded-xl focus:border-[#059669] focus:outline-none"
                   />
                 </div>
                 <div className="space-y-1">
@@ -1387,16 +1516,68 @@ export function SellerPortal() {
                     required
                     value={accOwnerName}
                     onChange={(e) => setAccOwnerName(e.target.value)}
-                    className="w-full min-h-[42px] px-3 text-sm border border-gray-300 rounded-xl focus:border-[#059669] focus:outline-none"
+                    className="w-full min-h-[46px] px-3.5 text-sm border border-[#D1D5DB] rounded-xl focus:border-[#059669] focus:outline-none"
                   />
                 </div>
               </div>
 
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-[#1C1E21] flex items-center gap-1.5">
+                  <Phone className="w-3.5 h-3.5 text-[#6B7280]" />
+                  <span>
+                    {isBn ? 'WhatsApp মোবাইল নম্বর (১১ ডিজিট)' : 'WhatsApp Mobile Number (11 digits)'}
+                  </span>
+                </label>
+                <input
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={14}
+                  required
+                  value={accPhone}
+                  onChange={(e) => setAccPhone(e.target.value)}
+                  className="w-full min-h-[46px] px-3.5 text-sm font-mono border border-[#D1D5DB] rounded-xl focus:border-[#059669] focus:outline-none"
+                />
+                {phoneChanged && (
+                  <div className="rounded-xl bg-[#FFFBEB] border border-[#FDE68A] p-3 space-y-2 mt-2">
+                    <p className="text-[11px] font-semibold text-[#92400E]">
+                      {isBn
+                        ? 'নিরাপত্তার জন্য মোবাইল নম্বর পরিবর্তনে আপনার বর্তমান PIN / পাসওয়ার্ড দিন।'
+                        : 'For security, enter your current PIN or password to update your WhatsApp number.'}
+                    </p>
+                    <div className="relative">
+                      <Lock className="w-4 h-4 text-[#92400E] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type={showCurrentPin ? 'text' : 'password'}
+                        required
+                        value={accCurrentPin}
+                        onChange={(e) => setAccCurrentPin(e.target.value)}
+                        placeholder={
+                          isBn ? 'বর্তমান PIN / পাসওয়ার্ড' : 'Current PIN / Password'
+                        }
+                        className="w-full min-h-[44px] pl-9 pr-11 text-sm bg-white border border-[#FCD34D] rounded-xl focus:border-[#059669] focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowCurrentPin((v) => !v)}
+                        aria-label="Toggle PIN visibility"
+                        className="absolute right-1 top-1/2 -translate-y-1/2 min-w-[40px] min-h-[40px] flex items-center justify-center text-[#92400E]"
+                      >
+                        {showCurrentPin ? (
+                          <EyeOff className="w-4 h-4" />
+                        ) : (
+                          <Eye className="w-4 h-4" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
               <div className="space-y-2">
-                <label className="block text-xs font-semibold text-[#1C1E21] flex items-center gap-1">
+                <label className="block text-xs font-semibold text-[#1C1E21] flex items-center gap-1.5">
                   <MapPin className="w-3.5 h-3.5 text-[#059669]" />
                   <span>
-                    {isBn ? 'শপ পিকআপ লোকেশন (গাজীপুর)' : 'Shop Pickup Location'}
+                    {isBn ? 'শপ পিকআপ লোকেশন' : 'Shop Pickup Location'}
                   </span>
                 </label>
                 <div className="grid grid-cols-2 gap-2">
@@ -1408,7 +1589,7 @@ export function SellerPortal() {
                       const m = district.thanas.find((t) => t.id === next);
                       if (m?.unions[0]) setAccUnionId(m.unions[0].id);
                     }}
-                    className="min-h-[42px] px-2.5 text-xs border border-gray-300 rounded-xl bg-white"
+                    className="min-h-[44px] px-2.5 text-xs border border-[#D1D5DB] rounded-xl bg-white"
                   >
                     {district.thanas.map((t) => (
                       <option key={t.id} value={t.id}>
@@ -1419,7 +1600,7 @@ export function SellerPortal() {
                   <select
                     value={accUnionId}
                     onChange={(e) => setAccUnionId(e.target.value)}
-                    className="min-h-[42px] px-2.5 text-xs border border-gray-300 rounded-xl bg-white"
+                    className="min-h-[44px] px-2.5 text-xs border border-[#D1D5DB] rounded-xl bg-white"
                   >
                     {selectedThana.unions.map((u) => (
                       <option key={u.id} value={u.id}>
@@ -1432,75 +1613,26 @@ export function SellerPortal() {
                   type="text"
                   value={accPickupLabel}
                   onChange={(e) => setAccPickupLabel(e.target.value)}
-                  className="w-full min-h-[42px] px-3 text-sm border border-gray-300 rounded-xl focus:border-[#059669] focus:outline-none"
+                  className="w-full min-h-[46px] px-3.5 text-sm border border-[#D1D5DB] rounded-xl focus:border-[#059669] focus:outline-none"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={savingProfile}
-                className="min-h-[44px] px-5 rounded-xl bg-[#1C1E21] hover:bg-black text-white text-xs font-bold inline-flex items-center gap-2 disabled:opacity-60"
+                className="w-full sm:w-auto min-h-[46px] px-6 rounded-xl bg-[#059669] hover:bg-[#047857] text-white text-sm font-bold inline-flex items-center justify-center gap-2 disabled:opacity-60 transition-colors"
               >
                 {savingProfile && <Loader2 className="w-4 h-4 animate-spin" />}
-                <span>{isBn ? 'প্রোফাইল সেভ করুন' : 'Save Profile'}</span>
+                <span>{isBn ? 'পরিবর্তন সেভ করুন' : 'Save Changes'}</span>
               </button>
             </form>
-
-            {/* Full Financial Transactions Ledger */}
-            <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden">
-              <div className="px-4 py-3 border-b border-gray-100">
-                <h2 className="text-sm font-bold text-[#1C1E21]">
-                  {isBn ? 'সম্পূর্ণ লেনদেন লেজার' : 'Transactions Ledger'}
-                </h2>
-                <p className="text-[11px] text-gray-500">
-                  {isBn
-                    ? 'বিক্রি, কমিশন, ফ্রি ডেলিভারি ভর্তুকি, সেটেলমেন্ট ও বাতিল অ্যাডজাস্টমেন্ট'
-                    : 'Sales, commissions, delivery subsidies, settlements & adjustments'}
-                </p>
-              </div>
-              {transactions.length === 0 ? (
-                <p className="p-6 text-center text-xs text-gray-500">
-                  {isBn ? 'কোনো লেনদেন নেই।' : 'No transactions yet.'}
-                </p>
-              ) : (
-                <div className="divide-y divide-gray-100">
-                  {transactions.map((tx) => (
-                    <div
-                      key={tx.id}
-                      className="px-4 py-3 flex items-center justify-between gap-3 text-xs"
-                    >
-                      <div className="min-w-0">
-                        <p className="font-semibold text-[#1C1E21] truncate">
-                          {tx.note || tx.type}
-                        </p>
-                        <p className="text-[10px] text-gray-500 font-mono">
-                          {tx.orderNumber} · {tx.type} ·{' '}
-                          {tx.settlementStatus.toUpperCase()} ·{' '}
-                          {formatDateTime(tx.createdAt)}
-                        </p>
-                      </div>
-                      <span
-                        className={`font-mono font-bold tabular-nums shrink-0 ${
-                          tx.direction === 'debit'
-                            ? 'text-red-600'
-                            : 'text-[#059669]'
-                        }`}
-                      >
-                        {tx.direction === 'debit' ? '-' : '+'}
-                        {formatBdt(tx.amount)}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
 
             <SellerPWAInstallButton lang={lang} />
 
             <button
               type="button"
               onClick={() => void handleLogout()}
-              className="w-full min-h-[46px] rounded-xl border border-red-200 bg-white hover:bg-red-50 text-red-600 text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors"
+              className="w-full min-h-[48px] rounded-xl border border-[#FECACA] bg-white hover:bg-[#FEF2F2] text-[#DC2626] text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors"
             >
               <LogOut className="w-4 h-4" />
               <span>{isBn ? 'লগআউট করুন' : 'Log Out'}</span>
@@ -1509,104 +1641,80 @@ export function SellerPortal() {
         )}
       </main>
 
-      {/* Confirm Soft-Delete / Archive Modal */}
-      {confirmArchive && (
+      {/* Order Details Modal / Bottom Sheet */}
+      {selectedOrderItem && (
+        <SellerOrderDetailModal
+          orderItem={selectedOrderItem}
+          lang={lang}
+          busy={busyId === selectedOrderItem.id}
+          nextStatus={NEXT_STATUS_MAP[selectedOrderItem.fulfillmentStatus]}
+          onClose={() => setSelectedOrderItem(null)}
+          onAdvance={(item, nextStatus) =>
+            void handleAdvanceOrderStatus(item, nextStatus)
+          }
+        />
+      )}
+
+      {/* Safe Delete / Archive Confirmation Dialog */}
+      {confirmDelete && (
         <div
           role="dialog"
           aria-modal="true"
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
         >
           <div className="w-full max-w-sm bg-white rounded-2xl p-5 space-y-4 shadow-2xl">
-            <h2 className="text-base font-bold text-[#1C1E21]">
-              {isBn ? 'পণ্যটি আর্কাইভ করবেন?' : 'Archive this item?'}
+            <h2 className="text-base font-extrabold text-[#1C1E21]">
+              {isBn ? 'পণ্যটি মুছে ফেলবেন?' : 'Delete this product?'}
             </h2>
-            <p className="text-xs text-gray-600 leading-relaxed">
+            <p className="text-xs text-[#6B7280] leading-relaxed">
               {isBn
-                ? `"${confirmArchive.name}" স্টোর থেকে সরে যাবে, তবে আপনার পুরোনো অর্ডার ও আয়ের হিসাব সম্পূর্ণ নিরাপদ থাকবে।`
-                : `"${confirmArchive.name}" will be hidden from the store. All past order and earnings records remain preserved.`}
+                ? `"${confirmDelete.name}" স্টোর থেকে সরে যাবে, তবে আপনার পুরোনো অর্ডার ও লেনদেন হিস্টোরি সম্পূর্ণ নিরাপদ থাকবে।`
+                : `"${confirmDelete.name}" will be safely archived and removed from the storefront. Historical orders remain intact.`}
             </p>
             <div className="flex items-center gap-2.5">
               <button
                 type="button"
-                onClick={() => setConfirmArchive(null)}
-                className="flex-1 min-h-[42px] rounded-xl border border-gray-300 text-xs font-semibold text-gray-700"
+                onClick={() => setConfirmDelete(null)}
+                className="flex-1 min-h-[44px] rounded-xl border border-[#D1D5DB] text-xs font-semibold text-[#374151]"
               >
                 {isBn ? 'না' : 'Cancel'}
               </button>
               <button
                 type="button"
-                disabled={busyId === confirmArchive.id}
-                onClick={() => void handleArchiveProduct(confirmArchive)}
-                className="flex-1 min-h-[42px] rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold"
+                disabled={busyId === confirmDelete.id}
+                onClick={() => void handleDeleteProduct(confirmDelete)}
+                className="flex-1 min-h-[44px] rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5"
               >
-                {isBn ? 'হ্যাঁ, আর্কাইভ করুন' : 'Archive Item'}
+                {busyId === confirmDelete.id && (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                )}
+                <span>{isBn ? 'হ্যাঁ, মুছুন' : 'Delete'}</span>
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Non-blocking Toast */}
+      {/* Subtle Toast Notification */}
       {toast && (
         <div
           role="status"
-          className="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 bg-[#1C1E21] text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xl whitespace-nowrap"
+          className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 bg-[#1C1E21] text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xl whitespace-nowrap"
         >
           {toast}
         </div>
       )}
 
-      {/* Fixed 4-Tab Mobile Bottom Navigation */}
-      {!hideBottomNav && (
-        <nav
-          aria-label="Seller Portal Navigation"
-          className="fixed bottom-0 left-0 right-0 z-30 bg-white border-t border-gray-200 pb-[env(safe-area-inset-bottom)]"
-        >
-          <div className="max-w-4xl mx-auto grid grid-cols-4 h-16">
-            {[
-              {
-                id: 'dashboard' as const,
-                label: isBn ? 'ড্যাশবোর্ড' : 'Dashboard',
-                icon: LayoutDashboard,
-                action: () => navigate({view: 'dashboard'}),
-              },
-              {
-                id: 'products' as const,
-                label: isBn ? 'ক্যাটালগ' : 'My Catalog',
-                icon: Package,
-                action: () => navigate({view: 'products'}),
-              },
-              {
-                id: 'orders' as const,
-                label: isBn ? 'অর্ডার' : 'My Orders',
-                icon: ShoppingBag,
-                action: () => navigate({view: 'orders'}),
-              },
-              {
-                id: 'account' as const,
-                label: isBn ? 'অ্যাকাউন্ট' : 'Account',
-                icon: User,
-                action: () => navigate({view: 'account'}),
-              },
-            ].map((tab) => {
-              const Icon = tab.icon;
-              const active = activeNavTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={tab.action}
-                  className={`flex flex-col items-center justify-center gap-1 text-[10px] font-semibold transition-colors ${
-                    active ? 'text-[#059669]' : 'text-gray-500 hover:text-[#1C1E21]'
-                  }`}
-                >
-                  <Icon className="w-5 h-5" strokeWidth={active ? 2.4 : 1.8} />
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </nav>
+      {/* TikTok-Style Three-Button Bottom Navigation (centered dock on desktop) */}
+      {!hideBottomDock && (
+        <SellerBottomDock
+          activeTab={activeDockTab}
+          pendingCount={pendingCount}
+          lang={lang}
+          onGoHome={() => navigate({view: 'dashboard'})}
+          onCreateItem={() => navigate({view: 'product-new'})}
+          onGoShop={() => navigate({view: 'shop'})}
+        />
       )}
     </div>
   );

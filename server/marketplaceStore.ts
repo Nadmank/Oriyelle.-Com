@@ -144,6 +144,8 @@ export interface SellerProductRecord {
   stockStatus: 'Available' | 'Sold Out';
   publicationStatus: 'active' | 'archived';
   sellerSponsoredFreeDelivery: boolean;
+  limitedStock: boolean;
+  customSizeNote?: string;
   collectionTag?: 'new' | 'best' | 'limited';
   createdAt: string;
   updatedAt?: string;
@@ -270,6 +272,48 @@ export function isAllowedProductImageUrl(url: string): boolean {
 
 export function roundMoney(value: number): number {
   return Math.round(Number.isFinite(value) ? value : 0);
+}
+
+// Integer-paisa arithmetic helpers to avoid floating-point drift on monetary values
+export function toPaisa(taka: number): number {
+  return Math.round((Number.isFinite(taka) ? taka : 0) * 100);
+}
+
+export function roundTakaFromPaisa(paisa: number): number {
+  return Math.round((Number.isFinite(paisa) ? paisa : 0) / 100);
+}
+
+export function rateToBps(rate: number): number {
+  const safe = Number.isFinite(rate) ? rate : DEFAULT_COMMISSION_RATE;
+  return Math.round(Math.min(MAX_COMMISSION_RATE, Math.max(MIN_COMMISSION_RATE, safe)) * 10000);
+}
+
+export function computeOrderMoneyFromPaisa(
+  unitPriceTaka: number,
+  quantity: number,
+  rate: number,
+): {grossAmount: number; commissionAmount: number; netPayable: number} {
+  const qty = Math.max(1, Math.round(Number.isFinite(quantity) ? quantity : 1));
+  const unitPaisa = Math.max(0, toPaisa(unitPriceTaka));
+  const grossPaisa = unitPaisa * qty;
+  const bps = rateToBps(rate);
+  const commissionPaisa = Math.round((grossPaisa * bps) / 10000);
+  const netPaisa = Math.max(0, grossPaisa - commissionPaisa);
+  return {
+    grossAmount: roundTakaFromPaisa(grossPaisa),
+    commissionAmount: roundTakaFromPaisa(commissionPaisa),
+    netPayable: roundTakaFromPaisa(netPaisa),
+  };
+}
+
+/**
+ * Supports BOTH quick 4-digit numeric PINs (new mobile-first default)
+ * and legacy/existing 6+ character passwords so no existing seller is locked out.
+ */
+export function isValidSellerSecret(secret: string): boolean {
+  const trimmed = secret.trim();
+  if (/^\d{4}$/.test(trimmed)) return true;
+  return trimmed.length >= 6;
 }
 
 // =========================================================================
@@ -664,14 +708,17 @@ export async function registerSellerAccount(input: {
   pickupCoords?: GeoCoords;
   pickupLocationSelection?: LocationSelection;
   password: string;
-  confirmPassword: string;
+  confirmPassword?: string;
 }): Promise<SellerPublicProfile> {
   const shopName = input.shopName.trim().slice(0, 80);
   const ownerName = input.ownerName.trim().slice(0, 80);
   const normalizedPhone = normalizeBdPhone(input.phone);
   const pickupLocationLabel = input.pickupLocationLabel.trim().slice(0, 160);
-  const password = input.password;
-  const confirmPassword = input.confirmPassword;
+  const password = input.password.trim();
+  const confirmPassword =
+    typeof input.confirmPassword === 'string' && input.confirmPassword.length > 0
+      ? input.confirmPassword.trim()
+      : password;
 
   if (!shopName) {
     throw new Error('শপের নাম লিখুন। / Please enter your shop name.');
@@ -689,14 +736,14 @@ export async function registerSellerAccount(input: {
       'শপ পিকআপ লোকেশন দিন। / Please enter your shop pickup location.',
     );
   }
-  if (!password || password.length < 6) {
+  if (!isValidSellerSecret(password)) {
     throw new Error(
-      'পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে। / Password must be at least 6 characters.',
+      'সঠিক ৪ ডিজিটের PIN (অথবা কমপক্ষে ৬ অক্ষরের পাসওয়ার্ড) দিন। / Enter a 4-digit PIN or a 6+ character password.',
     );
   }
   if (password !== confirmPassword) {
     throw new Error(
-      'পাসওয়ার্ড ও কনফার্ম পাসওয়ার্ড মেলেনি। / Passwords do not match.',
+      'PIN/পাসওয়ার্ড এবং কনফার্ম PIN মেলেনি। / PIN or password does not match.',
     );
   }
 
@@ -835,19 +882,79 @@ export async function updateSellerProfile(
   input: {
     shopName?: string;
     ownerName?: string;
+    phone?: string;
+    currentPin?: string;
     pickupLocationLabel?: string;
     pickupCoords?: GeoCoords;
     pickupLocationSelection?: LocationSelection;
   },
 ): Promise<SellerPublicProfile> {
-  const existing = await getSellerProfileById(sellerId);
-  if (!existing) {
+  const docRef = doc(db, SELLERS_COLLECTION, sellerId);
+  const snap = await getDoc(docRef);
+  if (!snap.exists()) {
     throw new Error('সেলার অ্যাকাউন্ট পাওয়া যায়নি। / Seller account not found.');
   }
+  const rawData = snap.data() as Record<string, unknown>;
+  const existing = mapSellerDoc(snap.id, rawData);
 
   const patch: Record<string, unknown> = {
     updatedAt: new Date().toISOString(),
   };
+
+  // Sensitive change: Updating WhatsApp login number requires current PIN/password verification
+  if (typeof input.phone === 'string' && input.phone.trim()) {
+    const nextPhone = normalizeBdPhone(input.phone);
+    if (!isValidBdPhone(nextPhone)) {
+      throw new Error(
+        'সঠিক ১১ ডিজিটের WhatsApp মোবাইল নম্বর দিন (01XXXXXXXXX)। / Enter a valid 11-digit mobile number.',
+      );
+    }
+    if (nextPhone !== existing.phone) {
+      const providedPin =
+        typeof input.currentPin === 'string' ? input.currentPin.trim() : '';
+      if (!providedPin) {
+        throw new Error(
+          'মোবাইল নম্বর পরিবর্তন করতে বর্তমান PIN / পাসওয়ার্ড দিন। / Enter your current PIN/password to change your mobile number.',
+        );
+      }
+
+      const passwordHash =
+        typeof rawData.passwordHash === 'string' ? rawData.passwordHash : '';
+      let verified = false;
+      if (passwordHash) {
+        verified = await verifyPassword(providedPin, passwordHash);
+      } else {
+        const legacyPin =
+          typeof rawData.pin === 'string' ? rawData.pin.trim() : '';
+        if (legacyPin) {
+          const a = Buffer.from(providedPin, 'utf8');
+          const b = Buffer.from(legacyPin, 'utf8');
+          verified = a.length === b.length && crypto.timingSafeEqual(a, b);
+        }
+      }
+      if (!verified) {
+        throw new Error(
+          'বর্তমান PIN / পাসওয়ার্ড সঠিক নয়। / Current PIN/password is incorrect.',
+        );
+      }
+
+      const dupSnap = await getDocs(
+        query(
+          collection(db, SELLERS_COLLECTION),
+          where('phone', '==', nextPhone),
+          limit(2),
+        ),
+      );
+      const conflict = dupSnap.docs.find((d) => d.id !== sellerId);
+      if (conflict) {
+        throw new Error(
+          'এই মোবাইল নম্বরটি অন্য একটি সেলার অ্যাকাউন্টে ব্যবহৃত হচ্ছে। / This number is already registered to another seller.',
+        );
+      }
+      patch.phone = nextPhone;
+    }
+  }
+
   if (typeof input.shopName === 'string' && input.shopName.trim()) {
     patch.shopName = input.shopName.trim().slice(0, 80);
   }
@@ -875,7 +982,7 @@ export async function updateSellerProfile(
     patch.pickupLocationSelection = input.pickupLocationSelection;
   }
 
-  await updateDoc(doc(db, SELLERS_COLLECTION, sellerId), patch);
+  await updateDoc(docRef, patch);
   const updated = await getSellerProfileById(sellerId);
   return updated!;
 }
@@ -972,6 +1079,11 @@ function mapProductDoc(
     publicationStatus:
       data.publicationStatus === 'archived' ? 'archived' : 'active',
     sellerSponsoredFreeDelivery: data.sellerSponsoredFreeDelivery === true,
+    limitedStock: data.limitedStock === true,
+    customSizeNote:
+      typeof data.customSizeNote === 'string' && data.customSizeNote.trim()
+        ? data.customSizeNote.trim()
+        : undefined,
     collectionTag:
       data.collectionTag === 'new' ||
       data.collectionTag === 'best' ||
@@ -1030,6 +1142,8 @@ export interface UpsertSellerProductInput {
   colors?: string[];
   specNote?: string;
   inStock: boolean;
+  limitedStock?: boolean;
+  customSizeNote?: string;
   sellerSponsoredFreeDelivery: boolean;
   nameBn?: string;
   nameEn?: string;
@@ -1077,12 +1191,16 @@ export async function createSellerProductServer(
   }
 
   const images = validateAndNormalizeImages(input.images);
-  const originalPrice =
-    typeof input.originalPrice === 'number' &&
-    Number.isFinite(input.originalPrice) &&
-    roundMoney(input.originalPrice) > price
+  const rawOrig =
+    typeof input.originalPrice === 'number' && Number.isFinite(input.originalPrice)
       ? roundMoney(input.originalPrice)
-      : undefined;
+      : 0;
+  if (rawOrig > 0 && rawOrig < price) {
+    throw new Error(
+      'রেগুলার দাম বিক্রয়মূল্যের চেয়ে সমান বা বেশি হতে হবে। / Regular price must be greater than or equal to selling price.',
+    );
+  }
+  const originalPrice = rawOrig > price ? rawOrig : undefined;
   const sizes =
     Array.isArray(input.sizes) && input.sizes.length > 0
       ? input.sizes
@@ -1102,8 +1220,10 @@ export async function createSellerProductServer(
   const description =
     input.description?.trim().slice(0, 1200) ||
     `${seller.shopName} থেকে সংগৃহীত মানসম্মত পণ্য।`;
+  const customSizeNote = input.customSizeNote?.trim().slice(0, 120) || '';
   const specNote =
-    input.specNote?.trim().slice(0, 240) || `সাইজ: ${sizes.join(', ')}`;
+    input.specNote?.trim().slice(0, 240) ||
+    `সাইজ: ${sizes.join(', ')}${customSizeNote ? ` (${customSizeNote})` : ''}`;
   const availability = input.inStock ? 'Available' : 'Out of Stock';
   const stockStatus = input.inStock ? 'Available' : 'Sold Out';
   const now = new Date().toISOString();
@@ -1129,11 +1249,13 @@ export async function createSellerProductServer(
     ...(input.specNoteBn?.trim() ? {specNoteBn: input.specNoteBn.trim()} : {}),
     ...(input.specNoteEn?.trim() ? {specNoteEn: input.specNoteEn.trim()} : {}),
     sizes,
+    ...(customSizeNote ? {customSizeNote} : {}),
     colors,
     availability,
     stockStatus,
     publicationStatus: 'active',
     sellerSponsoredFreeDelivery: Boolean(input.sellerSponsoredFreeDelivery),
+    limitedStock: Boolean(input.limitedStock),
     collectionTag: 'new',
     sellerId: seller.sellerId,
     shopName: seller.shopName,
@@ -1180,6 +1302,11 @@ export async function updateSellerProductServer(
     const nextPrice =
       typeof patch.price === 'number' ? patch.price : existing.price;
     const orig = roundMoney(Number(input.originalPrice));
+    if (Number.isFinite(orig) && orig > 0 && orig < nextPrice) {
+      throw new Error(
+        'রেগুলার দাম বিক্রয়মূল্যের চেয়ে সমান বা বেশি হতে হবে। / Regular price must be greater than or equal to selling price.',
+      );
+    }
     if (Number.isFinite(orig) && orig > nextPrice) {
       patch.originalPrice = orig;
     } else {
@@ -1194,6 +1321,9 @@ export async function updateSellerProductServer(
   }
   if (typeof input.specNote === 'string') {
     patch.specNote = input.specNote.trim().slice(0, 240);
+  }
+  if (typeof input.customSizeNote === 'string') {
+    patch.customSizeNote = input.customSizeNote.trim().slice(0, 120);
   }
   if (typeof input.nameBn === 'string') patch.nameBn = input.nameBn.trim();
   if (typeof input.nameEn === 'string') patch.nameEn = input.nameEn.trim();
@@ -1226,6 +1356,9 @@ export async function updateSellerProductServer(
   if (typeof input.inStock === 'boolean') {
     patch.availability = input.inStock ? 'Available' : 'Out of Stock';
     patch.stockStatus = input.inStock ? 'Available' : 'Sold Out';
+  }
+  if (typeof input.limitedStock === 'boolean') {
+    patch.limitedStock = input.limitedStock;
   }
   if (typeof input.sellerSponsoredFreeDelivery === 'boolean') {
     patch.sellerSponsoredFreeDelivery = input.sellerSponsoredFreeDelivery;
@@ -1648,11 +1781,12 @@ export async function createMarketplaceOrdersServer(
     );
     createdOrders.push({id: orderRef.id, ...orderPayload});
 
-    // Create seller-isolated orderItems + immutable commission snapshots + transactions ledger
+    // Create seller-isolated orderItems + immutable commission snapshots (integer-paisa math)
     for (let lineIdx = 0; lineIdx < group.lines.length; lineIdx++) {
       const line = group.lines[lineIdx];
-      const commissionAmount = roundMoney(line.grossAmount * rate);
-      const netPayable = Math.max(0, line.grossAmount - commissionAmount);
+      const {grossAmount, commissionAmount, netPayable} =
+        computeOrderMoneyFromPaisa(line.unitPrice, line.quantity, rate);
+      line.grossAmount = grossAmount;
       const lineCustomerDelivery = lineIdx === 0 ? groupCustomerDelivery : 0;
       const lineSellerSubsidy =
         lineIdx === 0 ? groupSellerDeliverySubsidy : 0;
@@ -1765,6 +1899,25 @@ export async function listSellerOrderItems(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
   );
   return items;
+}
+
+export async function getSellerPendingOrderCount(
+  sellerId: string,
+): Promise<number> {
+  const snap = await getDocs(
+    query(
+      collection(db, ORDER_ITEMS_COLLECTION),
+      where('sellerId', '==', sellerId),
+    ),
+  );
+  let count = 0;
+  for (const d of snap.docs) {
+    const data = d.data() as Record<string, unknown>;
+    if (normalizeFulfillmentStatus(data.fulfillmentStatus) === 'Pending') {
+      count += 1;
+    }
+  }
+  return count;
 }
 
 export async function updateSellerOrderItemStatus(
@@ -1888,13 +2041,13 @@ export async function getSellerDashboardSummary(sellerId: string) {
     cancelled: 0,
   };
 
-  let grossSales = 0;
-  let totalCommission = 0;
-  let netPayable = 0;
-  let pendingSettlement = 0;
-  let paidSettlement = 0;
-  let totalDeliverySubsidy = 0;
-  let cancelledAmount = 0;
+  let grossPaisa = 0;
+  let commissionPaisa = 0;
+  let netPayablePaisa = 0;
+  let pendingSettlementPaisa = 0;
+  let paidSettlementPaisa = 0;
+  let deliverySubsidyPaisa = 0;
+  let cancelledPaisa = 0;
 
   for (const item of orderItems) {
     counts.total += 1;
@@ -1906,24 +2059,27 @@ export async function getSellerDashboardSummary(sellerId: string) {
     else if (item.fulfillmentStatus === 'Cancelled') counts.cancelled += 1;
 
     if (item.fulfillmentStatus === 'Cancelled') {
-      cancelledAmount += item.grossAmount;
+      cancelledPaisa += toPaisa(item.grossAmount);
       continue;
     }
 
-    grossSales += item.grossAmount;
-    totalCommission += item.commissionAmount;
-    totalDeliverySubsidy += item.sellerDeliverySubsidy;
-
-    const itemNetAfterSubsidy = Math.max(
+    const itemGrossPaisa = toPaisa(item.grossAmount);
+    const itemCommissionPaisa = toPaisa(item.commissionAmount);
+    const itemSubsidyPaisa = toPaisa(item.sellerDeliverySubsidy);
+    const itemNetAfterSubsidyPaisa = Math.max(
       0,
-      item.netPayable - item.sellerDeliverySubsidy,
+      toPaisa(item.netPayable) - itemSubsidyPaisa,
     );
-    netPayable += itemNetAfterSubsidy;
+
+    grossPaisa += itemGrossPaisa;
+    commissionPaisa += itemCommissionPaisa;
+    deliverySubsidyPaisa += itemSubsidyPaisa;
+    netPayablePaisa += itemNetAfterSubsidyPaisa;
 
     if (item.settlementStatus === 'paid') {
-      paidSettlement += itemNetAfterSubsidy;
+      paidSettlementPaisa += itemNetAfterSubsidyPaisa;
     } else {
-      pendingSettlement += itemNetAfterSubsidy;
+      pendingSettlementPaisa += itemNetAfterSubsidyPaisa;
     }
   }
 
@@ -1945,13 +2101,13 @@ export async function getSellerDashboardSummary(sellerId: string) {
       archived: products.filter((p) => p.publicationStatus === 'archived').length,
     },
     orders: counts,
-    grossSales,
-    totalCommission,
-    netPayable,
-    pendingSettlement,
-    paidSettlement,
-    totalDeliverySubsidy,
-    cancelledAmount,
+    grossSales: roundTakaFromPaisa(grossPaisa),
+    totalCommission: roundTakaFromPaisa(commissionPaisa),
+    netPayable: roundTakaFromPaisa(netPayablePaisa),
+    pendingSettlement: roundTakaFromPaisa(pendingSettlementPaisa),
+    paidSettlement: roundTakaFromPaisa(paidSettlementPaisa),
+    totalDeliverySubsidy: roundTakaFromPaisa(deliverySubsidyPaisa),
+    cancelledAmount: roundTakaFromPaisa(cancelledPaisa),
     recentTransactions: transactions.slice(0, 15),
   };
 }

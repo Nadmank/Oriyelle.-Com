@@ -320,6 +320,28 @@ export function ClothingCatalog({
                         {localizeSpecNote(item.specNote, lang, item)}
                       </p>
                     )}
+                    {isAvailable &&
+                      (item.limitedStock || item.sellerSponsoredFreeDelivery) && (
+                        <p className="text-[10px] sm:text-[11px] font-semibold flex flex-wrap items-center gap-x-1.5">
+                          {item.limitedStock && (
+                            <span className="text-[#B45309]">
+                              {lang === 'bn' ? 'লিমিটেড স্টক' : 'Limited Stock'}
+                            </span>
+                          )}
+                          {item.limitedStock && item.sellerSponsoredFreeDelivery && (
+                            <span className="text-[#D1D5DB]" aria-hidden="true">
+                              ·
+                            </span>
+                          )}
+                          {item.sellerSponsoredFreeDelivery && (
+                            <span className="text-[#059669]">
+                              {lang === 'bn'
+                                ? 'ফ্রি ডেলিভারি (সেলার)'
+                                : 'Free Delivery (Seller)'}
+                            </span>
+                          )}
+                        </p>
+                      )}
                     <p className="font-mono text-sm sm:text-[15px] font-semibold text-[#1A1A1A] tabular-nums flex flex-wrap items-baseline gap-x-2">
                       <span>
                         {formatBdt(item.price)}
