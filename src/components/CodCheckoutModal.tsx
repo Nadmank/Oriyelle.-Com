@@ -10,6 +10,7 @@ import {
 } from '../config/gazipurLocations';
 import {useCart, WINTER_OFFER_CODE} from '../context/CartContext';
 import {createSplitCartOrdersInFirestore} from '../services/firestoreService';
+import {placeOrdersViaServer} from '../services/sellerApi';
 import {
   calculateCartRouteDelivery,
   toBengaliDigits,
@@ -85,7 +86,12 @@ export function CodCheckoutModal({
   });
   const deliveryAreaId = routeSummary.deliveryAreaId;
   const rawDeliveryCharge = routeSummary.charge;
-  const isFreeDelivery = offerQualified && offerIsManual;
+  const allSellerFreeDelivery =
+    items.length > 0 &&
+    items.every((line) => Boolean(line.item.sellerSponsoredFreeDelivery));
+  const isPlatformFreeDelivery =
+    !allSellerFreeDelivery && offerQualified && offerIsManual;
+  const isFreeDelivery = allSellerFreeDelivery || isPlatformFreeDelivery;
   const deliveryCharge = isFreeDelivery ? 0 : rawDeliveryCharge;
   const deliveryLabel = gpsActive
     ? lang === 'bn'
@@ -188,21 +194,54 @@ export function CodCheckoutModal({
 
     setSubmitting(true);
     try {
-      const createdOrders = await createSplitCartOrdersInFirestore({
-        cartItems: items,
-        deliveryAreaId,
-        deliveryAreaLabelOverride: deliveryLabelBnForOrder,
-        deliveryChargeOverride: deliveryCharge,
-        customerName,
-        phoneNumber: normalizeBdPhone(phoneNumber),
-        fullAddress: combinedFullAddress,
-        notes: mergedNotes,
-        discountAmount: offerQualified ? discountAmount : 0,
-        promoCode:
-          offerQualified && (discountAmount > 0 || offerIsManual)
-            ? WINTER_OFFER_CODE
-            : undefined,
-      });
+      let createdOrders: StoreOrder[];
+      try {
+        createdOrders = await placeOrdersViaServer({
+          items: items.map((line) => ({
+            productId: line.item.id,
+            quantity: line.quantity,
+            selectedSize: line.selectedSize,
+            selectedColor: line.selectedColor,
+            selectedYards: line.selectedYards,
+          })),
+          deliveryAreaId,
+          deliveryAreaLabel: deliveryLabelBnForOrder,
+          baseDeliveryCharge: rawDeliveryCharge,
+          platformFreeDelivery: isPlatformFreeDelivery,
+          discountAmount: offerQualified ? discountAmount : 0,
+          promoCode:
+            offerQualified && (discountAmount > 0 || offerIsManual)
+              ? WINTER_OFFER_CODE
+              : undefined,
+          customerName,
+          phoneNumber: normalizeBdPhone(phoneNumber),
+          fullAddress: combinedFullAddress,
+          notes: mergedNotes,
+        });
+      } catch (serverErr) {
+        if (
+          serverErr instanceof Error &&
+          (serverErr.message.includes('স্টক আউট') ||
+            serverErr.message.includes('পাওয়া যাচ্ছে না'))
+        ) {
+          throw serverErr;
+        }
+        createdOrders = await createSplitCartOrdersInFirestore({
+          cartItems: items,
+          deliveryAreaId,
+          deliveryAreaLabelOverride: deliveryLabelBnForOrder,
+          deliveryChargeOverride: deliveryCharge,
+          customerName,
+          phoneNumber: normalizeBdPhone(phoneNumber),
+          fullAddress: combinedFullAddress,
+          notes: mergedNotes,
+          discountAmount: offerQualified ? discountAmount : 0,
+          promoCode:
+            offerQualified && (discountAmount > 0 || offerIsManual)
+              ? WINTER_OFFER_CODE
+              : undefined,
+        });
+      }
       setConfirmedOrders(createdOrders);
       setConfirmedOrder(createdOrders[0] ?? null);
       clearCart();

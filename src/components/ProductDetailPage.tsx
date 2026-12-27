@@ -78,6 +78,15 @@ export function ProductDetailPage({
   );
   const [previewOpen, setPreviewOpen] = useState(false);
   const [isZoomed, setIsZoomed] = useState(false);
+  const galleryImages = useMemo(() => {
+    const list = Array.isArray(item.images)
+      ? item.images.filter((u): u is string => Boolean(u && u.trim())).slice(0, 3)
+      : [];
+    if (list.length > 0) return list;
+    return item.imageUrl ? [item.imageUrl] : [];
+  }, [item.images, item.imageUrl]);
+  const [activeImageIndex, setActiveImageIndex] = useState(0);
+  const activeImageUrl = galleryImages[activeImageIndex] || item.imageUrl || '';
 
   useEffect(() => {
     setSelectedYards(initialSelection?.selectedYards ?? 2.5);
@@ -86,6 +95,7 @@ export function ProductDetailPage({
       initialSelection?.selectedColor ?? item.colors[0] ?? 'স্ট্যান্ডার্ড',
     );
     setQuantity(initialSelection?.quantity ?? 1);
+    setActiveImageIndex(0);
     setPreviewOpen(false);
     setIsZoomed(false);
   }, [item.id, initialSelection, item.sizes, item.colors]);
@@ -200,7 +210,7 @@ export function ProductDetailPage({
           <button
             type="button"
             onClick={() => {
-              if (!item.imageUrl) return;
+              if (!activeImageUrl) return;
               setIsZoomed(false);
               setPreviewOpen(true);
             }}
@@ -210,23 +220,49 @@ export function ProductDetailPage({
                 : `Preview ${localizeProductName(item.name, lang, item)}`
             }
             className={`group relative block w-full aspect-[4/3] bg-[#F3F4F6] border border-[#E5E7EB] rounded-none overflow-hidden text-left ${
-              item.imageUrl ? 'cursor-zoom-in' : 'cursor-default'
+              activeImageUrl ? 'cursor-zoom-in' : 'cursor-default'
             }`}
           >
             <CatalogImage
-              src={item.imageUrl}
+              src={activeImageUrl}
               alt={localizeProductName(item.name, lang, item)}
               category="clothing"
               fallbackTitle={localizeProductName(item.name, lang, item)}
               className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
             />
-            {item.imageUrl && (
+            {activeImageUrl && (
               <span className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-[#1C1E21]/85 text-white text-[11px] font-semibold tracking-wide rounded-[2px] backdrop-blur-xs">
                 <ZoomIn className="w-3.5 h-3.5 shrink-0" />
                 {lang === 'bn' ? 'বড় করে দেখুন' : 'Preview'}
               </span>
             )}
           </button>
+
+          {galleryImages.length > 1 && (
+            <div className="grid grid-cols-3 gap-2.5">
+              {galleryImages.map((imgUrl, idx) => (
+                <button
+                  key={`${imgUrl}-${idx}`}
+                  type="button"
+                  onClick={() => setActiveImageIndex(idx)}
+                  aria-label={`View photo ${idx + 1}`}
+                  className={`relative aspect-square bg-[#F3F4F6] overflow-hidden border-2 transition-colors ${
+                    activeImageIndex === idx
+                      ? 'border-[#1C1E21]'
+                      : 'border-[#E5E7EB] hover:border-[#6B7280]'
+                  }`}
+                >
+                  <CatalogImage
+                    src={imgUrl}
+                    alt={`${localizeProductName(item.name, lang, item)} ${idx + 1}`}
+                    category="clothing"
+                    fallbackTitle={localizeProductName(item.name, lang, item)}
+                    className="w-full h-full object-cover"
+                  />
+                </button>
+              ))}
+            </div>
+          )}
 
           {isFabric && (
             <div className="bg-[#F3F4F6] border border-[#E5E7EB] rounded-[2px] p-4 sm:p-5 space-y-2 text-xs sm:text-sm text-[#6B7280]">
@@ -348,6 +384,13 @@ export function ProductDetailPage({
                   : 'In Stock · 100% Cash on Delivery (COD)'
                 : t.outOfStockLabel}
             </p>
+            {item.sellerSponsoredFreeDelivery && isAvailable && (
+              <p className="inline-block mt-1 px-2.5 py-1 text-[11px] font-bold bg-[#ECFDF5] text-[#065F46] border border-[#059669]/25 rounded-[2px]">
+                {lang === 'bn'
+                  ? 'ফ্রি ডেলিভারি (সেলার স্পনসরড)'
+                  : 'Free Delivery (Seller Sponsored)'}
+              </p>
+            )}
           </div>
 
           {/* Interactive Yardage / Size / Color / Quantity Controls */}
@@ -642,7 +685,7 @@ export function ProductDetailPage({
           {/* Image viewport */}
           <div className="flex-1 overflow-auto flex items-center justify-center p-4">
             <img
-              src={item.imageUrl}
+              src={activeImageUrl}
               alt={localizeProductName(item.name, lang, item)}
               referrerPolicy="no-referrer"
               onClick={(e) => {

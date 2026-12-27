@@ -29,6 +29,7 @@ const CATEGORY_EN_MAP: Record<string, string> = {
   'মেয়েদের পোশাক': "Women's Wear",
   'রেডিমেড (থ্রি-পিস, ওড়না, বোরকা)': 'Readymade (3-Piece, Orna, Borka)',
   'বাচ্চাদের পোশাক': "Kids' Wear",
+  'Combo Pack': 'Combo Pack',
 };
 
 const KIDS_AGE_EN_MAP: Record<string, string> = {

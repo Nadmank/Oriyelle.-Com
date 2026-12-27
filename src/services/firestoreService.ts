@@ -334,6 +334,19 @@ function mapDocToClothing(
         ? (data.createdAt as {toDate: () => Date}).toDate().toISOString()
         : new Date().toISOString();
 
+  const rawImages = Array.isArray(data.images)
+    ? data.images
+        .filter((u): u is string => typeof u === 'string' && !!u.trim())
+        .slice(0, 3)
+    : [];
+  const primaryImage =
+    rawImages[0] ||
+    (typeof data.imageUrl === 'string' ? data.imageUrl.trim() : '');
+  const availability =
+    data.stockStatus === 'Sold Out'
+      ? 'Out of Stock'
+      : normalizeClothingAvailability(data.availability);
+
   return {
     id,
     name: typeof data.name === 'string' && data.name.trim() ? data.name : 'পোশাক',
@@ -373,9 +386,15 @@ function mapDocToClothing(
       typeof data.descriptionEn === 'string' && data.descriptionEn.trim()
         ? data.descriptionEn.trim()
         : undefined,
-    imageUrl: typeof data.imageUrl === 'string' ? data.imageUrl : '',
-    availability: normalizeClothingAvailability(data.availability),
+    imageUrl: primaryImage,
+    images: rawImages.length > 0 ? rawImages : primaryImage ? [primaryImage] : [],
+    availability,
+    stockStatus: availability === 'Available' ? 'Available' : 'Sold Out',
+    publicationStatus:
+      data.publicationStatus === 'archived' ? 'archived' : 'active',
+    sellerSponsoredFreeDelivery: data.sellerSponsoredFreeDelivery === true,
     createdAt,
+    updatedAt: typeof data.updatedAt === 'string' ? data.updatedAt : undefined,
     collectionTag,
     specNote: typeof data.specNote === 'string' ? data.specNote : undefined,
     specNoteBn:
@@ -415,6 +434,9 @@ export async function fetchClothingWithAutoSeed(): Promise<ClothingItem[]> {
         if (data.seededExportFabricsHoodieV1 === true) {
           exportFabricsHoodieSeeded = true;
         }
+        return false;
+      }
+      if (data.publicationStatus === 'archived') {
         return false;
       }
       return true;

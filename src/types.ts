@@ -76,6 +76,7 @@ export const CLOTHING_CATEGORY_FILTERS = [
   'মেয়েদের পোশাক',
   'রেডিমেড (থ্রি-পিস, ওড়না, বোরকা)',
   'বাচ্চাদের পোশাক',
+  'Combo Pack',
 ] as const;
 
 export const CLOTHING_CATEGORIES = [
@@ -87,6 +88,7 @@ export const CLOTHING_CATEGORIES = [
   'মেয়েদের পোশাক',
   'রেডিমেড (থ্রি-পিস, ওড়না, বোরকা)',
   'বাচ্চাদের পোশাক',
+  'Combo Pack',
 ] as const;
 
 export type ClothingCategoryName = (typeof CLOTHING_CATEGORIES)[number];
@@ -214,8 +216,13 @@ export interface ClothingItem {
   descriptionBn?: string;
   descriptionEn?: string;
   imageUrl: string;
+  images?: string[];
   availability: ClothingAvailability;
+  stockStatus?: 'Available' | 'Sold Out';
+  publicationStatus?: 'active' | 'archived';
+  sellerSponsoredFreeDelivery?: boolean;
   createdAt: string;
+  updatedAt?: string;
   collectionTag?: ClothingCollectionTag;
   specNote?: string;
   specNoteBn?: string;
@@ -233,6 +240,140 @@ export interface SellerSession {
   sellerName: string;
   shopName: string;
   phone: string;
+}
+
+export type SellerAccountStatus = 'active' | 'suspended';
+
+export type FulfillmentStatus =
+  | 'Pending'
+  | 'Packed'
+  | 'Handed to Rider'
+  | 'Delivered'
+  | 'Cancelled';
+
+export interface StatusHistoryEntry {
+  status: FulfillmentStatus;
+  at: string;
+  by: 'seller' | 'admin' | 'system';
+}
+
+export interface SellerProfile {
+  sellerId: string;
+  shopName: string;
+  ownerName: string;
+  phone: string;
+  pickupLocationLabel: string;
+  pickupCoords?: {lat: number; lng: number};
+  pickupLocationSelection?: {
+    districtId: string;
+    thanaId: string;
+    unionId: string;
+  };
+  accountStatus: SellerAccountStatus;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface SellerOrderItem {
+  id: string;
+  orderId: string;
+  orderNumber: string;
+  orderGroupId?: string;
+  productId: string;
+  productName: string;
+  productImageUrl: string;
+  sellerId: string;
+  shopName: string;
+  quantity: number;
+  unitPrice: number;
+  selectedSize?: string;
+  selectedColor?: string;
+  selectedYards?: number;
+  grossAmount: number;
+  commissionRateSnapshot: number;
+  commissionAmount: number;
+  netPayable: number;
+  sellerSponsoredFreeDelivery: boolean;
+  customerDeliveryCharge: number;
+  sellerDeliverySubsidy: number;
+  platformDeliverySubsidy: number;
+  customerName: string;
+  customerPhone: string;
+  customerAddress: string;
+  deliveryArea: string;
+  notes?: string;
+  fulfillmentStatus: FulfillmentStatus;
+  paymentStatus: 'cod_pending' | 'cod_confirmed';
+  settlementStatus: 'pending' | 'paid' | 'adjusted';
+  statusHistory: StatusHistoryEntry[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SellerTransaction {
+  id: string;
+  type:
+    | 'sale'
+    | 'commission'
+    | 'delivery_subsidy'
+    | 'settlement_paid'
+    | 'cancellation_adjustment';
+  sellerId: string;
+  orderId: string;
+  orderItemId?: string;
+  orderNumber: string;
+  amount: number;
+  direction: 'credit' | 'debit';
+  commissionRateSnapshot?: number;
+  settlementStatus: 'pending' | 'paid' | 'adjusted';
+  note: string;
+  createdAt: string;
+}
+
+export interface SellerDashboardSummary {
+  commissionRate: number;
+  customCategories: string[];
+  categories: string[];
+  productCounts: {
+    total: number;
+    inStock: number;
+    soldOut: number;
+    archived: number;
+  };
+  orders: {
+    total: number;
+    pending: number;
+    packed: number;
+    handedToRider: number;
+    delivered: number;
+    cancelled: number;
+  };
+  grossSales: number;
+  totalCommission: number;
+  netPayable: number;
+  pendingSettlement: number;
+  paidSettlement: number;
+  totalDeliverySubsidy: number;
+  cancelledAmount: number;
+  recentTransactions: SellerTransaction[];
+}
+
+export interface AdminSellerSummary extends SellerProfile {
+  stats: {
+    ordersCount: number;
+    grossSales: number;
+    totalCommission: number;
+    netPayable: number;
+    pendingSettlement: number;
+    paidSettlement: number;
+  };
+}
+
+export interface MarketplaceSettings {
+  commissionRate: number;
+  customCategories: string[];
+  categories: string[];
+  updatedAt?: string;
 }
 
 export interface ClothingOrderSelection {

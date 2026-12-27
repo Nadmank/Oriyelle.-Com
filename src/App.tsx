@@ -68,7 +68,9 @@ function resolveRoute(
 
   if (
     normalized === '/seller' ||
+    normalized.startsWith('/seller/') ||
     normalizedHash === '/seller' ||
+    normalizedHash.startsWith('/seller/') ||
     normalizedHash === 'seller'
   ) {
     return {route: 'seller', productId: null, category: null};
@@ -174,6 +176,18 @@ function OriyelleAppShell() {
   useEffect(() => {
     void loadCatalogs();
   }, []);
+
+  useEffect(() => {
+    if (route !== 'nadman-control') return;
+    fetch('/api/admin/me', {credentials: 'include'})
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: {authenticated?: boolean} | null) => {
+        if (data?.authenticated) setAdminAuthenticated(true);
+      })
+      .catch(() => {
+        // Ignore silent check errors
+      });
+  }, [route]);
 
   useEffect(() => {
     const onScroll = () => {
@@ -892,7 +906,14 @@ function OriyelleAppShell() {
             clothing={clothing}
             authenticated={adminAuthenticated}
             onUnlock={() => setAdminAuthenticated(true)}
-            onLock={() => setAdminAuthenticated(false)}
+            onLock={() => {
+              setAdminAuthenticated(false);
+              void fetch('/api/admin/logout', {
+                method: 'POST',
+                credentials: 'include',
+                headers: {'X-Requested-With': 'OriyellePortal'},
+              });
+            }}
             onRefreshCatalog={loadCatalogs}
             onClothingAdded={handleClothingAdded}
             onClothingUpdated={handleClothingUpdated}

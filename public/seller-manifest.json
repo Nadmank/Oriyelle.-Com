@@ -1,0 +1,31 @@
+{
+  "id": "/seller",
+  "name": "Oriyelle Seller",
+  "short_name": "Seller",
+  "description": "Oriyelle Seller — Isolated mobile-first seller portal for catalog uploads, orders, commissions, and payouts.",
+  "start_url": "/seller",
+  "scope": "/seller",
+  "display": "standalone",
+  "background_color": "#F6F7F8",
+  "theme_color": "#1C1E21",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

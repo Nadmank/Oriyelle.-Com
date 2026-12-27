@@ -1,0 +1,352 @@
+import type {
+  AdminSellerSummary,
+  ClothingItem,
+  FulfillmentStatus,
+  MarketplaceSettings,
+  SellerDashboardSummary,
+  SellerOrderItem,
+  SellerProfile,
+  SellerTransaction,
+  StoreOrder,
+} from '../types';
+
+const CSRF_HEADER = {'X-Requested-With': 'OriyellePortal'};
+
+async function apiRequest<T>(
+  url: string,
+  options: RequestInit = {},
+): Promise<T> {
+  const response = await fetch(url, {
+    credentials: 'include',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...CSRF_HEADER,
+      ...(options.headers || {}),
+    },
+  });
+
+  let data: Record<string, unknown> = {};
+  try {
+    data = (await response.json()) as Record<string, unknown>;
+  } catch {
+    // Non-JSON response fallback
+  }
+
+  if (!response.ok) {
+    const message =
+      typeof data.error === 'string' && data.error.trim()
+        ? data.error
+        : `Request failed (HTTP ${response.status})`;
+    const err = new Error(message) as Error & {status?: number; code?: string};
+    err.status = response.status;
+    if (typeof data.code === 'string') err.code = data.code;
+    throw err;
+  }
+
+  return data as unknown as T;
+}
+
+// =========================================================================
+// Public Marketplace Settings & Order Placement
+// =========================================================================
+
+export async function fetchMarketplaceSettings(): Promise<MarketplaceSettings> {
+  return apiRequest<MarketplaceSettings>('/api/marketplace/settings', {
+    method: 'GET',
+  });
+}
+
+export interface PlaceServerOrderInput {
+  items: Array<{
+    productId: string;
+    quantity: number;
+    selectedSize?: string;
+    selectedColor?: string;
+    selectedYards?: number;
+  }>;
+  deliveryAreaId: string;
+  deliveryAreaLabel: string;
+  baseDeliveryCharge: number;
+  platformFreeDelivery: boolean;
+  discountAmount?: number;
+  promoCode?: string;
+  customerName: string;
+  phoneNumber: string;
+  fullAddress: string;
+  notes?: string;
+}
+
+export async function placeOrdersViaServer(
+  input: PlaceServerOrderInput,
+): Promise<StoreOrder[]> {
+  const res = await apiRequest<{orders: StoreOrder[]}>('/api/orders', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+  return res.orders;
+}
+
+// =========================================================================
+// Seller Authentication & Profile API
+// =========================================================================
+
+export interface SellerAuthMeResponse {
+  seller: SellerProfile;
+  commissionRate: number;
+  categories: string[];
+}
+
+export async function sellerMeApi(): Promise<SellerAuthMeResponse> {
+  return apiRequest<SellerAuthMeResponse>('/api/seller/me', {method: 'GET'});
+}
+
+export async function sellerRegisterApi(input: {
+  shopName: string;
+  ownerName: string;
+  phone: string;
+  pickupLocationLabel: string;
+  pickupCoords?: {lat: number; lng: number};
+  pickupLocationSelection?: {
+    districtId: string;
+    thanaId: string;
+    unionId: string;
+  };
+  password: string;
+  confirmPassword: string;
+}): Promise<SellerProfile> {
+  const res = await apiRequest<{seller: SellerProfile}>('/api/seller/register', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+  return res.seller;
+}
+
+export async function sellerLoginApi(input: {
+  phone: string;
+  password: string;
+}): Promise<SellerProfile> {
+  const res = await apiRequest<{seller: SellerProfile}>('/api/seller/login', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+  return res.seller;
+}
+
+export async function sellerLogoutApi(): Promise<void> {
+  await apiRequest<{loggedOut: boolean}>('/api/seller/logout', {
+    method: 'POST',
+  });
+}
+
+export async function updateSellerProfileApi(input: {
+  shopName?: string;
+  ownerName?: string;
+  pickupLocationLabel?: string;
+  pickupCoords?: {lat: number; lng: number};
+  pickupLocationSelection?: {
+    districtId: string;
+    thanaId: string;
+    unionId: string;
+  };
+}): Promise<SellerProfile> {
+  const res = await apiRequest<{seller: SellerProfile}>('/api/seller/profile', {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  });
+  return res.seller;
+}
+
+// =========================================================================
+// Seller Dashboard, Products, Orders & Transactions API
+// =========================================================================
+
+export async function fetchSellerDashboardApi(): Promise<{
+  seller: SellerProfile;
+  summary: SellerDashboardSummary;
+}> {
+  return apiRequest<{seller: SellerProfile; summary: SellerDashboardSummary}>(
+    '/api/seller/dashboard',
+    {method: 'GET'},
+  );
+}
+
+export async function fetchSellerProductsApi(): Promise<ClothingItem[]> {
+  const res = await apiRequest<{products: ClothingItem[]}>(
+    '/api/seller/products',
+    {method: 'GET'},
+  );
+  return res.products;
+}
+
+export async function fetchSellerProductByIdApi(
+  productId: string,
+): Promise<ClothingItem> {
+  const res = await apiRequest<{product: ClothingItem}>(
+    `/api/seller/products/${encodeURIComponent(productId)}`,
+    {method: 'GET'},
+  );
+  return res.product;
+}
+
+export interface SaveSellerProductPayload {
+  name: string;
+  price: number;
+  originalPrice?: number;
+  category: string;
+  description?: string;
+  images: string[];
+  sizes?: string[];
+  colors?: string[];
+  specNote?: string;
+  inStock: boolean;
+  sellerSponsoredFreeDelivery: boolean;
+  nameBn?: string;
+  nameEn?: string;
+  descriptionBn?: string;
+  descriptionEn?: string;
+  specNoteBn?: string;
+  specNoteEn?: string;
+}
+
+export async function createSellerProductApi(
+  payload: SaveSellerProductPayload,
+): Promise<ClothingItem> {
+  const res = await apiRequest<{product: ClothingItem}>('/api/seller/products', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  return res.product;
+}
+
+export async function updateSellerProductApi(
+  productId: string,
+  payload: Partial<SaveSellerProductPayload> & {
+    publicationStatus?: 'active' | 'archived';
+  },
+): Promise<ClothingItem> {
+  const res = await apiRequest<{product: ClothingItem}>(
+    `/api/seller/products/${encodeURIComponent(productId)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    },
+  );
+  return res.product;
+}
+
+export async function archiveSellerProductApi(
+  productId: string,
+): Promise<void> {
+  await apiRequest<{archived: boolean}>(
+    `/api/seller/products/${encodeURIComponent(productId)}`,
+    {method: 'DELETE'},
+  );
+}
+
+export async function fetchSellerOrdersApi(): Promise<SellerOrderItem[]> {
+  const res = await apiRequest<{orderItems: SellerOrderItem[]}>(
+    '/api/seller/orders',
+    {method: 'GET'},
+  );
+  return res.orderItems;
+}
+
+export async function updateSellerOrderStatusApi(
+  orderItemId: string,
+  status: Exclude<FulfillmentStatus, 'Cancelled'>,
+): Promise<SellerOrderItem> {
+  const res = await apiRequest<{orderItem: SellerOrderItem}>(
+    `/api/seller/order-items/${encodeURIComponent(orderItemId)}/status`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({status}),
+    },
+  );
+  return res.orderItem;
+}
+
+export async function fetchSellerTransactionsApi(): Promise<SellerTransaction[]> {
+  const res = await apiRequest<{transactions: SellerTransaction[]}>(
+    '/api/seller/transactions',
+    {method: 'GET'},
+  );
+  return res.transactions;
+}
+
+// =========================================================================
+// Admin API (Strictly Separate from Seller Portal)
+// =========================================================================
+
+export async function adminLogoutApi(): Promise<void> {
+  await apiRequest<{loggedOut: boolean}>('/api/admin/logout', {
+    method: 'POST',
+  });
+}
+
+export async function adminFetchSettingsApi(): Promise<MarketplaceSettings> {
+  return apiRequest<MarketplaceSettings>('/api/admin/settings', {
+    method: 'GET',
+  });
+}
+
+export async function adminUpdateSettingsApi(input: {
+  commissionRate?: number;
+  addCategory?: string;
+  removeCategory?: string;
+}): Promise<MarketplaceSettings> {
+  return apiRequest<MarketplaceSettings>('/api/admin/settings', {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function adminFetchSellersApi(): Promise<AdminSellerSummary[]> {
+  const res = await apiRequest<{sellers: AdminSellerSummary[]}>(
+    '/api/admin/sellers',
+    {method: 'GET'},
+  );
+  return res.sellers;
+}
+
+export async function adminUpdateSellerStatusApi(
+  sellerId: string,
+  accountStatus: 'active' | 'suspended',
+): Promise<SellerProfile> {
+  const res = await apiRequest<{seller: SellerProfile}>(
+    `/api/admin/sellers/${encodeURIComponent(sellerId)}/status`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({accountStatus}),
+    },
+  );
+  return res.seller;
+}
+
+export async function adminFetchOrderItemsApi(): Promise<SellerOrderItem[]> {
+  const res = await apiRequest<{orderItems: SellerOrderItem[]}>(
+    '/api/admin/order-items',
+    {method: 'GET'},
+  );
+  return res.orderItems;
+}
+
+export async function adminSettleOrderItemApi(
+  orderItemId: string,
+): Promise<SellerOrderItem> {
+  const res = await apiRequest<{orderItem: SellerOrderItem}>(
+    `/api/admin/order-items/${encodeURIComponent(orderItemId)}/settle`,
+    {method: 'POST'},
+  );
+  return res.orderItem;
+}
+
+export async function adminCancelOrderItemApi(
+  orderItemId: string,
+): Promise<SellerOrderItem> {
+  const res = await apiRequest<{orderItem: SellerOrderItem}>(
+    `/api/admin/order-items/${encodeURIComponent(orderItemId)}/cancel`,
+    {method: 'POST'},
+  );
+  return res.orderItem;
+}

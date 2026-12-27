@@ -44,6 +44,7 @@ import {SellerCreateOrderPanel} from './SellerCreateOrderPanel';
 import {SellerLocationsCard} from './SellerLocationsCard';
 import {PWAInstallButton} from './PWAInstallButton';
 import {OfflineIndicator} from './OfflineIndicator';
+import {AdminMarketplacePanel} from './admin/AdminMarketplacePanel';
 
 interface AdminDashboardProps {
   clothing: ClothingItem[];
@@ -68,7 +69,12 @@ interface AdminDashboardProps {
   onSellerLocationsChanged: (next: SellerLocationsMap) => void;
 }
 
-type OwnerTab = 'orders' | 'catalog' | 'create-order' | 'customer-insights';
+type OwnerTab =
+  | 'orders'
+  | 'catalog'
+  | 'create-order'
+  | 'customer-insights'
+  | 'sellers';
 
 export function AdminDashboard({
   clothing,
@@ -225,7 +231,11 @@ export function AdminDashboard({
     try {
       const res = await fetch('/api/admin/verify', {
         method: 'POST',
-        headers: {'Content-Type': 'application/json'},
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'OriyellePortal',
+        },
         body: JSON.stringify({pin: password}),
       });
       if (!res.ok) {
@@ -630,6 +640,19 @@ export function AdminDashboard({
         >
           <BarChart3 className="w-4 h-4 shrink-0" />
           Customer Insights ({feedbackOrders.length})
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('sellers')}
+          className={`min-h-[40px] shrink-0 inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
+            activeTab === 'sellers'
+              ? 'bg-[#065F46] text-white'
+              : 'bg-white border border-zinc-200 text-[#52525B] hover:text-[#18181B]'
+          }`}
+        >
+          <Tag className="w-4 h-4 shrink-0" />
+          সেলার ও কমিশন (10–15%)
         </button>
       </div>
 
@@ -1537,6 +1560,8 @@ export function AdminDashboard({
           </section>
         </div>
       )}
+
+      {activeTab === 'sellers' && <AdminMarketplacePanel />}
     </div>
   );
 }

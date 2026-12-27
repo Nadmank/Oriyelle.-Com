@@ -21,6 +21,7 @@ import {
 } from '../config/gazipurLocations';
 import {useCart} from '../context/CartContext';
 import {createClothingOrderInFirestore} from '../services/firestoreService';
+import {placeOrdersViaServer} from '../services/sellerApi';
 import {TRANSLATIONS, type Language} from '../i18n/translations';
 import {
   localizeColor,
@@ -102,10 +103,13 @@ export function ClothingCheckoutPage({
   const deliveryAreaId = routeSummary.deliveryAreaId;
   const subtotalAmount = unitPrice * quantity;
   const rawDeliveryCharge = routeSummary.charge;
-  const isFreeDelivery =
+  const isSellerFreeDelivery = Boolean(item.sellerSponsoredFreeDelivery);
+  const isPlatformFreeDelivery =
+    !isSellerFreeDelivery &&
     offerSettings.enabled &&
     offerSettings.mode === 'manual' &&
     quantity >= offerSettings.minItems;
+  const isFreeDelivery = isSellerFreeDelivery || isPlatformFreeDelivery;
   const deliveryCharge = isFreeDelivery ? 0 : rawDeliveryCharge;
   const deliveryLabel = gpsActive
     ? lang === 'bn'
@@ -170,22 +174,53 @@ export function ClothingCheckoutPage({
 
     setSubmitting(true);
     try {
-      const created = await createClothingOrderInFirestore({
-        item,
-        selectedSize: isYardage ? selectedYardOption.shortBn : selectedSize,
-        selectedColor,
-        selectedYards: isYardage ? selectedYards : undefined,
-        selectedAgeRange: isKids ? item.ageRange || selectedSize : undefined,
-        unitPriceOverride: unitPrice,
-        quantity,
-        deliveryAreaId,
-        deliveryAreaLabelOverride: deliveryLabelBnForOrder,
-        deliveryChargeOverride: deliveryCharge,
-        customerName,
-        phoneNumber: normalizeBdPhone(phoneNumber),
-        fullAddress: combinedFullAddress,
-        notes,
-      });
+      let created: StoreOrder;
+      try {
+        const serverOrders = await placeOrdersViaServer({
+          items: [
+            {
+              productId: item.id,
+              quantity,
+              selectedSize: isYardage ? selectedYardOption.shortBn : selectedSize,
+              selectedColor,
+              selectedYards: isYardage ? selectedYards : undefined,
+            },
+          ],
+          deliveryAreaId,
+          deliveryAreaLabel: deliveryLabelBnForOrder,
+          baseDeliveryCharge: rawDeliveryCharge,
+          platformFreeDelivery: isPlatformFreeDelivery,
+          customerName,
+          phoneNumber: normalizeBdPhone(phoneNumber),
+          fullAddress: combinedFullAddress,
+          notes,
+        });
+        created = serverOrders[0];
+      } catch (serverErr) {
+        if (
+          serverErr instanceof Error &&
+          (serverErr.message.includes('স্টক আউট') ||
+            serverErr.message.includes('পাওয়া যাচ্ছে না'))
+        ) {
+          throw serverErr;
+        }
+        created = await createClothingOrderInFirestore({
+          item,
+          selectedSize: isYardage ? selectedYardOption.shortBn : selectedSize,
+          selectedColor,
+          selectedYards: isYardage ? selectedYards : undefined,
+          selectedAgeRange: isKids ? item.ageRange || selectedSize : undefined,
+          unitPriceOverride: unitPrice,
+          quantity,
+          deliveryAreaId,
+          deliveryAreaLabelOverride: deliveryLabelBnForOrder,
+          deliveryChargeOverride: deliveryCharge,
+          customerName,
+          phoneNumber: normalizeBdPhone(phoneNumber),
+          fullAddress: combinedFullAddress,
+          notes,
+        });
+      }
       setConfirmedOrder(created);
       window.scrollTo({top: 0, behavior: 'smooth'});
     } catch (err) {
