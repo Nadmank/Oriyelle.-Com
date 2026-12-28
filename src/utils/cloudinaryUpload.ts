@@ -2,20 +2,70 @@ const CLOUDINARY_CLOUD_NAME = 'vgwrkect';
 const CLOUDINARY_UPLOAD_PRESET = 'varbomne';
 const CLOUDINARY_UPLOAD_URL = `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/image/upload`;
 
+export interface CompressedImageResult {
+  blob: Blob;
+  mimeType: 'image/webp' | 'image/jpeg';
+  extension: 'webp' | 'jpg';
+  width: number;
+  height: number;
+}
+
 /**
- * Resizes an image file via an offscreen HTML5 <canvas> to a maximum width of
- * 800px (preserving aspect ratio) and exports it as a JPEG blob at 0.8 quality.
+ * Checks whether the current browser canvas supports WebP encoding cleanly.
+ * Some older iOS Safari versions silently fall back to PNG when given 'image/webp'.
  */
-export async function compressImageToJpegBlob(
-  file: File,
-  maxWidth = 800,
-  quality = 0.8,
-): Promise<Blob> {
-  if (!file.type.startsWith('image/')) {
+function encodeCanvasSmart(
+  canvas: HTMLCanvasElement,
+  quality: number,
+): Promise<{blob: Blob; mimeType: 'image/webp' | 'image/jpeg'; extension: 'webp' | 'jpg'}> {
+  return new Promise((resolve, reject) => {
+    const fallbackToJpeg = () => {
+      canvas.toBlob(
+        (jpgBlob) => {
+          if (jpgBlob) {
+            resolve({blob: jpgBlob, mimeType: 'image/jpeg', extension: 'jpg'});
+          } else {
+            reject(new Error('ছবি কম্প্রেস করা সম্ভব হয়নি।'));
+          }
+        },
+        'image/jpeg',
+        quality,
+      );
+    };
+
+    try {
+      canvas.toBlob(
+        (webpBlob) => {
+          if (webpBlob && webpBlob.type === 'image/webp' && webpBlob.size > 0) {
+            resolve({blob: webpBlob, mimeType: 'image/webp', extension: 'webp'});
+          } else {
+            fallbackToJpeg();
+          }
+        },
+        'image/webp',
+        quality,
+      );
+    } catch {
+      fallbackToJpeg();
+    }
+  });
+}
+
+/**
+ * Resizes an image File or Blob proportionally to maxWidth (default 1200px)
+ * and exports a crisp WebP (with JPEG fallback) at 0.82 quality.
+ * Typically shrinks 3–5 MB phone photos to < 250 KB with lossless-looking clarity.
+ */
+export async function compressImageSmartBlob(
+  source: File | Blob,
+  maxWidth = 1200,
+  quality = 0.82,
+): Promise<CompressedImageResult> {
+  if (source.type && !source.type.startsWith('image/')) {
     throw new Error('অনুগ্রহ করে একটি সঠিক ছবির ফাইল বেছে নিন।');
   }
 
-  const objectUrl = URL.createObjectURL(file);
+  const objectUrl = URL.createObjectURL(source);
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const image = new Image();
@@ -44,45 +94,50 @@ export async function compressImageToJpegBlob(
       throw new Error('ছবি কম্প্রেস করা সম্ভব হয়নি।');
     }
 
-    // Fill white background so transparent PNGs become clean JPEGs
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(0, 0, targetWidth, targetHeight);
     ctx.drawImage(img, 0, 0, targetWidth, targetHeight);
 
-    const blob = await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob(
-        (result) => {
-          if (result) {
-            resolve(result);
-          } else {
-            reject(new Error('ছবি JPEG ফরম্যাটে রূপান্তর করা যায়নি।'));
-          }
-        },
-        'image/jpeg',
-        quality,
-      );
-    });
-
-    return blob;
+    const encoded = await encodeCanvasSmart(canvas, quality);
+    return {
+      ...encoded,
+      width: targetWidth,
+      height: targetHeight,
+    };
   } finally {
     URL.revokeObjectURL(objectUrl);
   }
 }
 
 /**
- * Compresses the selected image and uploads it directly to Cloudinary
- * using the unsigned upload preset "varbomne".
+ * Backward-compatible alias preserved for callers importing compressImageToJpegBlob.
+ */
+export async function compressImageToJpegBlob(
+  file: File,
+  maxWidth = 1200,
+  quality = 0.82,
+): Promise<Blob> {
+  const result = await compressImageSmartBlob(file, maxWidth, quality);
+  return result.blob;
+}
+
+/**
+ * Compresses the selected image/blob (maxWidth: 1200px, WebP @ 0.82 with JPEG fallback)
+ * and uploads it directly to Cloudinary (vgwrkect) using unsigned preset "varbomne".
  */
 export async function uploadProductImageToCloudinary(
-  file: File,
+  source: File | Blob,
   onProgress?: (percent: number) => void,
+  fileNameHint = 'product',
 ): Promise<string> {
   if (onProgress) onProgress(10);
-  const compressedBlob = await compressImageToJpegBlob(file, 800, 0.8);
+  const compressed = await compressImageSmartBlob(source, 1200, 0.82);
   if (onProgress) onProgress(30);
-  const safeName = (file.name || 'product').replace(/\.[^/.]+$/, '');
+
+  const rawName = source instanceof File && source.name ? source.name : fileNameHint;
+  const safeName = rawName.replace(/\.[^/.]+$/, '') || 'product';
   const formData = new FormData();
-  formData.append('file', compressedBlob, `${safeName}.jpg`);
+  formData.append('file', compressed.blob, `${safeName}.${compressed.extension}`);
   formData.append('upload_preset', CLOUDINARY_UPLOAD_PRESET);
 
   return new Promise<string>((resolve, reject) => {
@@ -111,7 +166,11 @@ export async function uploadProductImageToCloudinary(
       } catch {
         // Non-JSON error body handled below
       }
-      if (xhr.status < 200 || xhr.status >= 300 || typeof data.secure_url !== 'string') {
+      if (
+        xhr.status < 200 ||
+        xhr.status >= 300 ||
+        typeof data.secure_url !== 'string'
+      ) {
         const apiErr =
           typeof data.error === 'object' &&
           data.error !== null &&

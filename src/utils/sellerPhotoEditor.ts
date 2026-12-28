@@ -8,6 +8,20 @@ export interface SuggestedBackdrop {
   reasonEn: string;
 }
 
+export interface StudioCleanResult {
+  blob: Blob;
+  backdrop: SuggestedBackdrop;
+  usedFallbackLightOnly: boolean;
+  warningBn?: string;
+  warningEn?: string;
+}
+
+export const IMGLY_PUBLIC_PATH =
+  'https://staticimgly.com/@imgly/background-removal-data/1.7.0/dist/';
+
+export const STUDIO_LIGHT_FILTER =
+  'brightness(1.04) contrast(1.05) saturate(1.02)';
+
 export const BACKDROP_SWATCHES: Record<
   Exclude<BackdropPreset, 'auto' | 'original'>,
   {hex: string; labelBn: string; labelEn: string}
@@ -16,25 +30,6 @@ export const BACKDROP_SWATCHES: Record<
   gray: {hex: '#E6E9EE', labelBn: 'হালকা গ্রে', labelEn: 'Light Gray'},
   cream: {hex: '#F4F1EA', labelBn: 'সফট ক্রিম', labelEn: 'Soft Cream'},
 };
-
-/**
- * Loads an image Blob/File into an HTMLImageElement cleanly.
- */
-export async function loadImageElement(source: Blob | File): Promise<HTMLImageElement> {
-  const objectUrl = URL.createObjectURL(source);
-  try {
-    return await new Promise<HTMLImageElement>((resolve, reject) => {
-      const img = new Image();
-      img.onload = () => resolve(img);
-      img.onerror = () =>
-        reject(new Error('ছবিটি পড়া যায়নি। অন্য একটি ছবি চেষ্টা করুন।'));
-      img.src = objectUrl;
-    });
-  } finally {
-    // Wait a tick? No — onload already decoded the bitmap; safe to keep revoked after draw if needed.
-    // To avoid premature revoke in Safari, callers use loadImageBitmapFromUrl when reusing.
-  }
-}
 
 function drawToSizedCanvas(
   img: HTMLImageElement,
@@ -56,18 +51,20 @@ function drawToSizedCanvas(
 }
 
 /**
- * Analyzes visible foreground pixels (alpha > 160) to pick the studio backdrop
- * that best reveals the real fabric color and edges without distortion.
+ * Analyzes visible foreground pixels (alpha >= 180) to pick the studio backdrop
+ * (white, light gray, or soft cream) that keeps the garment's edges and real color clearest.
  */
-export function suggestStudioBackdrop(cutoutCanvas: HTMLCanvasElement): SuggestedBackdrop {
+export function suggestStudioBackdrop(
+  cutoutCanvas: HTMLCanvasElement,
+): SuggestedBackdrop {
   const ctx = cutoutCanvas.getContext('2d');
   if (!ctx) {
     return {
-      hex: '#FFFFFF',
+      hex: BACKDROP_SWATCHES.white.hex,
       labelBn: 'সাদা',
       labelEn: 'White',
-      reasonBn: 'পণ্যটি স্পষ্টভাবে দেখাতে সাদা ব্যাকগ্রাউন্ড বেছে নেওয়া হয়েছে।',
-      reasonEn: 'Clean white backdrop chosen for crisp garment clarity.',
+      reasonBn: 'পোশাকের আসল রঙ স্পষ্ট দেখাতে সাদা ব্যাকগ্রাউন্ড দেওয়া হয়েছে।',
+      reasonEn: 'White backdrop chosen for crisp garment clarity.',
     };
   }
 
@@ -98,7 +95,7 @@ export function suggestStudioBackdrop(cutoutCanvas: HTMLCanvasElement): Suggeste
 
   if (count === 0) {
     return {
-      hex: '#FFFFFF',
+      hex: BACKDROP_SWATCHES.white.hex,
       labelBn: 'সাদা',
       labelEn: 'White',
       reasonBn: 'পরিষ্কার দেখাতে সাদা ব্যাকগ্রাউন্ড দেওয়া হয়েছে।',
@@ -110,24 +107,24 @@ export function suggestStudioBackdrop(cutoutCanvas: HTMLCanvasElement): Suggeste
   const avgSat = satSum / count;
   const avgWarm = warmSum / count;
 
-  // Very bright / white / ivory garments need soft gray so outer edges stay crisp
+  // Bright / white / ivory garments need soft gray so outer borders remain crisp
   if (avgLum > 195 && avgSat < 0.24) {
     return {
       hex: BACKDROP_SWATCHES.gray.hex,
       labelBn: 'হালকা গ্রে',
       labelEn: 'Light Gray',
-      reasonBn: 'পোশাকটি হালকা/সাদা রঙের হওয়ায় বর্ডার স্পষ্ট রাখতে হালকা গ্রে দেওয়া হয়েছে।',
-      reasonEn: 'Soft gray backdrop keeps light garment edges clearly visible.',
+      reasonBn: 'হালকা/সাদা পোশাকের বর্ডার স্পষ্ট রাখতে হালকা গ্রে ব্যাকগ্রাউন্ড দেওয়া হয়েছে।',
+      reasonEn: 'Light gray backdrop keeps bright garment edges clearly visible.',
     };
   }
 
-  // Neutral cool grays or muted silver-white items look crispest on soft cream
+  // Neutral cool grays or muted silver-white items read clearest on soft cream
   if (avgLum > 155 && avgSat < 0.14 && avgWarm <= 5) {
     return {
       hex: BACKDROP_SWATCHES.cream.hex,
       labelBn: 'সফট ক্রিম',
       labelEn: 'Soft Cream',
-      reasonBn: 'হালকা কাপড়ের মান স্পষ্ট দেখাতে সফট ক্রিম ব্যাকগ্রাউন্ড দেওয়া হয়েছে।',
+      reasonBn: 'কাপড়ের মান ও ভাঁজ স্পষ্ট দেখাতে সফট ক্রিম ব্যাকগ্রাউন্ড দেওয়া হয়েছে।',
       reasonEn: 'Soft cream backdrop highlights neutral fabric texture.',
     };
   }
@@ -138,138 +135,83 @@ export function suggestStudioBackdrop(cutoutCanvas: HTMLCanvasElement): Suggeste
     labelBn: 'সাদা',
     labelEn: 'White',
     reasonBn: 'পোশাকের আসল রঙ ও ডিজাইন স্পষ্ট দেখাতে সাদা ব্যাকগ্রাউন্ড দেওয়া হয়েছে।',
-    reasonEn: 'Pure white backdrop shows rich garment colors clearly.',
+    reasonEn: 'White backdrop shows rich garment colors clearly.',
   };
 }
 
 /**
- * Applies a subtle, color-faithful white balance and soft shadow lift to calm
- * harsh yellow tungsten or fluorescent shop lighting — strictly clamped so
- * fabric hues, patterns, and saturation are NOT artificially altered.
- *
- * @param strength 0..100 (0 = untouched original, ~40 = gentle natural fix)
+ * Fallback pixel-level light correction (for browsers without ctx.filter support).
+ * Equivalent to brightness(1.04) contrast(1.05) saturate(1.02) without hue shifts.
  */
-export function applySubtleShopLightFix(
+function applyManualStudioLightPixels(canvas: HTMLCanvasElement): void {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const d = imageData.data;
+
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] < 8) continue;
+    let r = (d[i] / 255) * 1.04;
+    let g = (d[i + 1] / 255) * 1.04;
+    let b = (d[i + 2] / 255) * 1.04;
+
+    // Gentle contrast 1.05 around mid-gray
+    r = (r - 0.5) * 1.05 + 0.5;
+    g = (g - 0.5) * 1.05 + 0.5;
+    b = (b - 0.5) * 1.05 + 0.5;
+
+    // Gentle saturate 1.02
+    const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    r = lum + (r - lum) * 1.02;
+    g = lum + (g - lum) * 1.02;
+    b = lum + (b - lum) * 1.02;
+
+    d[i] = r <= 0 ? 0 : r >= 1 ? 255 : Math.round(r * 255);
+    d[i + 1] = g <= 0 ? 0 : g >= 1 ? 255 : Math.round(g * 255);
+    d[i + 2] = b <= 0 ? 0 : b >= 1 ? 255 : Math.round(b * 255);
+  }
+
+  ctx.putImageData(imageData, 0, 0);
+}
+
+/**
+ * Draws sourceCanvas onto an output canvas with optional studio backdrop and
+ * the gentle shop-light white-balance filter (brightness 1.04, contrast 1.05, saturate 1.02).
+ */
+function compositeWithStudioLight(
   sourceCanvas: HTMLCanvasElement,
-  strength: number,
-  skipTransparent = true,
+  backdropHex: string | null,
 ): HTMLCanvasElement {
-  const clampedStrength = Math.max(0, Math.min(100, strength)) / 100;
   const out = document.createElement('canvas');
   out.width = sourceCanvas.width;
   out.height = sourceCanvas.height;
   const ctx = out.getContext('2d');
   if (!ctx) return sourceCanvas;
-  ctx.drawImage(sourceCanvas, 0, 0);
 
-  if (clampedStrength <= 0.01) return out;
-
-  const imageData = ctx.getImageData(0, 0, out.width, out.height);
-  const d = imageData.data;
-
-  // Step 1: Measure average RGB & luminance of foreground pixels only
-  let rSum = 0;
-  let gSum = 0;
-  let bSum = 0;
-  let lumSum = 0;
-  let count = 0;
-  const stride = Math.max(1, Math.floor((out.width * out.height) / 14000));
-
-  for (let i = 0; i < d.length; i += 4 * stride) {
-    const a = d[i + 3];
-    if (skipTransparent && a < 180) continue;
-    const r = d[i];
-    const g = d[i + 1];
-    const b = d[i + 2];
-    const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    // Ignore pure clipped whites/deep blacks when estimating shop light cast
-    if (lum < 28 || lum > 240) continue;
-    rSum += r;
-    gSum += g;
-    bSum += b;
-    lumSum += lum;
-    count += 1;
-  }
-
-  if (count === 0) return out;
-
-  const avgR = rSum / count;
-  const avgG = gSum / count;
-  const avgB = bSum / count;
-  const avgGray = (avgR + avgG + avgB) / 3;
-  const avgLum = lumSum / count;
-
-  // Strictly clamped white-balance gains (max ±8% per channel to preserve real color)
-  const rawGainR = avgGray / Math.max(1, avgR);
-  const rawGainG = avgGray / Math.max(1, avgG);
-  const rawGainB = avgGray / Math.max(1, avgB);
-  const clampGain = (g: number) => Math.max(0.92, Math.min(1.08, g));
-  const wbWeight = 0.45 * clampedStrength; // gentle neutralization only
-  const gainR = 1 + (clampGain(rawGainR) - 1) * wbWeight;
-  const gainG = 1 + (clampGain(rawGainG) - 1) * wbWeight;
-  const gainB = 1 + (clampGain(rawGainB) - 1) * wbWeight;
-
-  // Gentle shadow lift ONLY when the raw shop photo is underexposed
-  const targetMid = 136;
-  const deficit = avgLum < targetMid ? (targetMid - avgLum) / targetMid : 0;
-  const gamma = Math.max(0.84, 1 - deficit * 0.28 * clampedStrength);
-
-  // Subtle brightness lift capped tightly so highlights never clip
-  const brightnessOffset = deficit * 12 * clampedStrength;
-
-  // Precompute 256-entry gamma LUT for fast 60fps mobile processing
-  const lut = new Uint8Array(256);
-  for (let v = 0; v < 256; v += 1) {
-    const lifted = Math.pow(v / 255, gamma) * 255 + brightnessOffset;
-    lut[v] = Math.max(0, Math.min(255, Math.round(lifted)));
-  }
-
-  for (let i = 0; i < d.length; i += 4) {
-    const a = d[i + 3];
-    if (a < 8) continue;
-    const r = lut[d[i]] * gainR;
-    const g = lut[d[i + 1]] * gainG;
-    const b = lut[d[i + 2]] * gainB;
-    d[i] = r < 0 ? 0 : r > 255 ? 255 : r;
-    d[i + 1] = g < 0 ? 0 : g > 255 ? 255 : g;
-    d[i + 2] = b < 0 ? 0 : b > 255 ? 255 : b;
-  }
-
-  ctx.putImageData(imageData, 0, 0);
-  return out;
-}
-
-/**
- * Composites either the original image or the transparent cutout over the chosen
- * studio backdrop color with optional subtle shop-light correction.
- */
-export function renderEditedPhotoCanvas(params: {
-  originalCanvas: HTMLCanvasElement;
-  cutoutCanvas: HTMLCanvasElement | null;
-  backdropHex: string | null;
-  fixLight: boolean;
-  lightStrength: number;
-}): HTMLCanvasElement {
-  const {originalCanvas, cutoutCanvas, backdropHex, fixLight, lightStrength} =
-    params;
-  const useCutout = Boolean(cutoutCanvas && backdropHex !== null);
-  const baseCanvas = useCutout ? cutoutCanvas! : originalCanvas;
-
-  const processed = fixLight
-    ? applySubtleShopLightFix(baseCanvas, lightStrength, useCutout)
-    : baseCanvas;
-
-  const out = document.createElement('canvas');
-  out.width = processed.width;
-  out.height = processed.height;
-  const ctx = out.getContext('2d');
-  if (!ctx) return processed;
-
-  if (useCutout && backdropHex) {
+  if (backdropHex) {
     ctx.fillStyle = backdropHex;
     ctx.fillRect(0, 0, out.width, out.height);
   }
-  ctx.drawImage(processed, 0, 0);
+
+  // Prefer native GPU-accelerated ctx.filter; fall back to pixel math on legacy Safari
+  const supportsFilter = typeof ctx.filter === 'string';
+  if (supportsFilter) {
+    ctx.filter = STUDIO_LIGHT_FILTER;
+    ctx.drawImage(sourceCanvas, 0, 0);
+    ctx.filter = 'none';
+  } else {
+    const tmp = document.createElement('canvas');
+    tmp.width = sourceCanvas.width;
+    tmp.height = sourceCanvas.height;
+    const tCtx = tmp.getContext('2d');
+    if (tCtx) {
+      tCtx.drawImage(sourceCanvas, 0, 0);
+      applyManualStudioLightPixels(tmp);
+      ctx.drawImage(tmp, 0, 0);
+    } else {
+      ctx.drawImage(sourceCanvas, 0, 0);
+    }
+  }
   return out;
 }
 
@@ -292,47 +234,47 @@ export async function fileToWorkingCanvas(
   }
 }
 
-export async function canvasToJpegFile(
+async function canvasToSmartBlob(
   canvas: HTMLCanvasElement,
-  originalName = 'product',
-  maxWidth = 1000,
   quality = 0.88,
-): Promise<File> {
-  const scale = canvas.width > maxWidth ? maxWidth / canvas.width : 1;
-  const targetWidth = Math.max(1, Math.round(canvas.width * scale));
-  const targetHeight = Math.max(1, Math.round(canvas.height * scale));
-  const out = document.createElement('canvas');
-  out.width = targetWidth;
-  out.height = targetHeight;
-  const ctx = out.getContext('2d');
-  if (!ctx) throw new Error('ছবি সেভ করা যায়নি।');
-  ctx.fillStyle = '#FFFFFF';
-  ctx.fillRect(0, 0, targetWidth, targetHeight);
-  ctx.drawImage(canvas, 0, 0, targetWidth, targetHeight);
+): Promise<Blob> {
+  return new Promise<Blob>((resolve, reject) => {
+    const jpegFallback = () => {
+      canvas.toBlob(
+        (res) => {
+          if (res) resolve(res);
+          else reject(new Error('ছবি তৈরি করা যায়নি।'));
+        },
+        'image/jpeg',
+        quality,
+      );
+    };
 
-  const blob = await new Promise<Blob>((resolve, reject) => {
-    out.toBlob(
-      (res) => {
-        if (res) resolve(res);
-        else reject(new Error('ছবি JPEG ফরম্যাটে তৈরি করা যায়নি।'));
-      },
-      'image/jpeg',
-      quality,
-    );
+    try {
+      canvas.toBlob(
+        (res) => {
+          if (res && res.type === 'image/webp' && res.size > 0) {
+            resolve(res);
+          } else {
+            jpegFallback();
+          }
+        },
+        'image/webp',
+        quality,
+      );
+    } catch {
+      jpegFallback();
+    }
   });
-
-  const safeName = originalName.replace(/\.[^/.]+$/, '') || 'product';
-  return new File([blob], `${safeName}-studio.jpg`, {type: 'image/jpeg'});
 }
 
 /**
- * Lazy-loads @imgly/background-removal strictly on demand so storefront (/)
- * bundle stays tiny and Cloudflare Pages' 25 MiB static asset limit is never hit.
- * Returns a transparent-background PNG Blob of the exact untouched garment pixels.
+ * Lazy-loads @imgly/background-removal strictly on demand with explicit versioned
+ * staticimgly.com CDN publicPath so storefront (/) stays tiny and model fetches succeed.
  */
 export async function runOnDeviceBackgroundRemoval(
   source: Blob | File,
-  onProgress?: (percent: number, stageLabel: string) => void,
+  onProgress?: (percent: number, stage: 'download' | 'process') => void,
 ): Promise<Blob> {
   const mod = await import('@imgly/background-removal');
   const removeBackground = mod.removeBackground;
@@ -341,6 +283,7 @@ export async function runOnDeviceBackgroundRemoval(
   }
 
   return removeBackground(source, {
+    publicPath: IMGLY_PUBLIC_PATH,
     model: 'isnet_quint8',
     output: {
       format: 'image/png',
@@ -349,8 +292,91 @@ export async function runOnDeviceBackgroundRemoval(
     progress: (key: string, current: number, total: number) => {
       if (!onProgress || !total) return;
       const pct = Math.min(99, Math.max(5, Math.round((current / total) * 100)));
-      const label = key.includes('fetch') ? 'download' : 'process';
-      onProgress(pct, label);
+      const stage = key.includes('fetch') ? 'download' : 'process';
+      onProgress(pct, stage);
     },
   });
+}
+
+/**
+ * One-tap "Studio Clean (BG + Light)" pipeline:
+ * 1. Extracts ONLY the garment alpha mask on-device (never redraws colors/prints/tags).
+ * 2. Picks an adaptive neutral studio backdrop (white / light gray / soft cream).
+ * 3. Applies subtle shop-light white-balance filter (brightness 1.04, contrast 1.05, saturate 1.02).
+ * 4. Gracefully falls back to gentle light-fix only on older devices lacking WASM/WebGL.
+ */
+export async function runStudioCleanPipeline(
+  source: File | Blob,
+  onStage?: (stageTextBn: string, stageTextEn: string, percent: number) => void,
+): Promise<StudioCleanResult> {
+  const originalCanvas = await fileToWorkingCanvas(source, 1200);
+
+  try {
+    onStage?.(
+      'ফ্রি AI মডেল প্রস্তুত হচ্ছে...',
+      'Preparing free AI model...',
+      10,
+    );
+
+    const cutoutBlob = await runOnDeviceBackgroundRemoval(
+      source,
+      (pct, stage) => {
+        if (stage === 'download') {
+          onStage?.(
+            'ফ্রি AI মডেল প্রস্তুত হচ্ছে...',
+            'Preparing free AI model...',
+            Math.min(60, pct),
+          );
+        } else {
+          onStage?.(
+            'স্টুডিও ব্যাকগ্রাউন্ড ও লাইট ঠিক হচ্ছে...',
+            'Cleaning studio background & lighting...',
+            Math.max(60, Math.min(95, pct)),
+          );
+        }
+      },
+    );
+
+    onStage?.(
+      'স্টুডিও ব্যাকগ্রাউন্ড ও লাইট ঠিক হচ্ছে...',
+      'Cleaning studio background & lighting...',
+      92,
+    );
+
+    const cutoutCanvas = await fileToWorkingCanvas(cutoutBlob, 1200);
+    const backdrop = suggestStudioBackdrop(cutoutCanvas);
+    const composited = compositeWithStudioLight(cutoutCanvas, backdrop.hex);
+    const blob = await canvasToSmartBlob(composited, 0.88);
+
+    onStage?.(
+      'স্টুডিও ব্যাকগ্রাউন্ড ও লাইট ঠিক হচ্ছে...',
+      'Studio clean complete',
+      100,
+    );
+
+    return {
+      blob,
+      backdrop,
+      usedFallbackLightOnly: false,
+    };
+  } catch {
+    // Graceful fallback: keep original intact and apply only the gentle shop-light fix
+    const lightOnlyCanvas = compositeWithStudioLight(originalCanvas, null);
+    const blob = await canvasToSmartBlob(lightOnlyCanvas, 0.88);
+    return {
+      blob,
+      backdrop: {
+        hex: BACKDROP_SWATCHES.white.hex,
+        labelBn: 'আসল + হালকা লাইট',
+        labelEn: 'Original + Light Fix',
+        reasonBn: 'এই ডিভাইসে শুধু হালকা লাইট ঠিক করা হয়েছে।',
+        reasonEn: 'Gentle light correction applied on this device.',
+      },
+      usedFallbackLightOnly: true,
+      warningBn:
+        'এই ফোনে ব্যাকগ্রাউন্ড রিমুভ হয়নি; আসল ছবি নিরাপদ রেখে শুধু হালকা লাইট ঠিক করা হয়েছে।',
+      warningEn:
+        'Background removal unavailable on this device; kept original with gentle light fix.',
+    };
+  }
 }

@@ -7,7 +7,6 @@ import {
   ImagePlus,
   Loader2,
   RefreshCw,
-  Scissors,
   Tag,
   Trash2,
   Truck,
@@ -28,7 +27,7 @@ import {
   formatDiscountLabel,
   getDiscountPercent,
 } from '../../utils/imageUtils';
-import {SellerPhotoEditorModal} from './SellerPhotoEditorModal';
+import {runStudioCleanPipeline} from '../../utils/sellerPhotoEditor';
 import {
   compressVideoTo720p,
   formatBytesMb,
@@ -51,13 +50,32 @@ const SIZE_OPTIONS = [
 ] as const;
 
 interface PhotoSlotState {
-  url: string | null;
-  previewUrl: string | null;
+  remoteUrl: string | null;
   rawFile: File | null;
-  bgEdited: boolean;
+  rawPreviewUrl: string | null;
+  cleanedBlob: Blob | null;
+  cleanedPreviewUrl: string | null;
+  activeMode: 'original' | 'clean';
+  backdropLabel: string | null;
+  dirty: boolean;
+  processing: boolean;
+  processingText: string;
+  processingProgress: number;
   uploading: boolean;
-  progress: number;
+  uploadProgress: number;
   error: string | null;
+}
+
+function revokeSlotObjectUrls(slot: PhotoSlotState): void {
+  if (slot.rawPreviewUrl) URL.revokeObjectURL(slot.rawPreviewUrl);
+  if (slot.cleanedPreviewUrl) URL.revokeObjectURL(slot.cleanedPreviewUrl);
+}
+
+function getSlotDisplayUrl(slot: PhotoSlotState): string | null {
+  if (slot.activeMode === 'clean' && slot.cleanedPreviewUrl) {
+    return slot.cleanedPreviewUrl;
+  }
+  return slot.rawPreviewUrl || slot.remoteUrl;
 }
 
 function formatDurationClock(sec?: number): string {
@@ -84,12 +102,19 @@ function createInitialSlots(editingProduct?: ClothingItem | null): PhotoSlotStat
       ? [editingProduct.imageUrl]
       : [];
   return [0, 1, 2].map((idx) => ({
-    url: existing[idx] ?? null,
-    previewUrl: null,
+    remoteUrl: existing[idx] ?? null,
     rawFile: null,
-    bgEdited: false,
+    rawPreviewUrl: null,
+    cleanedBlob: null,
+    cleanedPreviewUrl: null,
+    activeMode: 'original',
+    backdropLabel: null,
+    dirty: false,
+    processing: false,
+    processingText: '',
+    processingProgress: 0,
     uploading: false,
-    progress: 0,
+    uploadProgress: 0,
     error: null,
   }));
 }
@@ -151,14 +176,12 @@ export function SellerProductForm({
     Boolean(editingProduct?.sellerSponsoredFreeDelivery),
   );
   const [saving, setSaving] = useState(false);
+  const [savingStage, setSavingStage] = useState<string>('');
   const [formError, setFormError] = useState<string | null>(null);
-
-  // On-device photo studio modal state
-  const [editorSlotIdx, setEditorSlotIdx] = useState<number | null>(null);
-  const [editorFile, setEditorFile] = useState<File | null>(null);
-  const [loadingEditorSlot, setLoadingEditorSlot] = useState<number | null>(
-    null,
-  );
+  const [toast, setToast] = useState<{
+    message: string;
+    tone: 'info' | 'warning';
+  } | null>(null);
 
   // Short product video state (1 video per product, 15–45s, 720p compressed)
   const [videoUrl, setVideoUrl] = useState<string>(editingProduct?.videoUrl ?? '');
@@ -174,6 +197,9 @@ export function SellerProductForm({
   const [videoError, setVideoError] = useState<string | null>(null);
   const [videoNotice, setVideoNotice] = useState<string | null>(null);
 
+  const slotsRef = useRef<PhotoSlotState[]>(slots);
+  slotsRef.current = slots;
+
   const inputRefs = [
     useRef<HTMLInputElement | null>(null),
     useRef<HTMLInputElement | null>(null),
@@ -181,16 +207,22 @@ export function SellerProductForm({
   ];
   const videoInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Clean up object URLs on unmount
+  // Auto-dismiss non-blocking toast messages
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), 5500);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  // Clean up all local preview object URLs safely on unmount
   useEffect(() => {
     return () => {
-      slots.forEach((s) => {
-        if (s.previewUrl) URL.revokeObjectURL(s.previewUrl);
-      });
+      slotsRef.current.forEach(revokeSlotObjectUrls);
     };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
+    slotsRef.current.forEach(revokeSlotObjectUrls);
     setSlots(createInitialSlots(editingProduct));
     setName(editingProduct?.name ?? '');
     setCategorySelection(editingProduct?.category ?? 'ছেলেদের পোশাক');
@@ -213,9 +245,6 @@ export function SellerProductForm({
     setSellerSponsoredFreeDelivery(
       Boolean(editingProduct?.sellerSponsoredFreeDelivery),
     );
-    setEditorSlotIdx(null);
-    setEditorFile(null);
-    setLoadingEditorSlot(null);
     setVideoUrl(editingProduct?.videoUrl ?? '');
     setVideoDurationSec(editingProduct?.videoDurationSec ?? 0);
     setVideoSizeBytes(0);
@@ -224,7 +253,9 @@ export function SellerProductForm({
     setVideoProgress(0);
     setVideoError(null);
     setVideoNotice(null);
+    setSavingStage('');
     setFormError(null);
+    setToast(null);
   }, [editingProduct]);
 
   const effectiveCategory =
@@ -238,79 +269,8 @@ export function SellerProductForm({
     isBn ? 'সম্পূর্ণ ভিউ' : 'Full View',
   ];
 
-  const uploadFileToSlot = async (
-    slotIdx: number,
-    fileToUpload: File,
-    opts?: {keepRawFile?: File | null; bgEdited?: boolean},
-  ) => {
-    const localPreview = URL.createObjectURL(fileToUpload);
-    setSlots((prev) =>
-      prev.map((s, i) => {
-        if (i !== slotIdx) return s;
-        if (s.previewUrl) URL.revokeObjectURL(s.previewUrl);
-        return {
-          url: s.url,
-          previewUrl: localPreview,
-          rawFile:
-            opts?.keepRawFile !== undefined ? opts.keepRawFile : fileToUpload,
-          bgEdited: opts?.bgEdited ?? false,
-          uploading: true,
-          progress: 5,
-          error: null,
-        };
-      }),
-    );
-
-    try {
-      const uploadedUrl = await uploadProductImageToCloudinary(
-        fileToUpload,
-        (pct) => {
-          setSlots((prev) =>
-            prev.map((s, i) => (i === slotIdx ? {...s, progress: pct} : s)),
-          );
-        },
-      );
-      setSlots((prev) =>
-        prev.map((s, i) => {
-          if (i !== slotIdx) return s;
-          if (s.previewUrl) URL.revokeObjectURL(s.previewUrl);
-          return {
-            url: uploadedUrl,
-            previewUrl: null,
-            rawFile: s.rawFile,
-            bgEdited: opts?.bgEdited ?? s.bgEdited,
-            uploading: false,
-            progress: 100,
-            error: null,
-          };
-        }),
-      );
-    } catch (err) {
-      setSlots((prev) =>
-        prev.map((s, i) => {
-          if (i !== slotIdx) return s;
-          if (s.previewUrl) URL.revokeObjectURL(s.previewUrl);
-          return {
-            ...s,
-            previewUrl: null,
-            uploading: false,
-            progress: 0,
-            error:
-              err instanceof Error
-                ? err.message
-                : isBn
-                  ? 'আপলোড ব্যর্থ হয়েছে।'
-                  : 'Upload failed.',
-          };
-        }),
-      );
-    }
-  };
-
-  const handlePhotoPicked = async (
-    slotIdx: number,
-    file: File | undefined,
-  ) => {
+  // Store picked photo locally (deferred WebP compression & upload happens on Save & Publish)
+  const handlePhotoPicked = (slotIdx: number, file: File | undefined) => {
     if (!file) return;
     if (!file.type.startsWith('image/')) {
       setSlots((prev) =>
@@ -343,82 +303,208 @@ export function SellerProductForm({
       return;
     }
 
-    await uploadFileToSlot(slotIdx, file, {keepRawFile: file, bgEdited: false});
+    const nextRawPreviewUrl = URL.createObjectURL(file);
+    setSlots((prev) =>
+      prev.map((s, i) => {
+        if (i !== slotIdx) return s;
+        revokeSlotObjectUrls(s);
+        return {
+          remoteUrl: s.remoteUrl,
+          rawFile: file,
+          rawPreviewUrl: nextRawPreviewUrl,
+          cleanedBlob: null,
+          cleanedPreviewUrl: null,
+          activeMode: 'original',
+          backdropLabel: null,
+          dirty: true,
+          processing: false,
+          processingText: '',
+          processingProgress: 0,
+          uploading: false,
+          uploadProgress: 0,
+          error: null,
+        };
+      }),
+    );
   };
 
-  const handleOpenPhotoEditor = async (slotIdx: number) => {
-    const slot = slots[slotIdx];
-    if (!slot || slot.uploading || loadingEditorSlot !== null) return;
+  // Switch instantaneously back to untouched raw photo without re-uploading
+  const handleSelectOriginal = (slotIdx: number) => {
+    setSlots((prev) =>
+      prev.map((s, i) => {
+        if (i !== slotIdx || s.processing || s.uploading) return s;
+        return {
+          ...s,
+          activeMode: 'original',
+          dirty: s.rawFile ? true : false,
+          error: null,
+        };
+      }),
+    );
+  };
 
-    if (slot.rawFile) {
-      setEditorSlotIdx(slotIdx);
-      setEditorFile(slot.rawFile);
+  // One-tap Studio Clean (on-device alpha mask + adaptive backdrop + gentle shop-light balance)
+  const handleSelectStudioClean = async (slotIdx: number) => {
+    const slot = slotsRef.current[slotIdx];
+    if (!slot || slot.processing || slot.uploading) return;
+
+    // Instant switch if Studio Clean result is already cached in memory
+    if (slot.cleanedBlob && slot.cleanedPreviewUrl) {
+      setSlots((prev) =>
+        prev.map((s, i) =>
+          i === slotIdx
+            ? {
+                ...s,
+                activeMode: 'clean',
+                dirty: true,
+                error: null,
+              }
+            : s,
+        ),
+      );
       return;
     }
 
-    if (!slot.url) return;
-    setLoadingEditorSlot(slotIdx);
     setSlots((prev) =>
-      prev.map((s, i) => (i === slotIdx ? {...s, error: null} : s)),
+      prev.map((s, i) =>
+        i === slotIdx
+          ? {
+              ...s,
+              processing: true,
+              processingText: isBn
+                ? 'ফ্রি AI মডেল প্রস্তুত হচ্ছে...'
+                : 'Preparing free AI model...',
+              processingProgress: 8,
+              error: null,
+            }
+          : s,
+      ),
     );
+
     try {
-      const response = await fetch(slot.url, {mode: 'cors'});
-      if (!response.ok) {
-        throw new Error('fetch_failed');
+      let sourceFile = slot.rawFile;
+      if (!sourceFile) {
+        if (!slot.remoteUrl) {
+          throw new Error(
+            isBn ? 'আগে একটি ছবি নির্বাচন করুন।' : 'Select a photo first.',
+          );
+        }
+        const response = await fetch(slot.remoteUrl, {mode: 'cors'});
+        if (!response.ok) {
+          throw new Error('fetch_failed');
+        }
+        const blob = await response.blob();
+        sourceFile = new File([blob], `product-${slotIdx + 1}.jpg`, {
+          type: blob.type || 'image/jpeg',
+        });
       }
-      const blob = await response.blob();
-      const fetchedFile = new File([blob], `product-${slotIdx + 1}.jpg`, {
-        type: blob.type || 'image/jpeg',
-      });
-      setSlots((prev) =>
-        prev.map((s, i) =>
-          i === slotIdx ? {...s, rawFile: fetchedFile} : s,
-        ),
+
+      const rawPreviewForExisting =
+        slot.rawPreviewUrl ||
+        (slot.rawFile ? null : URL.createObjectURL(sourceFile));
+
+      const result = await runStudioCleanPipeline(
+        sourceFile,
+        (stageBn, stageEn, percent) => {
+          setSlots((prev) =>
+            prev.map((s, i) =>
+              i === slotIdx
+                ? {
+                    ...s,
+                    processingText: isBn ? stageBn : stageEn,
+                    processingProgress: percent,
+                  }
+                : s,
+            ),
+          );
+        },
       );
-      setEditorSlotIdx(slotIdx);
-      setEditorFile(fetchedFile);
+
+      const nextCleanedPreviewUrl = URL.createObjectURL(result.blob);
+      setSlots((prev) =>
+        prev.map((s, i) => {
+          if (i !== slotIdx) return s;
+          if (s.cleanedPreviewUrl) URL.revokeObjectURL(s.cleanedPreviewUrl);
+          return {
+            ...s,
+            rawFile: sourceFile,
+            rawPreviewUrl: s.rawPreviewUrl || rawPreviewForExisting,
+            cleanedBlob: result.blob,
+            cleanedPreviewUrl: nextCleanedPreviewUrl,
+            activeMode: 'clean',
+            backdropLabel: isBn
+              ? result.backdrop.labelBn
+              : result.backdrop.labelEn,
+            dirty: true,
+            processing: false,
+            processingText: '',
+            processingProgress: 100,
+            error: null,
+          };
+        }),
+      );
+
+      if (result.usedFallbackLightOnly) {
+        setToast({
+          tone: 'warning',
+          message: isBn
+            ? result.warningBn ||
+              'এই ফোনে ব্যাকগ্রাউন্ড রিমুভ হয়নি; আসল ছবি নিরাপদ রেখে শুধু হালকা লাইট ঠিক করা হয়েছে।'
+            : result.warningEn ||
+              'Background removal unavailable; kept original with gentle light fix.',
+        });
+      } else {
+        setToast({
+          tone: 'info',
+          message: isBn
+            ? `স্টুডিও ক্লিন সম্পন্ন (${result.backdrop.labelBn} ব্যাকগ্রাউন্ড ও হালকা লাইট)।`
+            : `Studio Clean ready (${result.backdrop.labelEn} backdrop & light balance).`,
+        });
+      }
     } catch {
       setSlots((prev) =>
         prev.map((s, i) =>
           i === slotIdx
             ? {
                 ...s,
+                processing: false,
+                processingText: '',
+                processingProgress: 0,
                 error: isBn
-                  ? 'পুরোনো ছবি এডিট করতে পারছে না; দয়া করে "বদলান" দিয়ে নতুন ছবি দিন।'
-                  : 'Cannot edit existing photo directly; tap Replace to pick a fresh copy.',
+                  ? 'ছবিটি প্রসেস করা যায়নি; "বদলান" দিয়ে নতুন ছবি দিন।'
+                  : 'Could not clean this photo; try replacing it.',
               }
             : s,
         ),
       );
-    } finally {
-      setLoadingEditorSlot(null);
+      setToast({
+        tone: 'warning',
+        message: isBn
+          ? 'আসল ছবি নিরাপদ আছে। পুরোনো ছবি ক্লিন না হলে "বদলান" দিয়ে নতুন ছবি দিন।'
+          : 'Original photo is safe. Tap Replace to pick a fresh copy.',
+      });
     }
-  };
-
-  const handleApplyEditedPhoto = async (processedFile: File) => {
-    const slotIdx = editorSlotIdx;
-    const originalRaw = slotIdx !== null ? slots[slotIdx]?.rawFile ?? editorFile : null;
-    setEditorSlotIdx(null);
-    setEditorFile(null);
-    if (slotIdx === null) return;
-    await uploadFileToSlot(slotIdx, processedFile, {
-      keepRawFile: originalRaw,
-      bgEdited: true,
-    });
   };
 
   const handleRemovePhoto = (slotIdx: number) => {
     setSlots((prev) =>
       prev.map((s, i) => {
         if (i !== slotIdx) return s;
-        if (s.previewUrl) URL.revokeObjectURL(s.previewUrl);
+        revokeSlotObjectUrls(s);
         return {
-          url: null,
-          previewUrl: null,
+          remoteUrl: null,
           rawFile: null,
-          bgEdited: false,
+          rawPreviewUrl: null,
+          cleanedBlob: null,
+          cleanedPreviewUrl: null,
+          activeMode: 'original',
+          backdropLabel: null,
+          dirty: false,
+          processing: false,
+          processingText: '',
+          processingProgress: 0,
           uploading: false,
-          progress: 0,
+          uploadProgress: 0,
           error: null,
         };
       }),
@@ -519,16 +605,13 @@ export function SellerProductForm({
   );
   const netPayout = Math.max(0, numericPrice - calculatedCommission);
 
+  const anyProcessing = slots.some((s) => s.processing);
   const anyUploading = slots.some((s) => s.uploading);
   const videoWorking = videoBusy !== 'idle';
-  const activeImages = slots
-    .map((s) => s.url)
-    .filter((u): u is string => Boolean(u));
+  const activePhotoCount = slots.filter((s) => Boolean(getSlotDisplayUrl(s))).length;
   const previewImage =
-    slots[0]?.previewUrl ||
-    slots[0]?.url ||
-    slots.find((s) => s.previewUrl || s.url)?.previewUrl ||
-    slots.find((s) => s.url)?.url ||
+    getSlotDisplayUrl(slots[0]) ||
+    slots.map((s) => getSlotDisplayUrl(s)).find(Boolean) ||
     null;
 
   const hasCustomYardageSelected = sizes.includes('Custom / Yardage');
@@ -538,15 +621,23 @@ export function SellerProductForm({
     if (saving) return;
     setFormError(null);
 
-    if (anyUploading || videoWorking) {
+    if (anyProcessing) {
       setFormError(
         isBn
-          ? 'ছবি বা ভিডিও আপলোড শেষ হওয়া পর্যন্ত একটু অপেক্ষা করুন।'
-          : 'Please wait for photo/video upload to finish.',
+          ? 'স্টুডিও ক্লিন প্রসেস শেষ হওয়া পর্যন্ত একটু অপেক্ষা করুন।'
+          : 'Please wait for Studio Clean to finish.',
       );
       return;
     }
-    if (activeImages.length === 0) {
+    if (videoWorking) {
+      setFormError(
+        isBn
+          ? 'ভিডিও আপলোড শেষ হওয়া পর্যন্ত একটু অপেক্ষা করুন।'
+          : 'Please wait for video upload to finish.',
+      );
+      return;
+    }
+    if (activePhotoCount === 0) {
       setFormError(
         isBn
           ? 'কমপক্ষে ১টি পণ্যের ছবি আপলোড করুন।'
@@ -585,6 +676,95 @@ export function SellerProductForm({
 
     setSaving(true);
     try {
+      // Compress (maxWidth 1200px, WebP @ 0.82) & upload only new/modified photo slots on Save & Publish
+      const finalImageUrls: string[] = [];
+      for (let idx = 0; idx < slotsRef.current.length; idx += 1) {
+        const slot = slotsRef.current[idx];
+        const hasAny = Boolean(getSlotDisplayUrl(slot));
+        if (!hasAny) continue;
+
+        if (!slot.dirty && slot.remoteUrl) {
+          finalImageUrls.push(slot.remoteUrl);
+          continue;
+        }
+
+        const chosenBlob: File | Blob | null =
+          slot.activeMode === 'clean' && slot.cleanedBlob
+            ? slot.cleanedBlob
+            : slot.rawFile;
+
+        if (!chosenBlob) {
+          if (slot.remoteUrl) finalImageUrls.push(slot.remoteUrl);
+          continue;
+        }
+
+        setSavingStage(
+          isBn
+            ? `ছবি ${idx + 1} কম্প্রেস ও আপলোড হচ্ছে...`
+            : `Compressing & uploading photo ${idx + 1}...`,
+        );
+        setSlots((prev) =>
+          prev.map((s, i) =>
+            i === idx
+              ? {...s, uploading: true, uploadProgress: 5, error: null}
+              : s,
+          ),
+        );
+
+        try {
+          const uploadedUrl = await uploadProductImageToCloudinary(
+            chosenBlob,
+            (pct) => {
+              setSlots((prev) =>
+                prev.map((s, i) =>
+                  i === idx ? {...s, uploadProgress: pct} : s,
+                ),
+              );
+            },
+            slot.rawFile?.name || `product-${idx + 1}`,
+          );
+          finalImageUrls.push(uploadedUrl);
+          setSlots((prev) =>
+            prev.map((s, i) =>
+              i === idx
+                ? {
+                    ...s,
+                    remoteUrl: uploadedUrl,
+                    dirty: false,
+                    uploading: false,
+                    uploadProgress: 100,
+                    error: null,
+                  }
+                : s,
+            ),
+          );
+        } catch (uploadErr) {
+          const msg =
+            uploadErr instanceof Error
+              ? uploadErr.message
+              : isBn
+                ? 'ছবি আপলোড ব্যর্থ হয়েছে।'
+                : 'Photo upload failed.';
+          setSlots((prev) =>
+            prev.map((s, i) =>
+              i === idx
+                ? {...s, uploading: false, uploadProgress: 0, error: msg}
+                : s,
+            ),
+          );
+          throw uploadErr;
+        }
+      }
+
+      if (finalImageUrls.length === 0) {
+        throw new Error(
+          isBn
+            ? 'কমপক্ষে ১টি পণ্যের ছবি আপলোড করুন।'
+            : 'Upload at least 1 product photo.',
+        );
+      }
+
+      setSavingStage(isBn ? 'পণ্য সেভ হচ্ছে...' : 'Publishing item...');
       const translated = await translateProductText({
         name: name.trim(),
         description: description.trim(),
@@ -601,7 +781,7 @@ export function SellerProductForm({
             : 0,
         category: effectiveCategory,
         description: description.trim(),
-        images: activeImages,
+        images: finalImageUrls,
         videoUrl: videoUrl.trim(),
         videoDurationSec: videoUrl.trim() ? Math.round(videoDurationSec || 0) : 0,
         sizes: finalSizes,
@@ -632,6 +812,7 @@ export function SellerProductForm({
       );
     } finally {
       setSaving(false);
+      setSavingStage('');
     }
   };
 
@@ -671,133 +852,202 @@ export function SellerProductForm({
       {/* Responsive Split: Form + Real-Time Live Preview */}
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-5 items-start">
         <div className="space-y-4">
-          {/* A. Multi-Photo Uploader (max 3) */}
-          <section className="bg-white border border-[#E5E7EB] rounded-2xl p-4 space-y-3">
+          {/* A. Multi-Photo Uploader (max 3) with Bangla Guidance Banner & Inline Original / Studio Clean Pills */}
+          <section className="bg-white border border-[#E5E7EB] rounded-2xl p-4 space-y-3.5">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-bold text-[#1C1E21]">
                 {isBn ? 'পণ্যের ছবি (সর্বোচ্চ ৩টি)' : 'Product Photos (max 3)'}
               </h2>
               <span className="text-xs font-mono font-semibold text-[#6B7280] tabular-nums">
-                {activeImages.length}/3
+                {activePhotoCount}/3
               </span>
             </div>
 
-            <div className="grid grid-cols-3 gap-2.5">
-              {slots.map((slot, idx) => {
-                const displaySrc = slot.previewUrl || slot.url;
-                return (
-                  <div key={idx} className="space-y-1.5">
-                    <div className="relative aspect-square rounded-xl border border-dashed border-[#D1D5DB] bg-[#F7F8FA] overflow-hidden flex items-center justify-center">
-                      {displaySrc ? (
-                        <>
-                          <img
-                            src={displaySrc}
-                            alt={slotLabels[idx]}
-                            referrerPolicy="no-referrer"
-                            className={`w-full h-full object-cover ${
-                              slot.uploading ? 'opacity-60' : ''
-                            }`}
-                          />
-                          {slot.uploading ? (
-                            <div className="absolute inset-0 bg-black/45 flex flex-col items-center justify-center gap-1.5 p-2">
-                              <Loader2 className="w-4 h-4 text-white animate-spin" />
-                              <div className="w-full max-w-[68px] h-1.5 bg-white/30 rounded-full overflow-hidden">
-                                <div
-                                  className="h-full bg-white transition-all duration-150"
-                                  style={{width: `${slot.progress}%`}}
-                                />
-                              </div>
-                              <span className="text-[10px] font-mono font-bold text-white tabular-nums">
-                                {slot.progress}%
-                              </span>
-                            </div>
-                          ) : (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => handleRemovePhoto(idx)}
-                                aria-label={`Remove photo ${idx + 1}`}
-                                className="absolute top-1.5 right-1.5 w-7 h-7 rounded-full bg-black/75 text-white flex items-center justify-center hover:bg-[#DC2626] transition-colors"
-                              >
-                                <X className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => inputRefs[idx].current?.click()}
-                                aria-label={`Replace photo ${idx + 1}`}
-                                className="absolute bottom-1.5 right-1.5 px-2 py-1 rounded-md bg-white/95 text-[#1C1E21] text-[10px] font-bold inline-flex items-center gap-1 shadow-sm hover:bg-white transition-colors"
-                              >
-                                <RefreshCw className="w-2.5 h-2.5" />
-                                <span>{isBn ? 'বদলান' : 'Replace'}</span>
-                              </button>
-                              {idx === 0 && (
-                                <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-[#059669] text-white text-[9px] font-bold">
-                                  {isBn ? 'মূল' : 'Main'}
-                                </span>
-                              )}
-                            </>
-                          )}
-                        </>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={slot.uploading}
-                          onClick={() => inputRefs[idx].current?.click()}
-                          className="w-full h-full flex flex-col items-center justify-center gap-1 p-2 text-center hover:bg-[#EEF0F3] transition-colors"
-                        >
-                          <Camera className="w-5 h-5 text-[#6B7280]" />
-                          <span className="text-[11px] font-semibold text-[#1C1E21] leading-tight">
-                            {isBn ? 'ছবি দিন' : 'Add Photo'}
-                          </span>
-                        </button>
-                      )}
+            {/* Seller Photo Guidance Banner */}
+            <div className="rounded-xl bg-[#ECFDF5] border border-[#059669]/25 px-3.5 py-2.5 text-xs text-[#065F46] leading-relaxed">
+              {isBn
+                ? '💡 ভালো ছবির টিপস: ফ্ল্যাশ বন্ধ রেখে ও কাপড়ের বিপরীত রঙের ব্যাকগ্রাউন্ডে পুরো পোশাকটি ফ্রেমের ভেতরে রেখে ছবি তুলুন—এতে কাপড়ের আসল রঙ ১০০% ঠিক থাকবে।'
+                : '💡 Photo tip: Turn off flash, frame the whole garment against a contrasting background so true fabric colors stay 100% accurate.'}
+            </div>
 
-                      <input
-                        ref={inputRefs[idx]}
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          e.target.value = '';
-                          void handlePhotoPicked(idx, file);
-                        }}
-                      />
-                    </div>
-                    <p className="text-[11px] font-medium text-[#6B7280] text-center truncate">
-                      {idx + 1}. {slotLabels[idx]}
-                    </p>
-                    {displaySrc && !slot.uploading && (
-                      <button
-                        type="button"
-                        disabled={loadingEditorSlot !== null}
-                        onClick={() => void handleOpenPhotoEditor(idx)}
-                        className={`w-full min-h-[34px] px-1.5 rounded-lg border text-[10px] font-bold inline-flex items-center justify-center gap-1 transition-colors disabled:opacity-55 ${
-                          slot.bgEdited
-                            ? 'bg-[#ECFDF5] border-[#059669]/40 text-[#065F46]'
-                            : 'bg-white border-[#D1D5DB] text-[#1C1E21] hover:border-[#059669] hover:bg-[#ECFDF5]'
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {slots.map((slot, idx) => {
+                const displaySrc = getSlotDisplayUrl(slot);
+                const isBusy = slot.processing || slot.uploading;
+                return (
+                  <div
+                    key={idx}
+                    className={`rounded-xl border p-2.5 sm:p-2 transition-colors ${
+                      displaySrc
+                        ? 'border-[#E5E7EB] bg-[#F7F8FA]'
+                        : 'border-dashed border-[#D1D5DB] bg-[#F7F8FA]'
+                    }`}
+                  >
+                    <div
+                      className={
+                        displaySrc
+                          ? 'flex items-start gap-3 sm:flex-col sm:gap-2'
+                          : ''
+                      }
+                    >
+                      <div
+                        className={`relative rounded-xl overflow-hidden bg-white flex items-center justify-center shrink-0 ${
+                          displaySrc
+                            ? 'w-24 h-24 sm:w-full sm:h-auto sm:aspect-square border border-[#E5E7EB]'
+                            : 'w-full min-h-[76px] sm:aspect-square'
                         }`}
                       >
-                        {loadingEditorSlot === idx ? (
-                          <Loader2 className="w-3 h-3 animate-spin shrink-0" />
-                        ) : slot.bgEdited ? (
-                          <Check className="w-3 h-3 text-[#059669] shrink-0" />
+                        {displaySrc ? (
+                          <>
+                            <img
+                              src={displaySrc}
+                              alt={slotLabels[idx]}
+                              referrerPolicy="no-referrer"
+                              className={`w-full h-full object-cover transition-opacity duration-150 ${
+                                isBusy ? 'opacity-45' : 'opacity-100'
+                              }`}
+                            />
+
+                            {slot.processing ? (
+                              <div className="absolute inset-0 bg-[#1C1E21]/75 flex flex-col items-center justify-center gap-1.5 px-2 text-center text-white">
+                                <Loader2 className="w-5 h-5 animate-spin text-[#34D399]" />
+                                <p className="text-[10px] font-bold leading-snug">
+                                  {slot.processingText}
+                                </p>
+                                <span className="text-[10px] font-mono font-bold tabular-nums text-white/90">
+                                  {slot.processingProgress}%
+                                </span>
+                              </div>
+                            ) : slot.uploading ? (
+                              <div className="absolute inset-0 bg-[#1C1E21]/70 flex flex-col items-center justify-center gap-1.5 p-2 text-white">
+                                <Loader2 className="w-4 h-4 animate-spin text-[#34D399]" />
+                                <div className="w-full max-w-[76px] h-1.5 bg-white/30 rounded-full overflow-hidden">
+                                  <div
+                                    className="h-full bg-[#34D399] transition-all duration-150"
+                                    style={{width: `${slot.uploadProgress}%`}}
+                                  />
+                                </div>
+                                <span className="text-[10px] font-mono font-bold tabular-nums">
+                                  {slot.uploadProgress}%
+                                </span>
+                              </div>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemovePhoto(idx)}
+                                  aria-label={`Remove photo ${idx + 1}`}
+                                  className="absolute top-1 right-1 w-7 h-7 rounded-full bg-black/75 text-white flex items-center justify-center hover:bg-[#DC2626] transition-colors"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => inputRefs[idx].current?.click()}
+                                  aria-label={`Replace photo ${idx + 1}`}
+                                  className="absolute bottom-1 right-1 px-2 py-0.5 rounded-md bg-white/95 text-[#1C1E21] text-[10px] font-bold inline-flex items-center gap-1 shadow-sm hover:bg-white transition-colors"
+                                >
+                                  <RefreshCw className="w-2.5 h-2.5" />
+                                  <span>{isBn ? 'বদলান' : 'Replace'}</span>
+                                </button>
+                                {idx === 0 && (
+                                  <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-[#059669] text-white text-[9px] font-bold">
+                                    {isBn ? 'মূল' : 'Main'}
+                                  </span>
+                                )}
+                              </>
+                            )}
+                          </>
                         ) : (
-                          <Scissors className="w-3 h-3 text-[#059669] shrink-0" />
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => inputRefs[idx].current?.click()}
+                            className="w-full h-full min-h-[76px] flex sm:flex-col items-center justify-center gap-2 sm:gap-1 p-3 text-center hover:bg-[#EEF0F3] rounded-xl transition-colors"
+                          >
+                            <Camera className="w-5 h-5 text-[#6B7280]" />
+                            <span className="text-xs font-semibold text-[#1C1E21] leading-tight">
+                              {idx + 1}. {slotLabels[idx]}
+                              <span className="text-[#6B7280] font-normal">
+                                {' · '}
+                                {isBn ? 'ছবি দিন' : 'Add Photo'}
+                              </span>
+                            </span>
+                          </button>
                         )}
-                        <span className="truncate">
-                          {slot.bgEdited
-                            ? isBn
-                              ? 'এডিট সম্পন্ন'
-                              : 'Edited'
-                            : isBn
-                              ? 'BG Remove'
-                              : 'BG Remove'}
-                        </span>
-                      </button>
-                    )}
-                    {slot.error && (
-                      <p className="text-[10px] text-[#DC2626] text-center leading-snug">
+
+                        <input
+                          ref={inputRefs[idx]}
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            e.target.value = '';
+                            handlePhotoPicked(idx, file);
+                          }}
+                        />
+                      </div>
+
+                      {displaySrc && (
+                        <div className="flex-1 min-w-0 w-full space-y-2">
+                          <div className="flex items-center justify-between gap-2 text-[11px] text-[#6B7280]">
+                            <span className="font-semibold text-[#1C1E21] truncate">
+                              {idx + 1}. {slotLabels[idx]}
+                            </span>
+                            {slot.activeMode === 'clean' && slot.backdropLabel && (
+                              <span className="text-[10px] font-medium text-[#065F46] truncate">
+                                {slot.backdropLabel}
+                              </span>
+                            )}
+                          </div>
+
+                          {/* Two high-contrast touch-friendly pill buttons */}
+                          <div className="flex flex-col gap-1.5">
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              aria-pressed={slot.activeMode === 'original'}
+                              onClick={() => handleSelectOriginal(idx)}
+                              className={`w-full min-h-[38px] px-3 rounded-full text-xs font-bold border transition-colors whitespace-nowrap disabled:opacity-55 ${
+                                slot.activeMode === 'original'
+                                  ? 'bg-[#1C1E21] text-white border-[#1C1E21]'
+                                  : 'bg-white text-[#1C1E21] border-[#D1D5DB] hover:border-[#1C1E21]'
+                              }`}
+                            >
+                              Original
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              aria-pressed={slot.activeMode === 'clean'}
+                              onClick={() => void handleSelectStudioClean(idx)}
+                              className={`w-full min-h-[38px] px-2.5 py-1.5 rounded-full text-[11px] leading-tight text-center font-bold border transition-colors disabled:opacity-55 ${
+                                slot.activeMode === 'clean'
+                                  ? 'bg-[#059669] text-white border-[#059669]'
+                                  : 'bg-white text-[#065F46] border-[#059669]/45 hover:bg-[#ECFDF5]'
+                              }`}
+                            >
+                              {slot.processing
+                                ? isBn
+                                  ? 'প্রসেস হচ্ছে...'
+                                  : 'Cleaning...'
+                                : '✨ Studio Clean (BG + Light)'}
+                            </button>
+                          </div>
+
+                          {slot.error && (
+                            <p className="text-[10px] text-[#DC2626] leading-snug">
+                              {slot.error}
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    {!displaySrc && slot.error && (
+                      <p className="text-[10px] text-[#DC2626] text-center mt-1.5 leading-snug">
                         {slot.error}
                       </p>
                     )}
@@ -808,8 +1058,8 @@ export function SellerProductForm({
 
             <p className="text-[11px] text-[#6B7280] leading-snug">
               {isBn
-                ? 'ছবি দেওয়ার পর নিচের "BG Remove" বাটনে চাপ দিলে আসল রঙ ও ডিজাইন অক্ষত রেখে ব্যাকগ্রাউন্ড রিমুভ ও হালকা লাইটিং ঠিক করা যাবে (ফ্রি)।'
-                : 'Tap "BG Remove" below any photo for free on-device background removal & subtle shop-light fix without changing fabric colors.'}
+                ? 'ছবি শুধু "Save & Publish" চাপার সময় স্বয়ংক্রিয়ভাবে WebP (সর্বোচ্চ ১২০০px) হিসেবে কম্প্রেস হয়ে আপলোড হবে—ফলে ডেটা ও ফ্রি স্টোরেজ দুটোই বাঁচবে।'
+                : 'Photos stay local while you compare Original vs Studio Clean, then auto-compress to WebP (max 1200px) on Save & Publish.'}
             </p>
           </section>
 
@@ -827,8 +1077,8 @@ export function SellerProductForm({
                 </h2>
                 <p className="text-[11px] text-[#6B7280] mt-0.5 leading-snug">
                   {isBn
-                    ? '১৫–৪৫ সেকেন্ডের ভিডিও — সাইট হালকা রাখতে স্বয়ংক্রিয়ভাবে ৭২০p-তে ছোট (~৫–৮ MB) হবে।'
-                    : '15–45 seconds — auto-compressed to lightweight 720p (~5–8 MB) to save storage & data.'}
+                    ? '১৫–৪৫ সেকেন্ডের ভিডিও — সাইট হালকা রাখতে স্বয়ংক্রিয়ভাবে ৭২০p-তে ছোট (~৩–৬ MB) হবে।'
+                    : '15–45 seconds — auto-compressed to lightweight 720p (~3–6 MB) to save storage & data.'}
                 </p>
               </div>
               <span className="text-xs font-mono font-semibold text-[#6B7280] tabular-nums shrink-0">
@@ -1420,48 +1670,58 @@ export function SellerProductForm({
         </aside>
       </div>
 
+      {/* Non-blocking Toast Feedback (fallback / Studio Clean notice) */}
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`fixed bottom-[5.25rem] left-4 right-4 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:max-w-md z-40 rounded-xl border px-3.5 py-2.5 shadow-lg flex items-center justify-between gap-3 text-xs font-semibold ${
+            toast.tone === 'warning'
+              ? 'bg-[#FFFBEB] border-[#FCD34D] text-[#92400E]'
+              : 'bg-[#1C1E21] border-[#1C1E21] text-white'
+          }`}
+        >
+          <span className="leading-snug">{toast.message}</span>
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            aria-label="Dismiss notification"
+            className="shrink-0 opacity-80 hover:opacity-100 p-0.5"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
       {/* I. Sticky Bottom Save & Publish Button */}
       <div className="fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#E5E7EB] px-4 pt-3 pb-[max(0.85rem,env(safe-area-inset-bottom))]">
         <div className="max-w-3xl mx-auto flex items-center gap-3">
           <button
             type="button"
             onClick={onCancel}
-            className="min-h-[48px] px-4 rounded-xl border border-[#D1D5DB] text-sm font-semibold text-[#374151] hover:bg-[#F7F8FA] transition-colors shrink-0"
+            disabled={saving}
+            className="min-h-[48px] px-4 rounded-xl border border-[#D1D5DB] text-sm font-semibold text-[#374151] hover:bg-[#F7F8FA] transition-colors shrink-0 disabled:opacity-60"
           >
             {isBn ? 'বাতিল' : 'Cancel'}
           </button>
           <button
             type="submit"
-            disabled={saving || anyUploading || videoWorking}
+            disabled={saving || anyProcessing || anyUploading || videoWorking}
             className="flex-1 min-h-[48px] rounded-xl bg-[#059669] hover:bg-[#047857] active:scale-[0.99] text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-all disabled:opacity-60"
           >
-            {saving && <Loader2 className="w-4 h-4 animate-spin" />}
-            <span>
-              {isEdit
-                ? isBn
-                  ? 'পরিবর্তন সেভ করুন'
-                  : 'Save Changes'
-                : isBn
-                  ? 'Save & Publish to Store'
+            {saving && <Loader2 className="w-4 h-4 animate-spin shrink-0" />}
+            <span className="truncate">
+              {saving && savingStage
+                ? savingStage
+                : isEdit
+                  ? isBn
+                    ? 'পরিবর্তন সেভ করুন'
+                    : 'Save Changes'
                   : 'Save & Publish to Store'}
             </span>
           </button>
         </div>
       </div>
-
-      {editorSlotIdx !== null && editorFile && (
-        <SellerPhotoEditorModal
-          file={editorFile}
-          lang={lang}
-          onCancel={() => {
-            setEditorSlotIdx(null);
-            setEditorFile(null);
-          }}
-          onApply={(processedFile) => {
-            void handleApplyEditedPhoto(processedFile);
-          }}
-        />
-      )}
     </form>
   );
 }

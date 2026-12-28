@@ -86,7 +86,7 @@ export async function compressVideoTo720p(
 
   // Already lightweight & within 720p: skip slow real-time re-encode to save phone battery!
   const longestSide = Math.max(metadata.width, metadata.height);
-  if (file.size <= 8 * 1024 * 1024 && longestSide <= 1280) {
+  if (file.size <= 6 * 1024 * 1024 && longestSide <= 1280) {
     if (onProgress) onProgress(100);
     return {
       blob: file,
@@ -165,10 +165,10 @@ export async function compressVideoTo720p(
       // Proceed silently with video-only if audio capture blocked
     }
 
-    // Target ~1.05 Mbps video bitrate -> ~5.9 MB for 45 seconds!
+    // Target ~820 kbps video bitrate -> ~4.6 MB for 45 seconds (3–6 MB range)!
     const recorder = new MediaRecorder(canvasStream, {
       mimeType,
-      videoBitsPerSecond: 1_050_000,
+      videoBitsPerSecond: 820_000,
     });
 
     const chunks: BlobPart[] = [];
@@ -257,10 +257,15 @@ export function toOptimizedCloudinaryVideoUrl(url: string): string {
   if (!trimmed.includes('res.cloudinary.com') || !trimmed.includes('/video/upload/')) {
     return trimmed;
   }
-  if (trimmed.includes('/video/upload/q_auto')) return trimmed;
+  if (
+    trimmed.includes('/video/upload/f_mp4,q_auto') ||
+    trimmed.includes('/video/upload/q_auto')
+  ) {
+    return trimmed;
+  }
   return trimmed.replace(
     '/video/upload/',
-    '/video/upload/f_mp4,q_auto:good,w_720,c_limit/',
+    '/video/upload/f_mp4,q_auto:eco,w_720,c_limit/',
   );
 }
 
