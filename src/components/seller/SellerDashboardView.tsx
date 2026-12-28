@@ -414,7 +414,7 @@ export function SellerDashboardView({
                 {seller.shopName}
               </h1>
               <p className="text-[11px] sm:text-xs font-medium text-[#065F46]">
-                {isBn ? 'Oriyelle.com সেলার ড্যাশবোর্ড' : 'Oriyelle.com Seller Dashboard'}
+                {isBn ? 'Oriyelle Merchant' : 'Oriyelle Merchant'}
               </p>
             </div>
           </div>
@@ -867,6 +867,15 @@ export function SellerDashboardView({
                               </p>
                               <a
                                 href={`/product/${encodeURIComponent(item.id)}`}
+                                onClick={(e) => {
+                                  e.preventDefault();
+                                  window.history.pushState(
+                                    {},
+                                    '',
+                                    `/product/${encodeURIComponent(item.id)}`,
+                                  );
+                                  window.dispatchEvent(new PopStateEvent('popstate'));
+                                }}
                                 className="text-[11px] font-semibold text-[#065F46] hover:underline inline-flex items-center gap-1"
                               >
                                 <ExternalLink className="w-3 h-3" />

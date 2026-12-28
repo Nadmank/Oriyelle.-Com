@@ -254,13 +254,13 @@ export function SellerAuthView({
         <div className="text-center mb-6 space-y-2">
           <img
             src={OFFICIAL_LOGO_URL}
-            alt="Oriyelle Seller"
+            alt="Oriyelle Merchant"
             referrerPolicy="no-referrer"
             className="w-14 h-14 rounded-full object-cover mx-auto border border-[#E5E7EB]"
           />
           <div>
             <h1 className="text-2xl font-extrabold tracking-tight text-[#1C1E21]">
-              Oriyelle Seller
+              Oriyelle Merchant
             </h1>
             <p className="text-xs text-[#6B7280] mt-0.5">
               {mode === 'login'

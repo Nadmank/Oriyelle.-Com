@@ -31,7 +31,7 @@ export function SellerPWAInstallButton({
       >
         <Download className="w-4 h-4 shrink-0" />
         <span>
-          {isBn ? 'Seller অ্যাপ ইনস্টল করুন' : 'Install Seller App'}
+          {isBn ? 'Oriyelle Merchant ইনস্টল করুন' : 'Install Oriyelle Merchant'}
         </span>
       </button>
     );
@@ -48,7 +48,7 @@ export function SellerPWAInstallButton({
       >
         <Smartphone className="w-4 h-4 shrink-0" />
         <span>
-          {isBn ? 'Seller অ্যাপ ইনস্টল করুন' : 'Install Seller App'}
+          {isBn ? 'Oriyelle Merchant ইনস্টল করুন' : 'Install Oriyelle Merchant'}
         </span>
       </button>
 
@@ -67,13 +67,13 @@ export function SellerPWAInstallButton({
                   className="text-base font-bold text-[#1C1E21]"
                 >
                   {isBn
-                    ? 'Oriyelle Seller অ্যাপ ইনস্টল করুন'
-                    : 'Install Oriyelle Seller App'}
+                    ? 'Oriyelle Merchant ইনস্টল করুন'
+                    : 'Install Oriyelle Merchant'}
                 </h2>
                 <p className="text-xs text-gray-600">
                   {isBn
-                    ? 'হোম স্ক্রিন থেকে আলাদা অ্যাপ হিসেবে সরাসরি সেলার ড্যাশবোর্ড খুলুন।'
-                    : 'Open your Seller Dashboard directly from your home screen.'}
+                    ? 'হোম স্ক্রিন থেকে আলাদা অ্যাপ হিসেবে সরাসরি Oriyelle Merchant খুলুন।'
+                    : 'Open Oriyelle Merchant directly from your home screen.'}
                 </p>
               </div>
               <button
@@ -102,8 +102,8 @@ export function SellerPWAInstallButton({
                 </li>
                 <li>
                   {isBn
-                    ? 'উপরে Add চাপুন — Seller আইকন চলে আসবে।'
-                    : 'Tap Add — the Seller icon will appear.'}
+                    ? 'উপরে Add চাপুন — Oriyelle Merchant আইকন চলে আসবে।'
+                    : 'Tap Add — the Oriyelle Merchant icon will appear.'}
                 </li>
               </ol>
             ) : (
@@ -120,8 +120,8 @@ export function SellerPWAInstallButton({
                 </li>
                 <li>
                   {isBn
-                    ? 'Oriyelle Seller আইকনটি আলাদাভাবে হোম স্ক্রিনে যুক্ত হবে।'
-                    : 'Oriyelle Seller will install as its own standalone app.'}
+                    ? 'Oriyelle Merchant আইকনটি আলাদাভাবে হোম স্ক্রিনে যুক্ত হবে।'
+                    : 'Oriyelle Merchant will install as its own standalone app.'}
                 </li>
               </ol>
             )}

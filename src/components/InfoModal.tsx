@@ -39,7 +39,7 @@ const POLICY_COPY = {
     bn: {
       title: 'ডেলিভারি চার্জ ও তথ্য',
       body: [
-        'সেলারের শপের এলাকা থেকে ক্রেতার GPS লোকেশন অথবা গাজীপুরের থানা ও ইউনিয়নের দূরত্ব অনুযায়ী ১০ টাকা ধাপে (৳৪০, ৳৫০, ৳৬০ ... সর্বোচ্চ ৳১০০) ডেলিভারি চার্জ স্বয়ংক্রিয়ভাবে নির্ধারিত হয়।',
+        'শপের এলাকা থেকে ক্রেতার GPS লোকেশন অথবা গাজীপুরের থানা ও ইউনিয়নের দূরত্ব অনুযায়ী ১০ টাকা ধাপে (৳৪০, ৳৫০, ৳৬০ ... সর্বোচ্চ ৳১০০) ডেলিভারি চার্জ স্বয়ংক্রিয়ভাবে নির্ধারিত হয়।',
         'একই এলাকায় অর্ডার করলে বেস চার্জ মাত্র ৳৪০। কার্টে একাধিক শপের পণ্য থাকলে সবচেয়ে দূরের শপ অনুযায়ী একবারই ডেলিভারি চার্জ নেওয়া হয়।',
         'শুধুমাত্র গাজীপুর জেলার ভেতরে সাধারণত ২৪–৪৮ ঘণ্টার মধ্যে দ্রুত ডেলিভারি ও ১০০% ক্যাশ অন ডেলিভারি (COD) সুবিধা রয়েছে।',
       ],
@@ -47,8 +47,8 @@ const POLICY_COPY = {
     en: {
       title: 'Delivery Info & Rates',
       body: [
-        'Delivery fee is calculated from the seller shop area to your GPS location or Gazipur Thana & Union in smooth ৳10 steps (৳40, ৳50, ৳60 ... capped at ৳100).',
-        'Same-area orders start at the ৳40 base rate. Multi-seller carts are charged once based on the farthest shop.',
+        'Delivery fee is calculated from the shop area to your GPS location or Gazipur Thana & Union in smooth ৳10 steps (৳40, ৳50, ৳60 ... capped at ৳100).',
+        'Same-area orders start at the ৳40 base rate. Multi-shop carts are charged once based on the farthest shop.',
         'Deliveries are available within Gazipur district only, typically within 24–48 hours with 100% Cash on Delivery (COD).',
       ],
     },

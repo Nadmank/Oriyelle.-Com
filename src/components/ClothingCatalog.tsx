@@ -336,8 +336,8 @@ export function ClothingCatalog({
                           {item.sellerSponsoredFreeDelivery && (
                             <span className="text-[#059669]">
                               {lang === 'bn'
-                                ? 'ফ্রি ডেলিভারি (সেলার)'
-                                : 'Free Delivery (Seller)'}
+                                ? 'ফ্রি ডেলিভারি'
+                                : 'Free Delivery'}
                             </span>
                           )}
                         </p>

@@ -410,7 +410,7 @@ export function ProductDetailPage({
               </span>
               <span aria-hidden="true" className="text-[#6B7280]">/</span>
               <span className="font-semibold text-[#E05248]">
-                {lang === 'bn' ? 'সেলার শপ:' : 'Seller Shop:'}{' '}
+                {lang === 'bn' ? 'শপ:' : 'Shop:'}{' '}
                 {localizeShopName(item.shopName || item.sellerName, lang)}
               </span>
             </div>
@@ -488,8 +488,8 @@ export function ProductDetailPage({
             {item.sellerSponsoredFreeDelivery && isAvailable && (
               <p className="inline-block mt-1 px-2.5 py-1 text-[11px] font-bold bg-[#ECFDF5] text-[#065F46] border border-[#059669]/25 rounded-[2px]">
                 {lang === 'bn'
-                  ? 'ফ্রি ডেলিভারি (সেলার স্পনসরড)'
-                  : 'Free Delivery (Seller Sponsored)'}
+                  ? 'ফ্রি ডেলিভারি'
+                  : 'Free Delivery'}
               </p>
             )}
           </div>

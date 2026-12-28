@@ -29,6 +29,7 @@ import {
   localizeShopName,
   localizeSize,
 } from '../i18n/catalogText';
+import {StorefrontInstallButton} from './StorefrontInstallButton';
 import {
   calculateCartRouteDelivery,
   toBengaliDigits,
@@ -327,6 +328,8 @@ export function ClothingCheckoutPage({
 
         <PostOrderFeedbackCard orderId={confirmedOrder.id} lang={lang} />
 
+        <StorefrontInstallButton lang={lang} />
+
         <button
           type="button"
           onClick={onBackToCatalog}
@@ -498,7 +501,7 @@ export function ClothingCheckoutPage({
                 {localizedItemName}
               </p>
               <p className="text-xs text-[#6B7280]">
-                {lang === 'bn' ? 'সেলার:' : 'Seller:'} {localizedShopName}
+                {lang === 'bn' ? 'শপ:' : 'Shop:'} {localizedShopName}
               </p>
               <p className="text-xs font-semibold text-[#E05248]">
                 {variantSummary}

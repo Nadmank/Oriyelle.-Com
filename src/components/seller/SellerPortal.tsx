@@ -63,6 +63,12 @@ import {isValidBdPhone, normalizeBdPhone, toEnglishDigits} from '../../utils/pho
 import {SellerAuthView} from './SellerAuthView';
 import {SellerProductForm} from './SellerProductForm';
 import {SellerBottomDock} from './SellerBottomDock';
+import {
+  clearCachedMerchantProfile,
+  clearFullProductDraft,
+  loadCachedMerchantProfile,
+  saveCachedMerchantProfile,
+} from '../../utils/merchantDraftStorage';
 import {SellerOrderDetailModal} from './SellerOrderDetailModal';
 import {SellerPWAInstallButton} from './SellerPWAInstallButton';
 
@@ -179,8 +185,13 @@ export function SellerPortal() {
   const [route, setRoute] = useState<SellerRoute>(() =>
     parseSellerRoute(window.location.pathname),
   );
-  const [authChecking, setAuthChecking] = useState(true);
-  const [seller, setSeller] = useState<SellerProfile | null>(null);
+  const [cachedInitialSeller] = useState<SellerProfile | null>(() =>
+    loadCachedMerchantProfile(),
+  );
+  const [authChecking, setAuthChecking] = useState(() => !cachedInitialSeller);
+  const [seller, setSeller] = useState<SellerProfile | null>(
+    cachedInitialSeller,
+  );
   const [commissionRate, setCommissionRate] = useState(0.1);
   const [categories, setCategories] = useState<string[]>([
     ...CLOTHING_CATEGORIES,
@@ -258,13 +269,13 @@ export function SellerPortal() {
     }
 
     const prevTitle = document.title;
-    document.title = 'Oriyelle Seller — Merchant Portal';
+    document.title = 'Oriyelle Merchant';
 
     const appleTitle = document.querySelector<HTMLMetaElement>(
       'meta[name="apple-mobile-web-app-title"]',
     );
     const prevAppleTitle = appleTitle?.getAttribute('content') || 'Oriyelle';
-    appleTitle?.setAttribute('content', 'Oriyelle Seller');
+    appleTitle?.setAttribute('content', 'Oriyelle Merchant');
 
     return () => {
       if (created) {
@@ -308,6 +319,7 @@ export function SellerPortal() {
         fetchSellerTransactionsApi(),
       ]);
       setSeller(dashRes.seller);
+      saveCachedMerchantProfile(dashRes.seller);
       syncAccountFields(dashRes.seller);
       setDashboard(dashRes.summary);
       setPendingCount(dashRes.summary.orders.pending);
@@ -321,6 +333,7 @@ export function SellerPortal() {
     } catch (err) {
       const e = err as Error & {status?: number};
       if (e.status === 401 || e.status === 403) {
+        clearCachedMerchantProfile();
         setSeller(null);
         navigate({view: 'login'}, true);
         return;
@@ -341,6 +354,7 @@ export function SellerPortal() {
         const res = await sellerMeApi();
         if (!active) return;
         setSeller(res.seller);
+        saveCachedMerchantProfile(res.seller);
         setCommissionRate(res.commissionRate);
         if (res.categories?.length) setCategories(res.categories);
         syncAccountFields(res.seller);
@@ -348,12 +362,19 @@ export function SellerPortal() {
         if (current.view === 'login' || current.view === 'register') {
           navigate({view: 'dashboard'}, true);
         }
-      } catch {
+      } catch (err) {
         if (!active) return;
-        setSeller(null);
-        const current = parseSellerRoute(window.location.pathname);
-        if (current.view !== 'register') {
-          navigate({view: 'login'}, true);
+        const e = err as Error & {status?: number};
+        const isExplicitAuthReject = e?.status === 401 || e?.status === 403;
+        // Keep cached merchant session intact on transient offline/network errors;
+        // only clear & redirect on explicit server 401/403 or when no local cache exists.
+        if (isExplicitAuthReject || !loadCachedMerchantProfile()) {
+          clearCachedMerchantProfile();
+          setSeller(null);
+          const current = parseSellerRoute(window.location.pathname);
+          if (current.view !== 'register') {
+            navigate({view: 'login'}, true);
+          }
         }
       } finally {
         if (active) setAuthChecking(false);
@@ -388,6 +409,7 @@ export function SellerPortal() {
         const e = err as Error & {status?: number};
         if (e.status === 401 || e.status === 403) {
           if (!cancelled) {
+            clearCachedMerchantProfile();
             setSeller(null);
             navigate({view: 'login'}, true);
           }
@@ -451,6 +473,7 @@ export function SellerPortal() {
   }, [route, seller, products, navigate]);
 
   const handleAuthenticated = (nextSeller: SellerProfile) => {
+    saveCachedMerchantProfile(nextSeller);
     setSeller(nextSeller);
     syncAccountFields(nextSeller);
     navigate({view: 'dashboard'}, true);
@@ -467,6 +490,8 @@ export function SellerPortal() {
     } catch {
       // Clear client state even if request fails
     }
+    clearCachedMerchantProfile();
+    void clearFullProductDraft();
     setSeller(null);
     setDashboard(null);
     setProducts([]);
@@ -676,6 +701,7 @@ export function SellerPortal() {
         pickupCoords: resolved.union.coords,
         pickupLocationSelection: selection,
       });
+      saveCachedMerchantProfile(updated);
       setSeller(updated);
       syncAccountFields(updated);
       showToast(
@@ -708,15 +734,15 @@ export function SellerPortal() {
       <div className="min-h-screen bg-white flex flex-col items-center justify-center gap-3 p-6 text-center">
         <img
           src={OFFICIAL_LOGO_URL}
-          alt="Oriyelle Seller"
+          alt="Oriyelle Merchant"
           referrerPolicy="no-referrer"
           className="w-12 h-12 rounded-full object-cover border border-[#E5E7EB]"
         />
         <Loader2 className="w-5 h-5 animate-spin text-[#059669]" />
         <p className="text-xs font-medium text-[#6B7280]">
           {isBn
-            ? 'সেলার সেশন যাচাই হচ্ছে...'
-            : 'Verifying your Seller session...'}
+            ? 'Oriyelle Merchant সেশন যাচাই হচ্ছে...'
+            : 'Verifying your Oriyelle Merchant session...'}
         </p>
       </div>
     );

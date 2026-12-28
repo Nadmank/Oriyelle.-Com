@@ -1,8 +1,8 @@
 {
   "id": "/seller",
-  "name": "Oriyelle Seller",
-  "short_name": "Seller",
-  "description": "Oriyelle Seller — Isolated mobile-first seller portal for catalog uploads, orders, commissions, and payouts.",
+  "name": "Oriyelle Merchant",
+  "short_name": "Oriyelle Merchant",
+  "description": "Oriyelle Merchant — Mobile-first merchant portal for catalog uploads, orders, commissions, and payouts.",
   "start_url": "/seller",
   "scope": "/seller",
   "display": "standalone",

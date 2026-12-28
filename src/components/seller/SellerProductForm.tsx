@@ -37,6 +37,14 @@ import {
   toOptimizedCloudinaryVideoUrl,
   uploadProductVideoToCloudinary,
 } from '../../utils/videoCompressor';
+import {
+  clearFullProductDraft,
+  hasMeaningfulDraftMeta,
+  loadAllDraftPhotoSlots,
+  loadProductDraftMeta,
+  saveDraftPhotoSlot,
+  saveProductDraftMeta,
+} from '../../utils/merchantDraftStorage';
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const SIZE_OPTIONS = [
@@ -141,39 +149,70 @@ export function SellerProductForm({
     );
   }, [categories, editingProduct?.category]);
 
+  const [initialDraft] = useState(() =>
+    editingProduct ? null : loadProductDraftMeta(),
+  );
+  const [draftRestored, setDraftRestored] = useState<boolean>(() =>
+    editingProduct ? false : hasMeaningfulDraftMeta(initialDraft),
+  );
+
   const [slots, setSlots] = useState<PhotoSlotState[]>(() =>
     createInitialSlots(editingProduct),
   );
-  const [name, setName] = useState(editingProduct?.name ?? '');
-  const [categorySelection, setCategorySelection] = useState<string>(
-    editingProduct?.category ?? 'ছেলেদের পোশাক',
+  const [name, setName] = useState(
+    editingProduct ? editingProduct.name : (initialDraft?.name ?? ''),
   );
-  const [customCategory, setCustomCategory] = useState('');
+  const [categorySelection, setCategorySelection] = useState<string>(
+    editingProduct
+      ? editingProduct.category
+      : (initialDraft?.categorySelection ?? 'ছেলেদের পোশাক'),
+  );
+  const [customCategory, setCustomCategory] = useState(
+    editingProduct ? '' : (initialDraft?.customCategory ?? ''),
+  );
   const [price, setPrice] = useState(
-    editingProduct ? String(editingProduct.price) : '',
+    editingProduct ? String(editingProduct.price) : (initialDraft?.price ?? ''),
   );
   const [originalPrice, setOriginalPrice] = useState(
-    editingProduct?.originalPrice && editingProduct.originalPrice > 0
-      ? String(editingProduct.originalPrice)
-      : '',
+    editingProduct
+      ? editingProduct.originalPrice && editingProduct.originalPrice > 0
+        ? String(editingProduct.originalPrice)
+        : ''
+      : (initialDraft?.originalPrice ?? ''),
   );
   const [description, setDescription] = useState(
-    editingProduct?.description ?? '',
+    editingProduct
+      ? editingProduct.description
+      : (initialDraft?.description ?? ''),
   );
   const [sizes, setSizes] = useState<string[]>(
-    editingProduct?.sizes?.length ? editingProduct.sizes : ['M', 'L', 'XL'],
+    editingProduct
+      ? editingProduct.sizes?.length
+        ? editingProduct.sizes
+        : ['M', 'L', 'XL']
+      : initialDraft?.sizes?.length
+        ? initialDraft.sizes
+        : ['M', 'L', 'XL'],
   );
   const [customSizeNote, setCustomSizeNote] = useState(
-    editingProduct?.customSizeNote ?? '',
+    editingProduct
+      ? (editingProduct.customSizeNote ?? '')
+      : (initialDraft?.customSizeNote ?? ''),
   );
   const [inStock, setInStock] = useState(
-    editingProduct ? editingProduct.availability === 'Available' : true,
+    editingProduct
+      ? editingProduct.availability === 'Available'
+      : (initialDraft?.inStock ?? true),
   );
   const [limitedStock, setLimitedStock] = useState(
-    Boolean(editingProduct?.limitedStock),
+    editingProduct
+      ? Boolean(editingProduct.limitedStock)
+      : Boolean(initialDraft?.limitedStock),
   );
   const [sellerSponsoredFreeDelivery, setSellerSponsoredFreeDelivery] = useState(
-    Boolean(editingProduct?.sellerSponsoredFreeDelivery),
+    editingProduct
+      ? Boolean(editingProduct.sellerSponsoredFreeDelivery)
+      : Boolean(initialDraft?.sellerSponsoredFreeDelivery),
   );
   const [saving, setSaving] = useState(false);
   const [savingStage, setSavingStage] = useState<string>('');
@@ -184,9 +223,13 @@ export function SellerProductForm({
   } | null>(null);
 
   // Short product video state (1 video per product, 15–45s, 720p compressed)
-  const [videoUrl, setVideoUrl] = useState<string>(editingProduct?.videoUrl ?? '');
+  const [videoUrl, setVideoUrl] = useState<string>(
+    editingProduct ? (editingProduct.videoUrl ?? '') : (initialDraft?.videoUrl ?? ''),
+  );
   const [videoDurationSec, setVideoDurationSec] = useState<number>(
-    editingProduct?.videoDurationSec ?? 0,
+    editingProduct
+      ? (editingProduct.videoDurationSec ?? 0)
+      : (initialDraft?.videoDurationSec ?? 0),
   );
   const [videoSizeBytes, setVideoSizeBytes] = useState<number>(0);
   const [videoCompressed, setVideoCompressed] = useState<boolean>(false);
@@ -199,6 +242,9 @@ export function SellerProductForm({
 
   const slotsRef = useRef<PhotoSlotState[]>(slots);
   slotsRef.current = slots;
+  const draftReadyRef = useRef<boolean>(false);
+  const draftClearedRef = useRef<boolean>(false);
+  const prevEditingIdRef = useRef<string | null>(editingProduct?.id ?? null);
 
   const inputRefs = [
     useRef<HTMLInputElement | null>(null),
@@ -221,32 +267,193 @@ export function SellerProductForm({
     };
   }, []);
 
+  // Restore binary photo drafts from IndexedDB when creating a new product
   useEffect(() => {
+    if (isEdit) {
+      draftReadyRef.current = true;
+      return;
+    }
+    let active = true;
+    draftReadyRef.current = false;
+    void loadAllDraftPhotoSlots().then((records) => {
+      if (!active) return;
+      if (records.length > 0 && !draftClearedRef.current) {
+        let restoredAny = false;
+        setSlots((prev) => {
+          const next = [...prev];
+          for (const rec of records) {
+            if (rec.slotIdx < 0 || rec.slotIdx > 2) continue;
+            const current = next[rec.slotIdx];
+            if (current.rawFile || current.cleanedBlob || current.remoteUrl) {
+              continue;
+            }
+            const rawPreviewUrl = rec.rawFile
+              ? URL.createObjectURL(rec.rawFile)
+              : null;
+            const cleanedPreviewUrl = rec.cleanedBlob
+              ? URL.createObjectURL(rec.cleanedBlob)
+              : null;
+            if (!rawPreviewUrl && !cleanedPreviewUrl) continue;
+            restoredAny = true;
+            next[rec.slotIdx] = {
+              remoteUrl: null,
+              rawFile: rec.rawFile,
+              rawPreviewUrl,
+              cleanedBlob: rec.cleanedBlob,
+              cleanedPreviewUrl,
+              activeMode:
+                rec.activeMode === 'clean' && cleanedPreviewUrl
+                  ? 'clean'
+                  : 'original',
+              backdropLabel: rec.backdropLabel,
+              dirty: true,
+              processing: false,
+              processingText: '',
+              processingProgress: 0,
+              uploading: false,
+              uploadProgress: 0,
+              error: null,
+            };
+          }
+          return restoredAny ? next : prev;
+        });
+        if (restoredAny) {
+          setDraftRestored(true);
+        }
+      }
+      draftReadyRef.current = true;
+    });
+    return () => {
+      active = false;
+    };
+  }, [isEdit]);
+
+  // Flush new-product draft text/toggle metadata to localStorage
+  const flushDraftMetaRef = useRef<() => void>(() => {});
+  flushDraftMetaRef.current = () => {
+    if (isEdit || draftClearedRef.current) return;
+    const meta = {
+      name,
+      categorySelection,
+      customCategory,
+      price,
+      originalPrice,
+      description,
+      sizes,
+      customSizeNote,
+      inStock,
+      limitedStock,
+      sellerSponsoredFreeDelivery,
+      videoUrl,
+      videoDurationSec,
+      updatedAt: Date.now(),
+    };
+    if (hasMeaningfulDraftMeta(meta)) {
+      saveProductDraftMeta(meta);
+    } else if (
+      sizes.join(',') !== 'M,L,XL' ||
+      !inStock ||
+      limitedStock ||
+      sellerSponsoredFreeDelivery ||
+      categorySelection !== 'ছেলেদের পোশাক'
+    ) {
+      saveProductDraftMeta(meta);
+    }
+  };
+
+  useEffect(() => {
+    if (isEdit || !draftReadyRef.current || draftClearedRef.current) return;
+    const timer = window.setTimeout(() => {
+      flushDraftMetaRef.current();
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [
+    isEdit,
+    name,
+    categorySelection,
+    customCategory,
+    price,
+    originalPrice,
+    description,
+    sizes,
+    customSizeNote,
+    inStock,
+    limitedStock,
+    sellerSponsoredFreeDelivery,
+    videoUrl,
+    videoDurationSec,
+  ]);
+
+  // Save draft immediately if mobile browser backgrounds or hides the tab (e.g. switching to Gallery)
+  useEffect(() => {
+    if (isEdit) return;
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        flushDraftMetaRef.current();
+      }
+    };
+    const onPageHide = () => {
+      flushDraftMetaRef.current();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', onPageHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', onPageHide);
+    };
+  }, [isEdit]);
+
+  useEffect(() => {
+    const nextId = editingProduct?.id ?? null;
+    if (prevEditingIdRef.current === nextId) return;
+    prevEditingIdRef.current = nextId;
+    draftClearedRef.current = false;
+
     slotsRef.current.forEach(revokeSlotObjectUrls);
-    setSlots(createInitialSlots(editingProduct));
-    setName(editingProduct?.name ?? '');
-    setCategorySelection(editingProduct?.category ?? 'ছেলেদের পোশাক');
-    setCustomCategory('');
-    setPrice(editingProduct ? String(editingProduct.price) : '');
-    setOriginalPrice(
-      editingProduct?.originalPrice && editingProduct.originalPrice > 0
-        ? String(editingProduct.originalPrice)
-        : '',
-    );
-    setDescription(editingProduct?.description ?? '');
-    setSizes(
-      editingProduct?.sizes?.length ? editingProduct.sizes : ['M', 'L', 'XL'],
-    );
-    setCustomSizeNote(editingProduct?.customSizeNote ?? '');
-    setInStock(
-      editingProduct ? editingProduct.availability === 'Available' : true,
-    );
-    setLimitedStock(Boolean(editingProduct?.limitedStock));
-    setSellerSponsoredFreeDelivery(
-      Boolean(editingProduct?.sellerSponsoredFreeDelivery),
-    );
-    setVideoUrl(editingProduct?.videoUrl ?? '');
-    setVideoDurationSec(editingProduct?.videoDurationSec ?? 0);
+    if (editingProduct) {
+      setSlots(createInitialSlots(editingProduct));
+      setName(editingProduct.name ?? '');
+      setCategorySelection(editingProduct.category ?? 'ছেলেদের পোশাক');
+      setCustomCategory('');
+      setPrice(String(editingProduct.price));
+      setOriginalPrice(
+        editingProduct.originalPrice && editingProduct.originalPrice > 0
+          ? String(editingProduct.originalPrice)
+          : '',
+      );
+      setDescription(editingProduct.description ?? '');
+      setSizes(
+        editingProduct.sizes?.length ? editingProduct.sizes : ['M', 'L', 'XL'],
+      );
+      setCustomSizeNote(editingProduct.customSizeNote ?? '');
+      setInStock(editingProduct.availability === 'Available');
+      setLimitedStock(Boolean(editingProduct.limitedStock));
+      setSellerSponsoredFreeDelivery(
+        Boolean(editingProduct.sellerSponsoredFreeDelivery),
+      );
+      setVideoUrl(editingProduct.videoUrl ?? '');
+      setVideoDurationSec(editingProduct.videoDurationSec ?? 0);
+      setDraftRestored(false);
+    } else {
+      const savedDraft = loadProductDraftMeta();
+      setSlots(createInitialSlots(null));
+      setName(savedDraft?.name ?? '');
+      setCategorySelection(savedDraft?.categorySelection ?? 'ছেলেদের পোশাক');
+      setCustomCategory(savedDraft?.customCategory ?? '');
+      setPrice(savedDraft?.price ?? '');
+      setOriginalPrice(savedDraft?.originalPrice ?? '');
+      setDescription(savedDraft?.description ?? '');
+      setSizes(savedDraft?.sizes?.length ? savedDraft.sizes : ['M', 'L', 'XL']);
+      setCustomSizeNote(savedDraft?.customSizeNote ?? '');
+      setInStock(savedDraft?.inStock ?? true);
+      setLimitedStock(Boolean(savedDraft?.limitedStock));
+      setSellerSponsoredFreeDelivery(
+        Boolean(savedDraft?.sellerSponsoredFreeDelivery),
+      );
+      setVideoUrl(savedDraft?.videoUrl ?? '');
+      setVideoDurationSec(savedDraft?.videoDurationSec ?? 0);
+      setDraftRestored(hasMeaningfulDraftMeta(savedDraft));
+    }
     setVideoSizeBytes(0);
     setVideoCompressed(false);
     setVideoBusy('idle');
@@ -257,6 +464,43 @@ export function SellerProductForm({
     setFormError(null);
     setToast(null);
   }, [editingProduct]);
+
+  const handleClearDraft = () => {
+    draftClearedRef.current = true;
+    slotsRef.current.forEach(revokeSlotObjectUrls);
+    setSlots(createInitialSlots(null));
+    setName('');
+    setCategorySelection('ছেলেদের পোশাক');
+    setCustomCategory('');
+    setPrice('');
+    setOriginalPrice('');
+    setDescription('');
+    setSizes(['M', 'L', 'XL']);
+    setCustomSizeNote('');
+    setInStock(true);
+    setLimitedStock(false);
+    setSellerSponsoredFreeDelivery(false);
+    setVideoUrl('');
+    setVideoDurationSec(0);
+    setVideoSizeBytes(0);
+    setVideoCompressed(false);
+    setVideoError(null);
+    setVideoNotice(null);
+    setFormError(null);
+    setDraftRestored(false);
+    void clearFullProductDraft();
+    window.setTimeout(() => {
+      draftClearedRef.current = false;
+    }, 50);
+  };
+
+  const handleCancelClick = () => {
+    if (!isEdit) {
+      draftClearedRef.current = true;
+      void clearFullProductDraft();
+    }
+    onCancel();
+  };
 
   const effectiveCategory =
     categorySelection === '__custom__'
@@ -326,10 +570,21 @@ export function SellerProductForm({
         };
       }),
     );
+    if (!isEdit && !draftClearedRef.current) {
+      void saveDraftPhotoSlot({
+        slotIdx,
+        rawFile: file,
+        cleanedBlob: null,
+        activeMode: 'original',
+        backdropLabel: null,
+        updatedAt: Date.now(),
+      });
+    }
   };
 
   // Switch instantaneously back to untouched raw photo without re-uploading
   const handleSelectOriginal = (slotIdx: number) => {
+    const target = slotsRef.current[slotIdx];
     setSlots((prev) =>
       prev.map((s, i) => {
         if (i !== slotIdx || s.processing || s.uploading) return s;
@@ -341,6 +596,16 @@ export function SellerProductForm({
         };
       }),
     );
+    if (!isEdit && target && !target.processing && !target.uploading) {
+      void saveDraftPhotoSlot({
+        slotIdx,
+        rawFile: target.rawFile,
+        cleanedBlob: target.cleanedBlob,
+        activeMode: 'original',
+        backdropLabel: target.backdropLabel,
+        updatedAt: Date.now(),
+      });
+    }
   };
 
   // One-tap Studio Clean (on-device alpha mask + adaptive backdrop + gentle shop-light balance)
@@ -362,6 +627,16 @@ export function SellerProductForm({
             : s,
         ),
       );
+      if (!isEdit && !draftClearedRef.current) {
+        void saveDraftPhotoSlot({
+          slotIdx,
+          rawFile: slot.rawFile,
+          cleanedBlob: slot.cleanedBlob,
+          activeMode: 'clean',
+          backdropLabel: slot.backdropLabel,
+          updatedAt: Date.now(),
+        });
+      }
       return;
     }
 
@@ -421,6 +696,9 @@ export function SellerProductForm({
       );
 
       const nextCleanedPreviewUrl = URL.createObjectURL(result.blob);
+      const nextBackdropLabel = isBn
+        ? result.backdrop.labelBn
+        : result.backdrop.labelEn;
       setSlots((prev) =>
         prev.map((s, i) => {
           if (i !== slotIdx) return s;
@@ -432,9 +710,7 @@ export function SellerProductForm({
             cleanedBlob: result.blob,
             cleanedPreviewUrl: nextCleanedPreviewUrl,
             activeMode: 'clean',
-            backdropLabel: isBn
-              ? result.backdrop.labelBn
-              : result.backdrop.labelEn,
+            backdropLabel: nextBackdropLabel,
             dirty: true,
             processing: false,
             processingText: '',
@@ -443,6 +719,16 @@ export function SellerProductForm({
           };
         }),
       );
+      if (!isEdit && !draftClearedRef.current) {
+        void saveDraftPhotoSlot({
+          slotIdx,
+          rawFile: sourceFile,
+          cleanedBlob: result.blob,
+          activeMode: 'clean',
+          backdropLabel: nextBackdropLabel,
+          updatedAt: Date.now(),
+        });
+      }
 
       if (result.usedFallbackLightOnly) {
         setToast({
@@ -509,6 +795,16 @@ export function SellerProductForm({
         };
       }),
     );
+    if (!isEdit) {
+      void saveDraftPhotoSlot({
+        slotIdx,
+        rawFile: null,
+        cleanedBlob: null,
+        activeMode: 'original',
+        backdropLabel: null,
+        updatedAt: Date.now(),
+      });
+    }
   };
 
   const handleVideoPicked = async (file: File | undefined) => {
@@ -801,6 +1097,10 @@ export function SellerProductForm({
         isEdit && editingProduct
           ? await updateSellerProductApi(editingProduct.id, payload)
           : await createSellerProductApi(payload);
+      if (!isEdit) {
+        draftClearedRef.current = true;
+        await clearFullProductDraft();
+      }
       onSaved(saved, !isEdit);
     } catch (err) {
       setFormError(
@@ -822,7 +1122,7 @@ export function SellerProductForm({
       <div className="flex items-center gap-3">
         <button
           type="button"
-          onClick={onCancel}
+          onClick={handleCancelClick}
           className="min-w-[44px] min-h-[44px] rounded-xl bg-white border border-[#E5E7EB] flex items-center justify-center text-[#1C1E21] hover:bg-[#F7F8FA] shrink-0 transition-colors"
           aria-label="Back"
         >
@@ -839,6 +1139,24 @@ export function SellerProductForm({
           </p>
         </div>
       </div>
+
+      {!isEdit && draftRestored && (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-3 rounded-xl bg-[#F3F4F6] border border-[#E5E7EB] px-3.5 py-2.5 text-xs text-[#374151]"
+        >
+          <span className="font-medium leading-snug">
+            {isBn ? 'আগের খসড়া ফিরিয়ে আনা হয়েছে' : 'Draft restored'}
+          </span>
+          <button
+            type="button"
+            onClick={handleClearDraft}
+            className="shrink-0 min-h-[32px] px-2.5 rounded-lg border border-[#D1D5DB] bg-white text-[11px] font-bold text-[#B91C1C] hover:bg-[#FEF2F2] transition-colors"
+          >
+            {isBn ? 'মুছে ফেলুন' : 'Clear'}
+          </button>
+        </div>
+      )}
 
       {formError && (
         <div
@@ -1698,7 +2016,7 @@ export function SellerProductForm({
         <div className="max-w-3xl mx-auto flex items-center gap-3">
           <button
             type="button"
-            onClick={onCancel}
+            onClick={handleCancelClick}
             disabled={saving}
             className="min-h-[48px] px-4 rounded-xl border border-[#D1D5DB] text-sm font-semibold text-[#374151] hover:bg-[#F7F8FA] transition-colors shrink-0 disabled:opacity-60"
           >

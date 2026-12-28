@@ -326,8 +326,8 @@ function ProductCard({
                 {item.sellerSponsoredFreeDelivery && (
                   <span className="text-[#059669]">
                     {lang === 'bn'
-                      ? 'ফ্রি ডেলিভারি (সেলার)'
-                      : 'Free Delivery (Seller)'}
+                      ? 'ফ্রি ডেলিভারি'
+                      : 'Free Delivery'}
                   </span>
                 )}
               </p>
@@ -892,7 +892,7 @@ export function StorefrontHome({
                 {lang === 'bn' ? 'সবচেয়ে পছন্দের পণ্যসমূহ' : 'Customer favorites'}
               </p>
               <h2 className="font-display text-xl sm:text-3xl font-extrabold text-[#1A1A1A] tracking-tight">
-                {lang === 'bn' ? 'জনপ্রিয় পণ্য' : 'Best Sellers'}
+                {lang === 'bn' ? 'জনপ্রিয় পণ্য' : 'Popular Products'}
               </h2>
             </div>
             <button

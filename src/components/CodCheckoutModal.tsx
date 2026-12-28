@@ -22,6 +22,7 @@ import type {Language} from '../i18n/translations';
 import {localizeProductName} from '../i18n/catalogText';
 import {PostOrderFeedbackCard} from './PostOrderFeedbackCard';
 import {DeliveryLocationSelector} from './DeliveryLocationSelector';
+import {StorefrontInstallButton} from './StorefrontInstallButton';
 
 interface CodCheckoutModalProps {
   isOpen: boolean;
@@ -437,6 +438,8 @@ export function CodCheckoutModal({
             </div>
 
             <PostOrderFeedbackCard orderId={confirmedOrder.id} lang={lang} />
+
+            <StorefrontInstallButton lang={lang} />
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <a

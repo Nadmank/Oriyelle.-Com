@@ -122,7 +122,7 @@ export const TRANSLATIONS: Record<Language, StoreTranslations> = {
         '১ থেকে ৩.৫ গজ পর্যন্ত বেছে নিন; ১০০% COD ও পাশে কাছাকাছি দর্জির ঠিকানা।',
       trustDeliveryTitle: 'দূরত্বভিত্তিক সহজ ডেলিভারি চার্জ',
       trustDeliveryBody:
-        'সেলার শপ থেকে আপনার এলাকার দূরত্ব অনুযায়ী ১০ টাকা ধাপে ৳৪০–৳১০০ অটো চার্জ।',
+        'শপ থেকে আপনার এলাকার দূরত্ব অনুযায়ী ১০ টাকা ধাপে ৳৪০–৳১০০ অটো চার্জ।',
     },
     orderModal: {
       clothingHeading: 'অর্ডার করুন',
@@ -206,7 +206,7 @@ export const TRANSLATIONS: Record<Language, StoreTranslations> = {
         'Select 1 to 3.5 yards with 100% COD and nearby tailor addresses included.',
       trustDeliveryTitle: 'Distance-Based Delivery Rates',
       trustDeliveryBody:
-        'Auto ৳40–৳100 fee in ৳10 steps based on seller-to-customer distance in Gazipur.',
+        'Auto ৳40–৳100 fee in ৳10 steps based on shop-to-customer distance in Gazipur.',
     },
     orderModal: {
       clothingHeading: 'Place Order',
