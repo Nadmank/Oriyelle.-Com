@@ -66,7 +66,7 @@ export function PostOrderFeedbackCard({
         </p>
         <p className="text-xs text-[#6B7280]">
           {lang === 'bn'
-            ? 'আপনার চাহিদা অনুযায়ী খুব শীঘ্রই নতুন সেবা যুক্ত করতে চেষ্টা করবো।'
+            ? 'আপনার চাহিদা অনুযায়ী খুব শীঘ্রই নতুন সেবা যুক্ত করার চেষ্টা করব।'
             : 'We will prioritize the services customers request most.'}
         </p>
       </div>

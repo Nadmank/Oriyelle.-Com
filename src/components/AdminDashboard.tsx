@@ -25,8 +25,10 @@ import {
   type OfferMode,
   type OfferSettings,
   type OrderStatus,
+  type SiteFeedback,
   type StoreOrder,
 } from '../types';
+import {adminFetchSiteFeedbackApi} from '../services/sellerApi';
 import {
   addClothingBySeller,
   clearDemoProductsInFirestore,
@@ -97,6 +99,7 @@ export function AdminDashboard({
 
   const [activeTab, setActiveTab] = useState<OwnerTab>('catalog');
   const [orders, setOrders] = useState<StoreOrder[]>([]);
+  const [siteFeedback, setSiteFeedback] = useState<SiteFeedback[]>([]);
   const [loadingData, setLoadingData] = useState(false);
   const [dataError, setDataError] = useState<string | null>(null);
 
@@ -207,8 +210,12 @@ export function AdminDashboard({
     setLoadingData(true);
     setDataError(null);
     try {
-      const loadedOrders = await fetchOrdersFromFirestore();
+      const [loadedOrders, loadedSiteFeedback] = await Promise.all([
+        fetchOrdersFromFirestore(),
+        adminFetchSiteFeedbackApi().catch(() => [] as SiteFeedback[]),
+      ]);
       setOrders(loadedOrders);
+      setSiteFeedback(loadedSiteFeedback);
     } catch (err) {
       setDataError(
         err instanceof Error ? err.message : 'অর্ডার তালিকা লোড করা যায়নি।',
@@ -284,6 +291,8 @@ export function AdminDashboard({
       });
   }, [orders]);
 
+  const totalFeedbackCount = feedbackOrders.length + siteFeedback.length;
+
   const demandStats = useMemo(() => {
     const counts: Record<string, number> = {};
     for (const opt of CUSTOMER_FEEDBACK_OPTIONS) {
@@ -296,16 +305,23 @@ export function AdminDashboard({
         }
       }
     }
-    const base = Math.max(1, feedbackOrders.length);
+    for (const entry of siteFeedback) {
+      for (const topicId of entry.topics ?? []) {
+        if (topicId in counts) {
+          counts[topicId] += 1;
+        }
+      }
+    }
+    const base = Math.max(1, totalFeedbackCount);
     return CUSTOMER_FEEDBACK_OPTIONS.map((opt) => ({
       ...opt,
       count: counts[opt.id] ?? 0,
       percent:
-        feedbackOrders.length > 0
+        totalFeedbackCount > 0
           ? Math.round(((counts[opt.id] ?? 0) / base) * 100)
           : 0,
     })).sort((a, b) => b.count - a.count);
-  }, [feedbackOrders]);
+  }, [feedbackOrders, siteFeedback, totalFeedbackCount]);
 
   const handleOrderStatusChange = async (
     orderId: string,
@@ -558,7 +574,7 @@ export function AdminDashboard({
           </h1>
           <p className="text-xs sm:text-sm text-[#52525B]">
             {clothing.length}টি পোশাক ও কাপড় · {orders.length}টি অর্ডার ·{' '}
-            {feedbackOrders.length}টি মতামত
+            {totalFeedbackCount}টি মতামত
           </p>
         </div>
 
@@ -639,7 +655,7 @@ export function AdminDashboard({
           }`}
         >
           <BarChart3 className="w-4 h-4 shrink-0" />
-          Customer Insights ({feedbackOrders.length})
+          Customer Insights ({totalFeedbackCount})
         </button>
 
         <button
@@ -1424,7 +1440,7 @@ export function AdminDashboard({
             <div className="bg-white border border-zinc-200 rounded-xl p-5">
               <p className="text-xs text-[#52525B]">মোট মতামত (Responses)</p>
               <p className="font-mono text-2xl font-semibold text-[#18181B] mt-1 tabular-nums">
-                {feedbackOrders.length}
+                {totalFeedbackCount}
               </p>
             </div>
             <div className="bg-white border border-zinc-200 rounded-xl p-5">
@@ -1434,11 +1450,9 @@ export function AdminDashboard({
               </p>
             </div>
             <div className="bg-white border border-zinc-200 rounded-xl p-5">
-              <p className="text-xs text-[#52525B]">রেসপন্স হার</p>
+              <p className="text-xs text-[#52525B]">হোমপেজ মতামত</p>
               <p className="font-mono text-2xl font-semibold text-[#065F46] mt-1 tabular-nums">
-                {orders.length > 0
-                  ? `${Math.round((feedbackOrders.length / orders.length) * 100)}%`
-                  : '0%'}
+                {siteFeedback.length}
               </p>
             </div>
           </div>
@@ -1481,16 +1495,73 @@ export function AdminDashboard({
 
           <section className="bg-white border border-zinc-200 rounded-2xl p-4 sm:p-6 space-y-4">
             <h2 className="font-display text-lg font-semibold text-[#18181B]">
-              গ্রাহকদের মতামত ও পরামর্শ ({feedbackOrders.length})
+              গ্রাহকদের মতামত ও পরামর্শ ({totalFeedbackCount})
             </h2>
 
-            {feedbackOrders.length === 0 ? (
+            {totalFeedbackCount === 0 ? (
               <div className="py-10 text-center text-sm text-[#52525B] border border-dashed border-zinc-200 rounded-xl">
-                এখনো কোনো গ্রাহক অর্ডার পরবর্তী মতামত পাঠাননি। গ্রাহকরা অর্ডার
+                এখনো কোনো গ্রাহক মতামত পাঠাননি। হোমপেজের মতামত সেকশন বা অর্ডার
                 কনফার্ম করার পর এখান থেকেই তাদের চাহিদা দেখতে পাবেন।
               </div>
             ) : (
               <div className="divide-y divide-zinc-100">
+                {siteFeedback.map((entry) => {
+                  const submittedDate = entry.submittedAt
+                    ? new Date(entry.submittedAt).toLocaleDateString('bn-BD', {
+                        day: 'numeric',
+                        month: 'short',
+                        year: 'numeric',
+                      })
+                    : '';
+                  return (
+                    <div
+                      key={`site-${entry.id}`}
+                      className="py-4 first:pt-0 last:pb-0 space-y-2.5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#52525B]">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold text-[#E05248]">
+                            হোমপেজ মতামত
+                          </span>
+                          <span>·</span>
+                          <span className="font-medium text-[#18181B]">
+                            {entry.name || 'ভিজিটর'}
+                          </span>
+                        </div>
+                        {submittedDate && (
+                          <span className="font-mono">{submittedDate}</span>
+                        )}
+                      </div>
+
+                      {entry.topics.length > 0 && (
+                        <div className="flex flex-wrap gap-2">
+                          {entry.topics.map((topicId) => {
+                            const opt = CUSTOMER_FEEDBACK_OPTIONS.find(
+                              (o) => o.id === topicId,
+                            );
+                            const label = opt
+                              ? `${opt.labelBn} / ${opt.labelEn}`
+                              : topicId;
+                            return (
+                              <span
+                                key={topicId}
+                                className="px-2.5 py-1 text-xs font-medium text-[#18181B] bg-[#FAFAFA] border border-zinc-200 rounded-md"
+                              >
+                                {label}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {entry.note && (
+                        <p className="text-sm text-[#18181B] bg-[#FAFAFA] border border-zinc-200 rounded-lg px-3.5 py-2">
+                          “{entry.note}”
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
                 {feedbackOrders.map((order) => {
                   const submittedDate = order.feedbackSubmittedAt
                     ? new Date(order.feedbackSubmittedAt).toLocaleDateString(

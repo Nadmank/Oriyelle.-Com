@@ -79,9 +79,23 @@ export function ClothingCatalog({
     return base;
   }, [clothing, selectedCategory]);
 
+  const uniqueClothing = useMemo(() => {
+    const seenIds = new Set<string>();
+    const seenKeys = new Set<string>();
+    const out: ClothingItem[] = [];
+    for (const item of clothing) {
+      const key = `${item.sellerId || ''}::${item.name.trim().toLowerCase().replace(/\s+/g, ' ')}::${item.imageUrl.trim().toLowerCase()}`;
+      if (seenIds.has(item.id) || seenKeys.has(key)) continue;
+      seenIds.add(item.id);
+      seenKeys.add(key);
+      out.push(item);
+    }
+    return out;
+  }, [clothing]);
+
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return clothing.filter((item) => {
+    return uniqueClothing.filter((item) => {
       if (selectedCategory !== 'সব' && item.category !== selectedCategory) {
         return false;
       }
@@ -107,7 +121,7 @@ export function ClothingCatalog({
           .includes(q)
       );
     });
-  }, [clothing, selectedCategory, searchQuery, isKidsTab, selectedKidsAge]);
+  }, [uniqueClothing, selectedCategory, searchQuery, isKidsTab, selectedKidsAge]);
 
   const handleOpenProduct = (item: ClothingItem) => {
     const isFabric = item.category === 'থান/গজ কাপড়';

@@ -259,7 +259,6 @@ export function SellerPortal() {
     const existingManifest = document.querySelector<HTMLLinkElement>(
       'link[rel="manifest"]',
     );
-    const prevHref = existingManifest?.getAttribute('href') || '/manifest.json';
     const created = !existingManifest;
     const link = existingManifest ?? document.createElement('link');
     link.setAttribute('rel', 'manifest');
@@ -268,23 +267,21 @@ export function SellerPortal() {
       document.head.appendChild(link);
     }
 
-    const prevTitle = document.title;
     document.title = 'Oriyelle Merchant';
 
     const appleTitle = document.querySelector<HTMLMetaElement>(
       'meta[name="apple-mobile-web-app-title"]',
     );
-    const prevAppleTitle = appleTitle?.getAttribute('content') || 'Oriyelle';
     appleTitle?.setAttribute('content', 'Oriyelle Merchant');
 
     return () => {
       if (created) {
         link.remove();
       } else {
-        link.setAttribute('href', prevHref);
+        link.setAttribute('href', '/manifest.json');
       }
-      document.title = prevTitle;
-      appleTitle?.setAttribute('content', prevAppleTitle);
+      document.title = 'Oriyelle.com — Curated Fashion & Clothing Store';
+      appleTitle?.setAttribute('content', 'Oriyelle');
     };
   }, []);
 

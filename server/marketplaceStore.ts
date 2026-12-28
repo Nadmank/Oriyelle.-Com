@@ -2445,3 +2445,95 @@ export async function cancelOrderItemAdmin(
     updatedAt: now,
   };
 }
+
+const CUSTOMER_FEEDBACK_COLLECTION = 'customer_feedback';
+const ALLOWED_FEEDBACK_TOPICS = new Set([
+  'tailoring',
+  'salon',
+  'groceries',
+  'home_repair',
+  'shoe_laundry',
+]);
+
+export interface SiteFeedbackRecord {
+  id: string;
+  topics: string[];
+  note?: string;
+  name?: string;
+  source: 'homepage';
+  submittedAt: string;
+}
+
+export async function createSiteFeedbackServer(input: {
+  topics?: unknown;
+  note?: unknown;
+  name?: unknown;
+}): Promise<SiteFeedbackRecord> {
+  const rawTopics = Array.isArray(input.topics) ? input.topics : [];
+  const topics = Array.from(
+    new Set(
+      rawTopics
+        .filter((t): t is string => typeof t === 'string')
+        .map((t) => t.trim())
+        .filter((t) => ALLOWED_FEEDBACK_TOPICS.has(t)),
+    ),
+  ).slice(0, 10);
+  const note =
+    typeof input.note === 'string' ? input.note.trim().slice(0, 500) : '';
+  const name =
+    typeof input.name === 'string' ? input.name.trim().slice(0, 80) : '';
+  if (topics.length === 0 && !note) {
+    throw new Error('অন্তত একটি বিষয় বেছে নিন অথবা আপনার পরামর্শ লিখুন।');
+  }
+  const submittedAt = new Date().toISOString();
+  const payload: Record<string, unknown> = {
+    topics,
+    source: 'homepage',
+    submittedAt,
+    ...(note ? {note} : {}),
+    ...(name ? {name} : {}),
+  };
+  const docRef = await addDoc(
+    collection(db, CUSTOMER_FEEDBACK_COLLECTION),
+    payload,
+  );
+  return {
+    id: docRef.id,
+    topics,
+    ...(note ? {note} : {}),
+    ...(name ? {name} : {}),
+    source: 'homepage',
+    submittedAt,
+  };
+}
+
+export async function listSiteFeedbackAdmin(): Promise<SiteFeedbackRecord[]> {
+  const snap = await getDocs(
+    query(collection(db, CUSTOMER_FEEDBACK_COLLECTION), limit(200)),
+  );
+  return snap.docs
+    .map((d) => {
+      const data = d.data() as Record<string, unknown>;
+      return {
+        id: d.id,
+        topics: Array.isArray(data.topics)
+          ? data.topics.filter((t): t is string => typeof t === 'string')
+          : [],
+        ...(typeof data.note === 'string' && data.note.trim()
+          ? {note: data.note.trim()}
+          : {}),
+        ...(typeof data.name === 'string' && data.name.trim()
+          ? {name: data.name.trim()}
+          : {}),
+        source: 'homepage' as const,
+        submittedAt:
+          typeof data.submittedAt === 'string'
+            ? data.submittedAt
+            : new Date(0).toISOString(),
+      };
+    })
+    .sort(
+      (a, b) =>
+        (Date.parse(b.submittedAt) || 0) - (Date.parse(a.submittedAt) || 0),
+    );
+}

@@ -364,3 +364,58 @@ export async function adminCancelOrderItemApi(
   );
   return res.orderItem;
 }
+
+export interface SubmitSiteFeedbackInput {
+  topics: string[];
+  note?: string;
+  name?: string;
+}
+
+export async function submitHomepageFeedbackApi(
+  input: SubmitSiteFeedbackInput,
+): Promise<{
+  id: string;
+  topics: string[];
+  note?: string;
+  name?: string;
+  source: 'homepage';
+  submittedAt: string;
+}> {
+  const res = await apiRequest<{
+    feedback: {
+      id: string;
+      topics: string[];
+      note?: string;
+      name?: string;
+      source: 'homepage';
+      submittedAt: string;
+    };
+  }>('/api/feedback', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+  return res.feedback;
+}
+
+export async function adminFetchSiteFeedbackApi(): Promise<
+  Array<{
+    id: string;
+    topics: string[];
+    note?: string;
+    name?: string;
+    source: 'homepage';
+    submittedAt: string;
+  }>
+> {
+  const res = await apiRequest<{
+    feedback: Array<{
+      id: string;
+      topics: string[];
+      note?: string;
+      name?: string;
+      source: 'homepage';
+      submittedAt: string;
+    }>;
+  }>('/api/admin/feedback', {method: 'GET'});
+  return res.feedback;
+}

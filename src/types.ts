@@ -485,3 +485,12 @@ export const CUSTOMER_FEEDBACK_OPTIONS: CustomerFeedbackOption[] = [
     labelEn: 'Shoe & Laundry',
   },
 ];
+
+export interface SiteFeedback {
+  id: string;
+  topics: string[];
+  note?: string;
+  name?: string;
+  source: 'homepage';
+  submittedAt: string;
+}

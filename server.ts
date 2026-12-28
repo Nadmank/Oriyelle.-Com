@@ -16,6 +16,7 @@ import {
   clearSellerSessionCookie,
   createMarketplaceOrdersServer,
   createSellerProductServer,
+  createSiteFeedbackServer,
   getMarketplaceSettings,
   getSellerDashboardSummary,
   getSellerPendingOrderCount,
@@ -26,6 +27,7 @@ import {
   listSellerOrderItems,
   listSellerProducts,
   listSellerTransactions,
+  listSiteFeedbackAdmin,
   markOrderItemSettlementPaidAdmin,
   normalizeBdPhone,
   readAdminSession,
@@ -953,6 +955,41 @@ async function startServer() {
       res.status(502).json({
         error: 'Could not translate product text automatically.',
       });
+    }
+  });
+
+  // =========================================================================
+  // Homepage Visitor Feedback Routes
+  // =========================================================================
+  app.post('/api/feedback', requireCsrf, async (req, res) => {
+    const ip = getClientIp(req);
+    if (!checkRateLimit(`feedback:${ip}`, 15, 10 * 60 * 1000)) {
+      res.status(429).json({
+        error: 'অনেকবার মতামত পাঠানো হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।',
+      });
+      return;
+    }
+    try {
+      const feedback = await createSiteFeedbackServer({
+        topics: req.body?.topics,
+        note: req.body?.note,
+        name: req.body?.name,
+      });
+      res.status(201).json({feedback});
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'মতামত সংরক্ষণ করা যায়নি।';
+      res.status(400).json({error: message});
+    }
+  });
+
+  app.get('/api/admin/feedback', requireAdminAuth, async (_req, res) => {
+    try {
+      const feedback = await listSiteFeedbackAdmin();
+      res.json({feedback});
+    } catch (err) {
+      console.error('Admin feedback list error:', err);
+      res.status(500).json({error: 'মতামত লোড করা যায়নি।'});
     }
   });
 

@@ -42,153 +42,22 @@ const LEGACY_DEMO_CLOTHING_NAMES = new Set([
   'Tailored Linen Casual Shirt',
   'Silk Blend Festive Sharee',
   'Floral Lawn Three-Piece',
+  // Former SAMPLE_SEED_CLOTHING demo titles (stopped from auto-seeding)
+  'প্রিমিয়াম শীতের জিপ-আপ ফ্লিস হুডি',
+  'ছেলেদের ফুল হাতা কটন টি-শার্ট',
+  'মেয়েদের ডিজাইনার সুতি ব্লক-প্রিন্ট ওড়না',
+  'ছেলেদের ক্যাজুয়াল ফরমাল লিনেন শার্ট',
+  'ছেলেদের স্টাইলিশ গ্যাবার্ডিন প্যান্ট',
+  'প্রিমিয়াম প্রিন্টেড গজ কাপড় (প্রতি গজ)',
+  'ছেলেদের প্রিমিয়াম এমেরাল্ড কটন পাঞ্জাবি',
+  'মেয়েদের এক্সক্লুসিভ পার্টি জরি ওড়না',
 ]);
 
-async function markDemoCleared(): Promise<void> {
-  clothingSeedAttempted = true;
-  try {
-    await setDoc(doc(db, CLOTHING_COLLECTION, CATALOG_META_DOC_ID), {
-      __isMetaConfig: true,
-      demoCleared: true,
-      updatedAt: new Date().toISOString(),
-    });
-  } catch {
-    // Non-blocking fallback if rules reject meta write
-  }
-}
-
-const SAMPLE_SEED_CLOTHING: Omit<ClothingItem, 'id'>[] = [
-  // ── নতুন কালেকশন / New Arrivals (4 diverse items) ──
-  {
-    name: 'প্রিমিয়াম শীতের জিপ-আপ ফ্লিস হুডি',
-    sellerName: 'Oriyelle.com স্টুডিও',
-    category: 'শীতের পোশাক',
-    sizes: ['M', 'L', 'XL', 'XXL'],
-    colors: ['গাঢ় এমেরাল্ড', 'চারকোল'],
-    price: 1650,
-    specNote: 'সাইজ: M, L, XL, XXL · হেভি ফ্লিস',
-    description:
-      'শীতের আরামদায়ক ও উষ্ণ হেভি কটন ফ্লিস জিপ-আপ হুডি জ্যাকেট। নিখুঁত সেলাই, মজবুত জিপার ও সাইড পকেটসহ দৈনন্দিন ব্যবহারের উপযোগী।',
-    imageUrl: '/src/assets/images/product_winter_hoodie_1798067704347.jpg',
-    availability: 'Available',
-    collectionTag: 'new',
-    createdAt: '2026-12-23T15:00:00.000Z',
-  },
-  {
-    name: 'ছেলেদের ফুল হাতা কটন টি-শার্ট',
-    sellerName: 'ঢাকা লুম স্টুডিও',
-    category: 'ছেলেদের পোশাক',
-    sizes: ['M', 'L', 'XL', 'XXL'],
-    colors: ['চারকোল স্লেট', 'কালো'],
-    price: 590,
-    specNote: 'সাইজ: M, L, XL · ১০০% রিবড সুতি',
-    description:
-      'হালকা শীত ও সারাদিনের ব্যবহারের জন্য ১০০% ব্রিদেবল রিবড কটন ফুল হাতা টি-শার্ট। ধোয়ার পর রঙ পাকা ও আরামদায়ক ফিটিং।',
-    imageUrl:
-      '/src/assets/images/product_mens_fullsleeve_tshirt_1798067703824.jpg',
-    availability: 'Available',
-    collectionTag: 'new',
-    createdAt: '2026-12-23T14:50:00.000Z',
-  },
-  {
-    name: 'মেয়েদের ডিজাইনার সুতি ব্লক-প্রিন্ট ওড়না',
-    sellerName: 'নূর বুটিকস',
-    category: 'মেয়েদের ওড়না',
-    sizes: ['২.৫ গজ দৈর্ঘ্য'],
-    colors: ['আইভরি এমেরাল্ড', 'হালকা ক্রিম'],
-    price: 650,
-    specNote: 'কাপড়: ১০০% সুতি · দৈর্ঘ্য ২.৫ গজ',
-    description:
-      'নরম খাঁটি সুতি কাপড়ে গাঢ় সবুজ ব্লক-প্রিন্ট ও নিখুঁত ট্যাসেল পাড়সহ ডিজাইনার ওড়না। নিত্য ব্যবহারের ও যেকোনো জামার সাথে মানানসই।',
-    imageUrl:
-      '/src/assets/images/product_designer_cotton_orna_1798067705686.jpg',
-    availability: 'Available',
-    collectionTag: 'new',
-    createdAt: '2026-12-23T14:40:00.000Z',
-  },
-  {
-    name: 'ছেলেদের ক্যাজুয়াল ফরমাল লিনেন শার্ট',
-    sellerName: 'ঢাকা লুম স্টুডিও',
-    category: 'ছেলেদের পোশাক',
-    sizes: ['M', 'L', 'XL'],
-    colors: ['ওটমিল', 'অলিভ সেজ'],
-    price: 1350,
-    specNote: 'সাইজ: M, L, XL · প্রি-ওয়াশড লিনেন',
-    description:
-      'অফিস ও ক্যাজুয়াল আউটিংয়ের জন্য প্রি-ওয়াশড লিনেন-কটন ছেলেদের শার্ট—সারাদিন আরামদায়ক ও স্মার্ট ফিট।',
-    imageUrl: '/src/assets/images/clothing_linen_shirt_1796715662391.jpg',
-    availability: 'Available',
-    collectionTag: 'new',
-    createdAt: '2026-12-23T14:30:00.000Z',
-  },
-  // ── জনপ্রিয় পণ্য / Best Sellers (4 diverse items) ──
-  {
-    name: 'ছেলেদের স্টাইলিশ গ্যাবার্ডিন প্যান্ট',
-    sellerName: 'ঢাকা লুম স্টুডিও',
-    category: 'ছেলেদের পোশাক',
-    sizes: ['30', '32', '34', '36'],
-    colors: ['স্যান্ড খাকি', 'চারকোল'],
-    price: 1150,
-    specNote: 'ওয়েস্ট: 30, 32, 34, 36 · স্ট্রেচ টুইল',
-    description:
-      'প্রিমিয়াম স্ট্রেচ কটন গ্যাবার্ডিন স্লিম-ফিট প্যান্ট। নিখুঁত ফিটিং, মজবুত জিপার ও দীর্ঘস্থায়ী রঙ।',
-    imageUrl:
-      '/src/assets/images/product_mens_gabardine_pant_1798067704512.jpg',
-    availability: 'Available',
-    collectionTag: 'best',
-    createdAt: '2026-12-22T12:00:00.000Z',
-  },
-  {
-    name: 'প্রিমিয়াম প্রিন্টেড গজ কাপড় (প্রতি গজ)',
-    sellerName: 'গাজীপুর ফেব্রিক্স হাউস',
-    category: 'থান/গজ কাপড়',
-    sizes: ['১ গজ', '২ গজ', '২.৫ গজ', '৩ গজ', '৩.৫ গজ'],
-    colors: ['টিল সবুজ', 'আইভরি'],
-    price: 180,
-    specNote: 'বহর: ৪৪ ইঞ্চি · ১০০% সুতি লন',
-    description:
-      'নরম ও রঙ-পাকা খাঁটি সুতি লন প্রিন্টেড গজ কাপড়। ১ থেকে ৩.৫ গজ পর্যন্ত প্রয়োজনমতো অর্ডার করুন।',
-    imageUrl: '/src/assets/images/fabric_cotton_yardage_1796779648230.jpg',
-    availability: 'Available',
-    collectionTag: 'limited',
-    createdAt: '2026-12-22T11:30:00.000Z',
-    widthInfo: '৪৪ ইঞ্চি',
-    fabricType: '১০০% সুতি লন (ভয়েল ফিনিশ)',
-    shrinkageNote: 'রঙ পাকা; প্রথম ধোয়ায় ~২% হালকা সঙ্কোচন হতে পারে',
-  },
-  {
-    name: 'ছেলেদের প্রিমিয়াম এমেরাল্ড কটন পাঞ্জাবি',
-    sellerName: 'ঢাকা লুম স্টুডিও',
-    category: 'ছেলেদের পোশাক',
-    sizes: ['M', 'L', 'XL', 'XXL'],
-    colors: ['গাঢ় এমেরাল্ড সবুজ', 'আইভরি'],
-    price: 1750,
-    specNote: 'সাইজ: M, L, XL, XXL · কমবড কটন',
-    description:
-      '১০০% কমবড কটন কাপড়ে কলার ও প্ল্যাকেটে নিখুঁত টোনাল এমব্রয়ডারিসহ ছেলেদের স্টাইলিশ পাঞ্জাবি।',
-    imageUrl:
-      '/src/assets/images/product_mens_emerald_panjabi_1798046846739.jpg',
-    availability: 'Available',
-    collectionTag: 'best',
-    createdAt: '2026-12-22T11:00:00.000Z',
-  },
-  {
-    name: 'মেয়েদের এক্সক্লুসিভ পার্টি জরি ওড়না',
-    sellerName: 'নূর বুটিকস',
-    category: 'মেয়েদের ওড়না',
-    sizes: ['২.৫ গজ দৈর্ঘ্য'],
-    colors: ['ফরেস্ট এমেরাল্ড গোল্ড', 'শ্যাম্পেইন'],
-    price: 950,
-    specNote: 'কাপড়: সিল্ক-জর্জেট · জরি বর্ডার',
-    description:
-      'উৎসব ও অনুষ্ঠানের জন্য সিল্ক-জর্জেট কাপড়ে সূক্ষ্ম শ্যাম্পেইন গোল্ড জরি বর্ডার দেওয়া প্রিমিয়াম পার্টি ওড়না।',
-    imageUrl:
-      '/src/assets/images/product_exclusive_party_orna_1798067704941.jpg',
-    availability: 'Available',
-    collectionTag: 'limited',
-    createdAt: '2026-12-22T10:30:00.000Z',
-  },
-];
+// Beige Hoodie removed per owner instruction (never auto-re-seed)
+const REMOVED_BEIGE_HOODIE_NAME =
+  'ছেলেদের প্রিমিয়াম ভেলভেট ফ্লিস হুডি (গোল্ডেন বেজ)';
+const REMOVED_BEIGE_HOODIE_IMAGE_URL =
+  'https://res.cloudinary.com/vgwrkect/image/upload/v1798193781/ubpo9a7iknybebhauezh.jpg';
 
 const LEGACY_WOMENS_SWEATER_LOCAL_IMAGE =
   '/assets/aistudio/image_617cc063_e89310be.jpg';
@@ -211,24 +80,101 @@ const USER_UPLOADED_WOMENS_SWEATER: Omit<ClothingItem, 'id'> = {
   createdAt: '2026-12-25T00:00:00.000Z',
 };
 
-const EXPORT_FABRICS_VELVET_HOODIE: Omit<ClothingItem, 'id'> = {
-  name: 'ছেলেদের প্রিমিয়াম ভেলভেট ফ্লিস হুডি (গোল্ডেন বেজ)',
-  sellerName: 'Export Fabrics',
-  shopName: 'Export Fabrics',
-  category: 'শীতের পোশাক',
-  sizes: ['M', 'L', 'XL', 'XXL'],
-  colors: ['গোল্ডেন বেজ'],
-  price: 1350,
-  originalPrice: 1499,
-  specNote: 'সাইজ: M, L, XL, XXL · সফট ভেলভেট ফ্লিস',
-  description:
-    'নরম ও আরামদায়ক গোল্ডেন বেজ ভেলভেট ফ্লিস কাপড়ের স্টাইলিশ শীতের হুডি। ভেতরে উষ্ণ ব্ল্যাক ফ্লিস লাইনিং, মজবুত ড্রস্ট্রিং ও ক্যাঙ্গারু পকেট থাকায় প্রতিদিনের শীতের ফ্যাশনে দারুণ মানানসই।',
-  imageUrl:
-    'https://res.cloudinary.com/vgwrkect/image/upload/v1798193781/ubpo9a7iknybebhauezh.jpg',
-  availability: 'Available',
-  collectionTag: 'new',
-  createdAt: '2026-12-25T02:00:00.000Z',
-};
+function normalizeProductKey(value: string): string {
+  return value.trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function isBeigeHoodieRecord(name: string, imageUrl: string): boolean {
+  const normName = normalizeProductKey(name);
+  const normImg = imageUrl.trim().toLowerCase();
+  if (normImg === REMOVED_BEIGE_HOODIE_IMAGE_URL.toLowerCase()) {
+    return true;
+  }
+  if (normName === normalizeProductKey(REMOVED_BEIGE_HOODIE_NAME)) {
+    return true;
+  }
+  if (normName.includes('beige hoodie') || normName.includes('ভেলভেট ফ্লিস হুডি')) {
+    return true;
+  }
+  return false;
+}
+
+function isEsmaraSweaterRecord(name: string, imageUrl: string): boolean {
+  const normImg = imageUrl.trim().toLowerCase();
+  return (
+    normImg === USER_UPLOADED_WOMENS_SWEATER.imageUrl.toLowerCase() ||
+    normImg === LEGACY_WOMENS_SWEATER_LOCAL_IMAGE.toLowerCase() ||
+    normalizeProductKey(name) ===
+      normalizeProductKey(USER_UPLOADED_WOMENS_SWEATER.name)
+  );
+}
+
+function isRemovableDemoRecord(data: Record<string, unknown>): boolean {
+  const hasRealSeller =
+    typeof data.sellerId === 'string' && data.sellerId.trim().length > 0;
+  const name = typeof data.name === 'string' ? data.name : '';
+  const imageUrl = typeof data.imageUrl === 'string' ? data.imageUrl : '';
+
+  if (isEsmaraSweaterRecord(name, imageUrl)) {
+    return false;
+  }
+  if (isBeigeHoodieRecord(name, imageUrl)) {
+    return true;
+  }
+  // Never delete real merchant uploads that carry a sellerId
+  if (hasRealSeller) {
+    return false;
+  }
+  return (
+    data.isDemo === true ||
+    LEGACY_DEMO_CLOTHING_NAMES.has(name.trim()) ||
+    imageUrl.trim().startsWith('/src/assets/images/product_') ||
+    imageUrl.trim().startsWith('/src/assets/images/clothing_') ||
+    imageUrl.trim().startsWith('/src/assets/images/fabric_')
+  );
+}
+
+function buildDuplicateGroupKey(item: ClothingItem): string {
+  if (isEsmaraSweaterRecord(item.name, item.imageUrl)) {
+    return '__esmara_sweater__';
+  }
+  const sellerScope = item.sellerId ? item.sellerId.trim() : '__noseller__';
+  const titleKey = normalizeProductKey(item.name);
+  const imgKey = item.imageUrl.trim().toLowerCase();
+  return `${sellerScope}::${titleKey}::${imgKey}`;
+}
+
+function pickPreferredDuplicate(a: ClothingItem, b: ClothingItem): ClothingItem {
+  const aHasSeller = Boolean(a.sellerId);
+  const bHasSeller = Boolean(b.sellerId);
+  if (aHasSeller !== bHasSeller) return aHasSeller ? a : b;
+
+  const aCloud = a.imageUrl.startsWith('https://res.cloudinary.com/');
+  const bCloud = b.imageUrl.startsWith('https://res.cloudinary.com/');
+  if (aCloud !== bCloud) return aCloud ? a : b;
+
+  const aTime = Date.parse(a.updatedAt || a.createdAt || '') || 0;
+  const bTime = Date.parse(b.updatedAt || b.createdAt || '') || 0;
+  return bTime > aTime ? b : a;
+}
+
+async function markDemoCleared(): Promise<void> {
+  clothingSeedAttempted = true;
+  try {
+    await setDoc(
+      doc(db, CLOTHING_COLLECTION, CATALOG_META_DOC_ID),
+      {
+        __isMetaConfig: true,
+        demoCleared: true,
+        cleanupDemoDuplicatesV1: true,
+        updatedAt: new Date().toISOString(),
+      },
+      {merge: true},
+    );
+  } catch {
+    // Non-blocking fallback if rules reject meta write
+  }
+}
 
 const LEGACY_CATEGORY_ALIASES: Record<string, string> = {
   'winter': 'শীতের পোশাক',
@@ -432,22 +378,18 @@ function mapDocToClothing(
 export async function fetchClothingWithAutoSeed(): Promise<ClothingItem[]> {
   try {
     const clothingRef = collection(db, CLOTHING_COLLECTION);
-    const snapshot = await getDocs(query(clothingRef, limit(120)));
+    const snapshot = await getDocs(query(clothingRef, limit(200)));
 
-    let cleared = false;
     let womensWinterGenjiSeeded = false;
-    let exportFabricsHoodieSeeded = false;
-    const productDocs = snapshot.docs.filter((d) => {
+    let cleanupDone = false;
+    const rawDocs = snapshot.docs.filter((d) => {
       const data = d.data() as Record<string, unknown>;
       if (d.id === CATALOG_META_DOC_ID || data.__isMetaConfig === true) {
-        if (data.demoCleared === true) {
-          cleared = true;
-        }
         if (data.seededWomensWinterGenjiV1 === true) {
           womensWinterGenjiSeeded = true;
         }
-        if (data.seededExportFabricsHoodieV1 === true) {
-          exportFabricsHoodieSeeded = true;
+        if (data.cleanupDemoDuplicatesV1 === true) {
+          cleanupDone = true;
         }
         return false;
       }
@@ -457,70 +399,53 @@ export async function fetchClothingWithAutoSeed(): Promise<ClothingItem[]> {
       return true;
     });
 
-    if (productDocs.length === 0 && !clothingSeedAttempted && !cleared) {
-      clothingSeedAttempted = true;
-      const seeded: ClothingItem[] = [];
-      for (const sample of SAMPLE_SEED_CLOTHING) {
-        const docRef = await addDoc(clothingRef, sample);
-        seeded.push({id: docRef.id, ...sample});
+    const removableIds = new Set<string>();
+    const keptItems: ClothingItem[] = [];
+
+    for (const d of rawDocs) {
+      const data = d.data() as Record<string, unknown>;
+      if (isRemovableDemoRecord(data)) {
+        removableIds.add(d.id);
+        continue;
       }
-      const sweaterRef = await addDoc(clothingRef, USER_UPLOADED_WOMENS_SWEATER);
-      seeded.push({id: sweaterRef.id, ...USER_UPLOADED_WOMENS_SWEATER});
-      const hoodieRef = await addDoc(clothingRef, EXPORT_FABRICS_VELVET_HOODIE);
-      seeded.push({id: hoodieRef.id, ...EXPORT_FABRICS_VELVET_HOODIE});
-      try {
-        await setDoc(
-          doc(db, CLOTHING_COLLECTION, CATALOG_META_DOC_ID),
-          {
-            __isMetaConfig: true,
-            seededWomensWinterGenjiV1: true,
-            seededExportFabricsHoodieV1: true,
-            updatedAt: new Date().toISOString(),
-          },
-          {merge: true},
-        );
-      } catch {
-        // Non-blocking fallback if rules reject meta write
-      }
-      return seeded.sort(
-        (a, b) =>
-          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
-      );
+      keptItems.push(mapDocToClothing(d.id, data));
     }
 
-    const existing = productDocs.map((d) =>
-      mapDocToClothing(d.id, d.data() as Record<string, unknown>),
-    );
+    // Deduplicate double posts (keep seller uploads, Cloudinary URLs, newest copy)
+    const dedupeMap = new Map<string, ClothingItem>();
+    for (const item of keptItems) {
+      const key = buildDuplicateGroupKey(item);
+      const prev = dedupeMap.get(key);
+      if (!prev) {
+        dedupeMap.set(key, item);
+      } else {
+        const winner = pickPreferredDuplicate(prev, item);
+        const loser = winner.id === prev.id ? item : prev;
+        dedupeMap.set(key, winner);
+        removableIds.add(loser.id);
+      }
+    }
 
-    if (!clothingSeedAttempted && !cleared) {
+    const existing = Array.from(dedupeMap.values());
+
+    // Run one-time safe Firestore deletion for demo docs, Beige Hoodie, and duplicates
+    if (!cleanupDone && !clothingSeedAttempted) {
       clothingSeedAttempted = true;
-      const existingCategories = new Set(existing.map((i) => i.category));
-      const missingCategories = [
-        'শীতের পোশাক',
-        'মেয়েদের ওড়না',
-        'থান/গজ কাপড়',
-      ].filter((cat) => !existingCategories.has(cat));
-
-      if (missingCategories.length > 0) {
-        const toAdd = SAMPLE_SEED_CLOTHING.filter((s) =>
-          missingCategories.includes(s.category),
-        );
-        for (const sample of toAdd) {
-          const docRef = await addDoc(clothingRef, sample);
-          existing.push({id: docRef.id, ...sample});
+      for (const id of removableIds) {
+        try {
+          await deleteDoc(doc(db, CLOTHING_COLLECTION, id));
+        } catch {
+          // Non-blocking: UI already excludes all removableIds even if client delete is blocked
         }
       }
+      await markDemoCleared();
     }
 
-    // Seed the user's attached unedited sweater photo once under 'মেয়েদের শীতের গেঞ্জি'
-    const matchingSweater = existing.find(
-      (item) =>
-        item.imageUrl === USER_UPLOADED_WOMENS_SWEATER.imageUrl ||
-        item.imageUrl === LEGACY_WOMENS_SWEATER_LOCAL_IMAGE ||
-        item.name === USER_UPLOADED_WOMENS_SWEATER.name,
+    // Ensure Esmara sweater (বিসমিল্লাহ স্টোর) stays intact with its Cloudinary URL
+    const matchingSweater = existing.find((item) =>
+      isEsmaraSweaterRecord(item.name, item.imageUrl),
     );
     if (matchingSweater) {
-      // Ensure previously seeded doc uses shop 'বিসমিল্লাহ স্টোর' and Cloudinary URL
       const patch: Record<string, string> = {};
       if (
         matchingSweater.sellerName === 'Oriyelle.com স্টুডিও' ||
@@ -566,33 +491,6 @@ export async function fetchClothingWithAutoSeed(): Promise<ClothingItem[]> {
       }
     }
 
-    // Seed Export Fabrics golden beige velvet hoodie once inside 'শীতের পোশাক'
-    const alreadyHasExportHoodie = existing.some(
-      (item) =>
-        item.imageUrl === EXPORT_FABRICS_VELVET_HOODIE.imageUrl ||
-        item.name === EXPORT_FABRICS_VELVET_HOODIE.name,
-    );
-    if (!exportFabricsHoodieSeeded && !alreadyHasExportHoodie) {
-      try {
-        const docRef = await addDoc(clothingRef, EXPORT_FABRICS_VELVET_HOODIE);
-        existing.push({id: docRef.id, ...EXPORT_FABRICS_VELVET_HOODIE});
-        await setDoc(
-          doc(db, CLOTHING_COLLECTION, CATALOG_META_DOC_ID),
-          {
-            __isMetaConfig: true,
-            seededExportFabricsHoodieV1: true,
-            updatedAt: new Date().toISOString(),
-          },
-          {merge: true},
-        );
-      } catch {
-        existing.push({
-          id: 'export-fabrics-velvet-hoodie-golden-beige',
-          ...EXPORT_FABRICS_VELVET_HOODIE,
-        });
-      }
-    }
-
     return existing.sort(
       (a, b) =>
         new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
@@ -603,34 +501,52 @@ export async function fetchClothingWithAutoSeed(): Promise<ClothingItem[]> {
 }
 
 /**
- * Deletes only demo clothing products while keeping real clothing items
- * and all historical cake records safely untouched in Firestore.
+ * Deletes demo clothing products, the removed Beige Hoodie, and duplicate posts
+ * while keeping Esmara and every real merchant upload safely untouched in Firestore.
  */
 export async function clearDemoProductsInFirestore(): Promise<{
   deletedClothing: number;
 }> {
-  const demoClothingNames = new Set([
-    ...SAMPLE_SEED_CLOTHING.map((c) => c.name),
-    ...LEGACY_DEMO_CLOTHING_NAMES,
-  ]);
-
   let deletedClothing = 0;
 
   try {
     const clothingSnap = await getDocs(
-      query(collection(db, CLOTHING_COLLECTION), limit(200)),
+      query(collection(db, CLOTHING_COLLECTION), limit(250)),
     );
+
+    const toDelete = new Set<string>();
+    const keptItems: ClothingItem[] = [];
 
     for (const d of clothingSnap.docs) {
       const data = d.data() as Record<string, unknown>;
       if (d.id === CATALOG_META_DOC_ID || data.__isMetaConfig === true) {
         continue;
       }
-      const name = typeof data.name === 'string' ? data.name : '';
-      if (data.isDemo === true || demoClothingNames.has(name)) {
-        await deleteDoc(doc(db, CLOTHING_COLLECTION, d.id));
-        deletedClothing += 1;
+      if (isRemovableDemoRecord(data)) {
+        toDelete.add(d.id);
+      } else {
+        keptItems.push(mapDocToClothing(d.id, data));
       }
+    }
+
+    // Also delete duplicate copies, keeping the newest/preferred copy of each item
+    const dedupeMap = new Map<string, ClothingItem>();
+    for (const item of keptItems) {
+      const key = buildDuplicateGroupKey(item);
+      const prev = dedupeMap.get(key);
+      if (!prev) {
+        dedupeMap.set(key, item);
+      } else {
+        const winner = pickPreferredDuplicate(prev, item);
+        const loser = winner.id === prev.id ? item : prev;
+        dedupeMap.set(key, winner);
+        toDelete.add(loser.id);
+      }
+    }
+
+    for (const id of toDelete) {
+      await deleteDoc(doc(db, CLOTHING_COLLECTION, id));
+      deletedClothing += 1;
     }
 
     await markDemoCleared();

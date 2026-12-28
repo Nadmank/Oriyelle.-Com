@@ -39,6 +39,7 @@ import {
   type PagesEnv,
   type SellerPublicProfile,
 } from './_lib/marketplace';
+import {fsAddDoc, fsListCollection} from './_lib/firestoreRest';
 
 interface PagesContext {
   request: Request;
@@ -844,6 +845,94 @@ export async function onRequest(context: PagesContext): Promise<Response> {
         {error: 'Translation service unavailable on this edge route.'},
         503,
       );
+    }
+
+    // ── Homepage Visitor Feedback Endpoints ──────────────────────────────
+    if (route === 'feedback' && method === 'POST') {
+      const ip = getClientIp(request);
+      if (!checkRateLimit(`feedback:${ip}`, 15, 10 * 60 * 1000)) {
+        return jsonResponse(
+          {error: 'অনেকবার মতামত পাঠানো হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।'},
+          429,
+        );
+      }
+      const body = await readJsonBody(request);
+      const allowedTopics = new Set([
+        'tailoring',
+        'salon',
+        'groceries',
+        'home_repair',
+        'shoe_laundry',
+      ]);
+      const rawTopics = Array.isArray(body.topics) ? body.topics : [];
+      const topics = Array.from(
+        new Set(
+          rawTopics
+            .filter((t): t is string => typeof t === 'string')
+            .map((t) => t.trim())
+            .filter((t) => allowedTopics.has(t)),
+        ),
+      ).slice(0, 10);
+      const note =
+        typeof body.note === 'string' ? body.note.trim().slice(0, 500) : '';
+      const name =
+        typeof body.name === 'string' ? body.name.trim().slice(0, 80) : '';
+      if (topics.length === 0 && !note) {
+        return jsonResponse(
+          {error: 'অন্তত একটি বিষয় বেছে নিন অথবা আপনার পরামর্শ লিখুন।'},
+          400,
+        );
+      }
+      const submittedAt = new Date().toISOString();
+      const created = await fsAddDoc(env, 'customer_feedback', {
+        topics,
+        ...(note ? {note} : {}),
+        ...(name ? {name} : {}),
+        source: 'homepage',
+        submittedAt,
+      });
+      return jsonResponse(
+        {
+          feedback: {
+            id: created.id,
+            topics,
+            ...(note ? {note} : {}),
+            ...(name ? {name} : {}),
+            source: 'homepage',
+            submittedAt,
+          },
+        },
+        201,
+      );
+    }
+
+    if (route === 'admin/feedback' && method === 'GET') {
+      const denied = requireAdmin(request, env);
+      if (denied) return denied;
+      const docs = await fsListCollection(env, 'customer_feedback', 200);
+      const feedback = docs
+        .map((d) => ({
+          id: d.id,
+          topics: Array.isArray(d.data.topics)
+            ? d.data.topics.filter((t): t is string => typeof t === 'string')
+            : [],
+          ...(typeof d.data.note === 'string' && d.data.note.trim()
+            ? {note: d.data.note.trim()}
+            : {}),
+          ...(typeof d.data.name === 'string' && d.data.name.trim()
+            ? {name: d.data.name.trim()}
+            : {}),
+          source: 'homepage' as const,
+          submittedAt:
+            typeof d.data.submittedAt === 'string'
+              ? d.data.submittedAt
+              : new Date(0).toISOString(),
+        }))
+        .sort(
+          (a, b) =>
+            (Date.parse(b.submittedAt) || 0) - (Date.parse(a.submittedAt) || 0),
+        );
+      return jsonResponse({feedback});
     }
 
     return jsonResponse({error: 'API route not found.'}, 404);

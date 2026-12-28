@@ -22,6 +22,7 @@ import {
   localizeSpecNote,
 } from '../i18n/catalogText';
 import {CatalogImage} from './CatalogImage';
+import {HomepageFeedbackSection} from './HomepageFeedbackSection';
 import {ScrollReveal} from './ScrollReveal';
 
 // Static ES imports guarantee Vite bundles & hashes local studio imagery cleanly
@@ -73,7 +74,7 @@ const CATEGORY_CARDS = [
     id: 'orna',
     value: 'মেয়েদের ওড়না',
     labelBn: 'মেয়েদের ওড়না',
-    labelEn: 'Womens Fashion',
+    labelEn: "Women's Fashion",
     subBn: 'সুতি, জর্জেট ও ডিজাইনার ওড়না',
     subEn: 'Cotton, georgette & designer',
     seasonal: false,
@@ -107,7 +108,7 @@ const LOOKBOOK_SHOWCASE = [
     kickerBn: 'উইমেন্স এডিট',
     kickerEn: "WOMEN'S EDIT",
     titleBn: 'মেয়েদের ফ্যাশন ও ওড়না',
-    titleEn: 'Womens Fashionable Wears',
+    titleEn: "Women's Fashionable Wear",
     image: lookbookWomens,
   },
   {
@@ -574,7 +575,7 @@ export function StorefrontHome({
             <p className="animate-fade-up anim-delay-1 text-xs sm:text-sm md:text-base text-[#4B5563] leading-relaxed max-w-xl">
               {lang === 'bn'
                 ? 'শীতের এক্সক্লুসিভ কালেকশন, ছেলেদের ফ্যাশন ও মেয়েদের ওড়না—গাজীপুর জুড়ে ক্যাশ অন ডেলিভারি সুবিধা।'
-                : "Exclusive winter wear, men's fashion, Womens fashionable wears, and yardage fabrics with Cash on Delivery across Gazipur."}
+                : "Exclusive winter wear, men's fashion, women's fashionable wear, and yardage fabrics with Cash on Delivery across Gazipur."}
             </p>
 
             {/* 3 Mini Checkmark Trust Items */}
@@ -1025,12 +1026,12 @@ export function StorefrontHome({
                 <div className="space-y-1">
                   <p className="text-[11px] sm:text-xs font-medium tracking-wide text-[#9CA3AF]">
                     {lang === 'bn'
-                      ? `ডানে স্ক্রল করে আরো ${yardageAndMoreCards.length}টি ক্যাটাগরি দেখুন`
+                      ? `ডানে স্ক্রল করে আরও ${yardageAndMoreCards.length}টি ক্যাটাগরি দেখুন`
                       : `Scroll right to explore ${yardageAndMoreCards.length} categories`}
                   </p>
                   <h2 className="font-display text-xl sm:text-2xl font-extrabold text-white tracking-tight">
                     {lang === 'bn'
-                      ? 'গজ কাপড় ও আরো ক্যাটাগরি'
+                      ? 'গজ কাপড় ও আরও ক্যাটাগরি'
                       : 'Yardage & More Categories'}
                   </h2>
                 </div>
@@ -1049,7 +1050,7 @@ export function StorefrontHome({
                     type="button"
                     onClick={() => scrollShowcase(1)}
                     disabled={!canScrollRight}
-                    aria-label={lang === 'bn' ? 'আরো ক্যাটাগরি দেখুন' : 'Next categories'}
+                    aria-label={lang === 'bn' ? 'আরও ক্যাটাগরি দেখুন' : 'Next categories'}
                     className="min-w-[44px] min-h-[44px] rounded-[2px] border border-white/25 text-white hover:bg-white hover:text-[#1C1E21] hover:border-white inline-flex items-center justify-center transition-colors disabled:opacity-35 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-white disabled:hover:border-white/25"
                   >
                     <ChevronRight className="w-5 h-5" />
@@ -1094,6 +1095,9 @@ export function StorefrontHome({
           </ScrollReveal>
         </div>
       </section>
+
+      {/* 9. Homepage Visitor Feedback Section ("মতামত সেকশন") */}
+      <HomepageFeedbackSection lang={lang} />
     </div>
   );
 }

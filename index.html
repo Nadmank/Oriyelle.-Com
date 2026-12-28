@@ -14,8 +14,19 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Oriyelle" />
-    <link rel="manifest" href="/manifest.json" />
-    <link rel="apple-touch-icon" href="/assets/aistudio/image_c8c9f7ce_e064d4d3.jpg" />
+    <link rel="manifest" href="/manifest.json" id="app-manifest" />
+    <script>
+      (function () {
+        if (window.location.pathname === '/seller' || window.location.pathname.indexOf('/seller/') === 0) {
+          var m = document.getElementById('app-manifest');
+          if (m) m.setAttribute('href', '/seller-manifest.json');
+          var t = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+          if (t) t.setAttribute('content', 'Oriyelle Merchant');
+          document.title = 'Oriyelle Merchant';
+        }
+      })();
+    </script>
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="icon" type="image/jpeg" href="/assets/aistudio/image_c8c9f7ce_e064d4d3.jpg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
