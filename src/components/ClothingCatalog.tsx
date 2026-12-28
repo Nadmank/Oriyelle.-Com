@@ -389,7 +389,7 @@ export function ClothingCatalog({
                       >
                         <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
                         <span>
-                          {lang === 'bn' ? 'ব্যাগে যোগ করুন' : 'Add to Cart'}
+                          {lang === 'bn' ? 'কার্টে যোগ করুন' : 'Add to Cart'}
                         </span>
                       </button>
                     </div>

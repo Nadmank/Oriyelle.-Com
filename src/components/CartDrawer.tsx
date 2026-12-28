@@ -49,7 +49,7 @@ export function CartDrawer({lang, onProceedToOrder}: CartDrawerProps) {
       className="fixed inset-0 z-50 flex justify-end"
       role="dialog"
       aria-modal="true"
-      aria-label={lang === 'bn' ? 'শপিং ব্যাগ' : 'Shopping Bag'}
+      aria-label={lang === 'bn' ? 'শপিং কার্ট' : 'Shopping Cart'}
     >
       {/* Backdrop */}
       <div
@@ -64,7 +64,7 @@ export function CartDrawer({lang, onProceedToOrder}: CartDrawerProps) {
           <div className="flex items-center gap-2.5">
             <ShoppingBag className="w-5 h-5 text-[#E05248]" strokeWidth={1.8} />
             <h2 className="font-display text-lg font-bold tracking-tight">
-              {lang === 'bn' ? 'আপনার ব্যাগ' : 'Your Bag'}
+              {lang === 'bn' ? 'আপনার কার্ট' : 'Your Cart'}
             </h2>
             <span className="text-xs font-mono text-gray-300 tabular-nums">
               ({totalItems})
@@ -74,7 +74,7 @@ export function CartDrawer({lang, onProceedToOrder}: CartDrawerProps) {
           <button
             type="button"
             onClick={closeCart}
-            aria-label={lang === 'bn' ? 'ব্যাগ বন্ধ করুন' : 'Close bag'}
+            aria-label={lang === 'bn' ? 'কার্ট বন্ধ করুন' : 'Close cart'}
             className="min-w-[44px] min-h-[44px] -mr-2 flex items-center justify-center text-gray-300 hover:text-white rounded-[2px] transition-colors"
           >
             <X className="w-5 h-5" />
@@ -89,11 +89,11 @@ export function CartDrawer({lang, onProceedToOrder}: CartDrawerProps) {
                 <ShoppingBag className="w-6 h-6" strokeWidth={1.6} />
               </div>
               <p className="text-base font-bold text-[#1A1A1A]">
-                {lang === 'bn' ? 'আপনার ব্যাগ এখন খালি' : 'Your bag is empty'}
+                {lang === 'bn' ? 'আপনার কার্ট এখন খালি' : 'Your cart is empty'}
               </p>
               <p className="text-sm text-[#6B7280] max-w-xs">
                 {lang === 'bn'
-                  ? 'পছন্দের পোশাক বা গজ কাপড় বেছে "ব্যাগে যোগ করুন"-এ ক্লিক করুন।'
+                  ? 'পছন্দের পোশাক বা গজ কাপড় বেছে "কার্টে যোগ করুন"-এ ক্লিক করুন।'
                   : 'Browse our collection and click Add to Cart to start your order.'}
               </p>
               <button

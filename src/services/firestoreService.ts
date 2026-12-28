@@ -930,7 +930,7 @@ export async function createSplitCartOrdersInFirestore(
   input: CreateCartOrderInput,
 ): Promise<StoreOrder[]> {
   if (input.cartItems.length === 0) {
-    throw new Error('আপনার ব্যাগে কোনো পণ্য নেই।');
+    throw new Error('আপনার কার্টে কোনো পণ্য নেই।');
   }
 
   const areaOption =

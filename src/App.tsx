@@ -700,7 +700,7 @@ function OriyelleAppShell() {
                 <button
                   type="button"
                   onClick={openCart}
-                  aria-label={lang === 'bn' ? 'শপিং ব্যাগ খুলুন' : 'Open cart'}
+                  aria-label={lang === 'bn' ? 'শপিং কার্ট খুলুন' : 'Open cart'}
                   className="relative min-w-[40px] min-h-[44px] sm:min-w-[40px] sm:min-h-[40px] flex items-center justify-center text-[#1A1A1A] hover:text-[#E05248] hover:bg-[#F3F4F6] rounded-[2px] transition-colors"
                 >
                   <ShoppingBag className="w-[18px] h-[18px]" strokeWidth={1.8} />
@@ -1240,8 +1240,8 @@ function OriyelleAppShell() {
           <Check className="w-4 h-4 text-[#E05248] shrink-0" />
           <span className="text-xs sm:text-sm truncate max-w-[200px] sm:max-w-xs">
             {lang === 'bn'
-              ? `"${toastText}" ব্যাগে যুক্ত হয়েছে`
-              : `Added "${localizeProductName(toastText, 'en')}" to bag`}
+              ? `"${toastText}" কার্টে যুক্ত হয়েছে`
+              : `Added "${localizeProductName(toastText, 'en')}" to cart`}
           </span>
           <button
             type="button"
@@ -1251,7 +1251,7 @@ function OriyelleAppShell() {
             }}
             className="text-xs font-bold uppercase tracking-wider text-[#E05248] hover:text-white whitespace-nowrap shrink-0 underline underline-offset-2"
           >
-            {lang === 'bn' ? 'ব্যাগ দেখুন' : 'View Bag'}
+            {lang === 'bn' ? 'কার্ট দেখুন' : 'View Cart'}
           </button>
         </div>
       )}

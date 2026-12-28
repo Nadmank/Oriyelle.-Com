@@ -13,9 +13,6 @@ import {
   type StoreOrder,
 } from '../types';
 import {
-  DEFAULT_DISTRICT_ID,
-  DEFAULT_THANA_ID,
-  DEFAULT_UNION_ID,
   formatLocationLabel,
   type ResolvedLocationSelection,
 } from '../config/gazipurLocations';
@@ -63,9 +60,9 @@ export function ClothingCheckoutPage({
   const [quantity, setQuantity] = useState<number>(selection.quantity ?? 1);
   const [locationSelection, setLocationSelection] =
     useState<ResolvedLocationSelection>({
-      districtId: DEFAULT_DISTRICT_ID,
-      thanaId: DEFAULT_THANA_ID,
-      unionId: DEFAULT_UNION_ID,
+      districtId: '',
+      thanaId: '',
+      unionId: '',
     });
   const [isGpsActive, setIsGpsActive] = useState(false);
   const [gpsResult, setGpsResult] = useState<GpsDeliveryResult | null>(null);
@@ -160,6 +157,19 @@ export function ClothingCheckoutPage({
         lang === 'bn'
           ? 'গ্রাহকের নাম, মোবাইল নম্বর এবং বিস্তারিত ঠিকানা দিন।'
           : 'Please enter your name, phone number, and full address.',
+      );
+      return;
+    }
+
+    if (
+      !locationSelection.districtId ||
+      !locationSelection.thanaId ||
+      !locationSelection.unionId
+    ) {
+      setError(
+        lang === 'bn'
+          ? 'অনুগ্রহ করে জেলা, থানা ও ইউনিয়ন/এলাকা বেছে নিন।'
+          : 'Please select your district, thana, and union/area.',
       );
       return;
     }

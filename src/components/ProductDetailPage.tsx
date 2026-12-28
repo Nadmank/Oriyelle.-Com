@@ -2,7 +2,6 @@ import {useEffect, useMemo, useState} from 'react';
 import {
   ArrowLeft,
   MapPin,
-  MessageCircle,
   Minus,
   Phone,
   Play,
@@ -14,7 +13,6 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import {
-  ORDER_PHONE,
   YARD_OPTIONS,
   type ClothingItem,
   type ClothingOrderSelection,
@@ -147,37 +145,6 @@ export function ProductDetailPage({
   const discountPercent = isFabric
     ? 0
     : getDiscountPercent(item.price, item.originalPrice);
-
-  // WhatsApp pre-filled message (generated silently without showing a preview box)
-  const whatsappMessage = useMemo(() => {
-    const choiceText = isFabric
-      ? selectedYardOption.labelBn
-      : isKids
-        ? `${item.ageRange || selectedSize} (${selectedSize})`
-        : `${selectedSize} · ${selectedColor}`;
-    const qtySuffix = quantity > 1 ? ` × ${quantity}` : '';
-    return `অর্ডার (Oriyelle.com): ${item.name}${qtySuffix} | মাপ/গজ: ${choiceText} | পণ্যের দাম: ৳${subtotalAmount} + ডেলিভারি | পেমেন্ট: ১০০% ক্যাশ অন ডেলিভারি (COD)`;
-  }, [
-    isFabric,
-    isKids,
-    selectedYardOption.labelBn,
-    item.ageRange,
-    item.name,
-    selectedSize,
-    selectedColor,
-    quantity,
-    subtotalAmount,
-  ]);
-
-  const cleanPhone = ORDER_PHONE.replace(/[^0-9]/g, '');
-  const whatsappPhone = cleanPhone.startsWith('880')
-    ? cleanPhone
-    : cleanPhone.startsWith('0')
-      ? `88${cleanPhone}`
-      : `880${cleanPhone}`;
-  const whatsappUrl = `https://wa.me/${whatsappPhone}?text=${encodeURIComponent(
-    whatsappMessage,
-  )}`;
 
   const handleBuyNowClick = () => {
     if (!isAvailable) return;
@@ -616,7 +583,7 @@ export function ProductDetailPage({
             </div>
           </div>
 
-          {/* Primary Action Stack: Buy Now, Add to Cart, and Order on WhatsApp */}
+          {/* Primary Action Stack: Buy Now and Add to Cart */}
           <div className="flex flex-col gap-2.5 pt-2">
             <button
               type="button"
@@ -637,16 +604,6 @@ export function ProductDetailPage({
               <ShoppingCart className="w-4 h-4 shrink-0" />
               {lang === 'bn' ? 'কার্টে যোগ করুন' : 'Add to Cart'}
             </button>
-
-            <a
-              href={whatsappUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn-cta-lift w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-3 text-sm font-bold uppercase tracking-wider text-white bg-[#1C1E21] hover:bg-[#32363B] rounded-[2px] whitespace-nowrap"
-            >
-              <MessageCircle className="w-4 h-4 shrink-0" />
-              {lang === 'bn' ? 'WhatsApp-এ অর্ডার করুন' : 'Order on WhatsApp'}
-            </a>
           </div>
         </div>
       </div>

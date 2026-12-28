@@ -79,7 +79,7 @@ export function MobileBottomNav({
             )}
           </span>
           <span className="text-[10px] font-semibold tracking-wide leading-none">
-            {lang === 'bn' ? 'ব্যাগ' : 'Bag'}
+            {lang === 'bn' ? 'কার্ট' : 'Cart'}
           </span>
         </button>
 

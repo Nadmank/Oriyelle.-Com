@@ -2,9 +2,6 @@ import React, {useEffect, useState} from 'react';
 import {CheckCircle2, MessageCircle, ShieldCheck, X} from 'lucide-react';
 import {ORDER_PHONE, type StoreOrder} from '../types';
 import {
-  DEFAULT_DISTRICT_ID,
-  DEFAULT_THANA_ID,
-  DEFAULT_UNION_ID,
   formatLocationLabel,
   type ResolvedLocationSelection,
 } from '../config/gazipurLocations';
@@ -50,9 +47,9 @@ export function CodCheckoutModal({
   const [phoneNumber, setPhoneNumber] = useState('');
   const [locationSelection, setLocationSelection] =
     useState<ResolvedLocationSelection>({
-      districtId: DEFAULT_DISTRICT_ID,
-      thanaId: DEFAULT_THANA_ID,
-      unionId: DEFAULT_UNION_ID,
+      districtId: '',
+      thanaId: '',
+      unionId: '',
     });
   const [isGpsActive, setIsGpsActive] = useState(false);
   const [gpsResult, setGpsResult] = useState<GpsDeliveryResult | null>(null);
@@ -173,6 +170,18 @@ export function CodCheckoutModal({
       );
       return;
     }
+    if (
+      !locationSelection.districtId ||
+      !locationSelection.thanaId ||
+      !locationSelection.unionId
+    ) {
+      setError(
+        lang === 'bn'
+          ? 'অনুগ্রহ করে জেলা, থানা ও ইউনিয়ন/এলাকা বেছে নিন।'
+          : 'Please select your district, thana, and union/area.',
+      );
+      return;
+    }
     if (!isValidBdPhone(phoneNumber)) {
       setPhoneError(
         lang === 'bn'
@@ -183,7 +192,7 @@ export function CodCheckoutModal({
     }
     if (items.length === 0) {
       setError(
-        lang === 'bn' ? 'আপনার ব্যাগে কোনো পণ্য নেই।' : 'Your bag is empty.',
+        lang === 'bn' ? 'আপনার কার্টে কোনো পণ্য নেই।' : 'Your cart is empty.',
       );
       return;
     }
@@ -265,9 +274,9 @@ export function CodCheckoutModal({
     setCustomerName('');
     setPhoneNumber('');
     setLocationSelection({
-      districtId: DEFAULT_DISTRICT_ID,
-      thanaId: DEFAULT_THANA_ID,
-      unionId: DEFAULT_UNION_ID,
+      districtId: '',
+      thanaId: '',
+      unionId: '',
     });
     setIsGpsActive(false);
     setGpsResult(null);

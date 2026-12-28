@@ -10,7 +10,6 @@ import {
   Truck,
 } from 'lucide-react';
 import type {ClothingItem, ClothingOrderSelection} from '../types';
-import {useCart} from '../context/CartContext';
 import type {Language} from '../i18n/translations';
 import {
   formatBdt,
@@ -165,48 +164,6 @@ const LOOKBOOK_SHOWCASE = [
     titleBn: 'বাচ্চাদের উৎসব ও ক্যাজুয়াল পোশাক',
     titleEn: 'Festive & Everyday Cotton',
     image: catKidsImg,
-  },
-] as const;
-
-const CUSTOMER_REVIEWS = [
-  {
-    id: 'rev-1',
-    nameBn: 'সাদিয়া আফরিন',
-    nameEn: 'Sadia Afrin',
-    locationBn: 'জয়দেবপুর, গাজীপুর',
-    locationEn: 'Joydebpur, Gazipur',
-    quoteBn:
-      'প্রিন্টেড সুতি গজ কাপড়ের মান অসাধারণ ছিল—রঙ পাকা ও ৪৪ ইঞ্চি বহর একদম ঠিক। পাশে দর্জির ঠিকানা থাকায় বানানোও সহজ হয়েছে।',
-    quoteEn:
-      'The printed cotton yardage fabric quality was excellent—fast color and exact 44-inch width.',
-    tagBn: 'যাচাইকৃত ক্রেতা · গজ কাপড়',
-    tagEn: 'Verified Buyer · Yardage',
-  },
-  {
-    id: 'rev-2',
-    nameBn: 'রাকিবুল ইসলাম',
-    nameEn: 'Rakibul Islam',
-    locationBn: 'টঙ্গী, গাজীপুর',
-    locationEn: 'Tongi, Gazipur',
-    quoteBn:
-      'গ্যাবার্ডিন প্যান্টের ওয়েস্ট ৩২ আর লিনেন শার্ট L সাইজ নিয়েছি—দুটোর ফিটিংই একদম পারফেক্ট। কাপড়ের ফিনিশিং খুব ভালো।',
-    quoteEn:
-      'Ordered waist 32 gabardine pants and size L linen shirt—both fit accurately and feel durable.',
-    tagBn: 'যাচাইকৃত ক্রেতা · প্যান্ট ও শার্ট',
-    tagEn: 'Verified Buyer · Pants & Shirt',
-  },
-  {
-    id: 'rev-3',
-    nameBn: 'নুসরাত জাহান',
-    nameEn: 'Nusrat Jahan',
-    locationBn: 'চৌরাস্তা, গাজীপুর',
-    locationEn: 'Chourasta, Gazipur',
-    quoteBn:
-      'ডিজাইনার সুতি ওড়না ও ফুল হাতা টি-শার্ট হাতে পেয়ে চেক করে COD-তে বিল দিয়েছি। ডেলিভারি খুবই দ্রুত ও বিশ্বস্ত।',
-    quoteEn:
-      'Checked my cotton orna and full-sleeve t-shirt parcel before paying COD. Fast and trustworthy delivery.',
-    tagBn: 'যাচাইকৃত ক্রেতা · COD ডেলিভারি',
-    tagEn: 'Verified Buyer · Fast COD',
   },
 ] as const;
 
@@ -385,8 +342,6 @@ export function StorefrontHome({
   onViewAll,
   onOpenProduct,
 }: StorefrontHomeProps) {
-  const {offerSettings} = useCart();
-
   // Bottom editorial showcase carousel scroll state
   const showcaseRef = useRef<HTMLDivElement | null>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
@@ -420,8 +375,8 @@ export function StorefrontHome({
   const featuredEdits = useMemo(() => lookbookCards.slice(0, 2), [lookbookCards]);
   const yardageAndMoreCards = useMemo(() => lookbookCards.slice(2), [lookbookCards]);
 
-  // Split curated catalog into strictly distinct New Arrivals & Best Sellers
-  const {newArrivals, bestSellers} = useMemo(() => {
+  // Select strictly distinct products for New Arrivals
+  const newArrivals = useMemo(() => {
     const normalizeTitle = (name: string) => name.trim().toLowerCase();
     const normalizeImg = (url: string) => url.trim().toLowerCase();
 
@@ -447,10 +402,6 @@ export function StorefrontHome({
     }
 
     const taggedNew = uniqueCatalog.filter((i) => i.collectionTag === 'new');
-    const taggedBest = uniqueCatalog.filter(
-      (i) => i.collectionTag === 'best' || i.collectionTag === 'limited',
-    );
-
     const usedIds = new Set<string>();
     const usedPrices = new Set<number>();
 
@@ -475,46 +426,8 @@ export function StorefrontHome({
     pickInto(newSlice, taggedNew, false);
     pickInto(newSlice, uniqueCatalog, false);
 
-    const bestSlice: ClothingItem[] = [];
-    pickInto(bestSlice, taggedBest, true);
-    pickInto(bestSlice, uniqueCatalog, true);
-    pickInto(bestSlice, taggedBest, false);
-    pickInto(bestSlice, uniqueCatalog, false);
-
-    return {
-      newArrivals: newSlice,
-      bestSellers: bestSlice,
-    };
+    return newSlice;
   }, [clothing]);
-
-  const scrollToSection = (id: string) => {
-    const el = document.getElementById(id);
-    if (el) {
-      el.scrollIntoView({behavior: 'smooth', block: 'start'});
-    }
-  };
-
-  const offerSubtitle = useMemo(() => {
-    if (!offerSettings.enabled) {
-      return lang === 'bn'
-        ? 'নতুন শীতের কালেকশন ও গজ কাপড়ে সেরা মান ও দ্রুত গাজীপুর ডেলিভারি।'
-        : 'Explore our curated winter wear and quality fabrics with fast Gazipur delivery.';
-    }
-    if (offerSettings.mode === 'fixed' && offerSettings.value > 0) {
-      return lang === 'bn'
-        ? `যেকোনো ${offerSettings.minItems}টি পণ্য অর্ডার করলেই ${formatBdt(offerSettings.value)} ছাড় অটো যুক্ত হবে।`
-        : `Order any ${offerSettings.minItems}+ items to get ${formatBdt(offerSettings.value)} off automatically.`;
-    }
-    if (offerSettings.mode === 'percent' && offerSettings.value > 0) {
-      return lang === 'bn'
-        ? `যেকোনো ${offerSettings.minItems}টি পণ্য অর্ডার করলেই ${offerSettings.value}% ছাড় অটো যুক্ত হবে।`
-        : `Order any ${offerSettings.minItems}+ items to get ${offerSettings.value}% off automatically.`;
-    }
-    return lang === 'bn'
-      ? offerSettings.noteBn ||
-          `${offerSettings.minItems}টি বা তার বেশি পণ্য অর্ডার করলে ডেলিভারি চার্জ সম্পূর্ণ ফ্রি!`
-      : `Order any ${offerSettings.minItems}+ items and enjoy FREE delivery across Gazipur.`;
-  }, [offerSettings, lang]);
 
   const heroTrustItems = [
     lang === 'bn' ? 'সেরা কালেকশন' : 'Top Collection',
@@ -618,17 +531,17 @@ export function StorefrontHome({
             />
 
             {/* Left Floating Overlay: MEN'S FASHION (Positioned in middle-left like original image) */}
-            <div className="absolute left-[3.5%] sm:left-[6%] lg:left-[8%] top-1/2 -translate-y-1/2 z-10 w-[34%] max-w-[260px]">
+            <div className="absolute left-[3.5%] sm:left-[6%] lg:left-[8%] top-1/2 -translate-y-1/2 z-10 w-[35%] max-w-[280px]">
               <div className="animate-fade-up anim-delay-3 flex flex-col items-start text-left space-y-1.5 sm:space-y-2.5 lg:space-y-3">
                 <div className="space-y-0.5 drop-shadow-[0_2px_10px_rgba(0,0,0,0.65)]">
-                  <p className="font-display text-[13px] sm:text-2xl md:text-3xl lg:text-[42px] font-extrabold leading-[1.02] tracking-tight text-[#5BC7E8]">
+                  <p className="font-display text-[15px] sm:text-[26px] md:text-[32px] lg:text-[46px] font-extrabold leading-[1.02] tracking-tight text-[#5BC7E8]">
                     {lang === 'bn' ? 'ছেলেদের' : "MEN'S"}
                   </p>
-                  <p className="font-display text-[13px] sm:text-2xl md:text-3xl lg:text-[42px] font-extrabold leading-[1.02] tracking-tight text-white">
+                  <p className="font-display text-[15px] sm:text-[26px] md:text-[32px] lg:text-[46px] font-extrabold leading-[1.02] tracking-tight text-white">
                     {lang === 'bn' ? 'ফ্যাশন' : 'FASHION'}
                   </p>
                 </div>
-                <p className="text-[9px] sm:text-xs lg:text-sm text-white/90 leading-snug drop-shadow-[0_1px_6px_rgba(0,0,0,0.75)] max-w-[195px]">
+                <p className="text-[9.5px] sm:text-xs lg:text-sm text-white/90 leading-snug drop-shadow-[0_1px_6px_rgba(0,0,0,0.75)] max-w-[195px]">
                   {lang === 'bn'
                     ? 'নতুন ও ফ্রেশ কালেকশন এখন Oriyelle.com স্টোরে'
                     : 'New & Fresh collection arrivals at Oriyelle.com'}
@@ -636,7 +549,7 @@ export function StorefrontHome({
                 <button
                   type="button"
                   onClick={() => onSelectCategory('ছেলেদের পোশাক')}
-                  className="btn-cta-lift inline-flex items-center justify-center min-h-[28px] sm:min-h-[40px] lg:min-h-[44px] px-2.5 sm:px-5 lg:px-6 py-1 sm:py-2.5 text-[9px] sm:text-xs font-bold uppercase tracking-[0.06em] sm:tracking-[0.08em] text-[#0B1620] bg-[#5BC7E8] hover:bg-[#43B7DB] rounded-[2px] shadow-md whitespace-nowrap shrink-0 mt-0.5"
+                  className="btn-cta-lift inline-flex items-center justify-center min-h-[34px] sm:min-h-[40px] lg:min-h-[44px] px-3.5 sm:px-5 lg:px-6 py-1.5 sm:py-2.5 text-[10.5px] sm:text-xs font-bold uppercase tracking-[0.06em] sm:tracking-[0.08em] text-[#0B1620] bg-[#5BC7E8] hover:bg-[#43B7DB] rounded-[2px] shadow-md whitespace-nowrap shrink-0 mt-0.5"
                 >
                   {lang === 'bn' ? 'এখনই দেখুন' : 'SHOP NOW'}
                 </button>
@@ -644,17 +557,17 @@ export function StorefrontHome({
             </div>
 
             {/* Right Floating Overlay: WOMEN'S FASHION (Positioned in middle-right like original image) */}
-            <div className="absolute right-[3.5%] sm:right-[6%] lg:right-[8%] top-1/2 -translate-y-1/2 z-10 w-[34%] max-w-[260px]">
+            <div className="absolute right-[3.5%] sm:right-[6%] lg:right-[8%] top-1/2 -translate-y-1/2 z-10 w-[35%] max-w-[280px]">
               <div className="animate-fade-up anim-delay-3 flex flex-col items-end text-right sm:items-start sm:text-left space-y-1.5 sm:space-y-2.5 lg:space-y-3">
                 <div className="space-y-0.5 drop-shadow-[0_2px_10px_rgba(0,0,0,0.65)]">
-                  <p className="font-display text-[13px] sm:text-2xl md:text-3xl lg:text-[42px] font-extrabold leading-[1.02] tracking-tight text-[#F05E91]">
+                  <p className="font-display text-[15px] sm:text-[26px] md:text-[32px] lg:text-[46px] font-extrabold leading-[1.02] tracking-tight text-[#F05E91]">
                     {lang === 'bn' ? 'মেয়েদের' : "WOMEN'S"}
                   </p>
-                  <p className="font-display text-[13px] sm:text-2xl md:text-3xl lg:text-[42px] font-extrabold leading-[1.02] tracking-tight text-white">
+                  <p className="font-display text-[15px] sm:text-[26px] md:text-[32px] lg:text-[46px] font-extrabold leading-[1.02] tracking-tight text-white">
                     {lang === 'bn' ? 'ফ্যাশন' : 'FASHION'}
                   </p>
                 </div>
-                <p className="text-[9px] sm:text-xs lg:text-sm text-white/90 leading-snug drop-shadow-[0_1px_6px_rgba(0,0,0,0.75)] max-w-[195px]">
+                <p className="text-[9.5px] sm:text-xs lg:text-sm text-white/90 leading-snug drop-shadow-[0_1px_6px_rgba(0,0,0,0.75)] max-w-[195px]">
                   {lang === 'bn'
                     ? 'নতুন ও ফ্রেশ কালেকশন এখন Oriyelle.com স্টোরে'
                     : 'New & Fresh collection arrivals at Oriyelle.com'}
@@ -662,7 +575,7 @@ export function StorefrontHome({
                 <button
                   type="button"
                   onClick={() => onSelectCategory('মেয়েদের ওড়না')}
-                  className="btn-cta-lift inline-flex items-center justify-center min-h-[28px] sm:min-h-[40px] lg:min-h-[44px] px-2.5 sm:px-5 lg:px-6 py-1 sm:py-2.5 text-[9px] sm:text-xs font-bold uppercase tracking-[0.06em] sm:tracking-[0.08em] text-white bg-[#F05E91] hover:bg-[#DF487D] rounded-[2px] shadow-md whitespace-nowrap shrink-0 mt-0.5"
+                  className="btn-cta-lift inline-flex items-center justify-center min-h-[34px] sm:min-h-[40px] lg:min-h-[44px] px-3.5 sm:px-5 lg:px-6 py-1.5 sm:py-2.5 text-[10.5px] sm:text-xs font-bold uppercase tracking-[0.06em] sm:tracking-[0.08em] text-white bg-[#F05E91] hover:bg-[#DF487D] rounded-[2px] shadow-md whitespace-nowrap shrink-0 mt-0.5"
                 >
                   {lang === 'bn' ? 'এখনই দেখুন' : 'SHOP NOW'}
                 </button>
@@ -673,22 +586,22 @@ export function StorefrontHome({
       </section>
 
       {/* 2. Dark Trust & Value Proposition Strip (#1C1E21, 4-col desktop / 2x2 mobile) */}
-      <section className="w-full bg-[#1C1E21] text-white py-10 sm:py-12">
+      <section className="w-full bg-[#1C1E21] text-white py-5 sm:py-7">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-4 gap-y-8 sm:gap-8 text-center">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-3 gap-y-4 sm:gap-6 text-center">
             {trustStripItems.map((item, idx) => {
               const Icon = item.icon;
               return (
                 <ScrollReveal key={item.titleEn} delayMs={idx * 70}>
-                  <div className="flex flex-col items-center space-y-2.5 px-1">
+                  <div className="flex flex-col items-center space-y-1 sm:space-y-1.5 px-1">
                     <Icon
-                      className="w-7 h-7 sm:w-8 sm:h-8 text-white"
+                      className="w-5 h-5 sm:w-6 sm:h-6 text-white"
                       strokeWidth={1.5}
                     />
-                    <h2 className="text-[13px] sm:text-sm font-bold text-white leading-snug">
+                    <h2 className="text-[11px] sm:text-[13px] font-bold text-white leading-snug">
                       {lang === 'bn' ? item.titleBn : item.titleEn}
                     </h2>
-                    <p className="text-[11px] sm:text-xs text-[#9CA3AF] leading-relaxed max-w-[210px]">
+                    <p className="text-[9.5px] sm:text-[11px] text-[#9CA3AF] leading-snug max-w-[190px]">
                       {lang === 'bn' ? item.subBn : item.subEn}
                     </p>
                   </div>
@@ -857,137 +770,7 @@ export function StorefrontHome({
         )}
       </section>
 
-      {/* 5. Mid-Page Winter Offer Callout (#F3F4F6 bordered editorial band) */}
-      <ScrollReveal>
-        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6">
-          <div className="bg-[#F3F4F6] border border-[#E5E7EB] px-5 sm:px-10 py-8 sm:py-10 flex flex-col md:flex-row md:items-center justify-between gap-5">
-            <div className="space-y-1.5 max-w-xl">
-              <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-[#E05248]">
-                {lang === 'bn' ? 'শীতের বিশেষ অফার' : 'Seasonal Offer'}
-              </p>
-              <h2 className="font-display text-lg sm:text-2xl font-extrabold text-[#1A1A1A] leading-snug text-balance">
-                {lang === 'bn'
-                  ? 'যেকোনো ২টি পণ্য অর্ডার করলেই ডেলিভারি চার্জ সম্পূর্ণ ফ্রি!'
-                  : 'Order any 2 items and get Free Delivery!'}
-              </h2>
-              <p className="text-xs sm:text-sm text-[#6B7280]">{offerSubtitle}</p>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => scrollToSection('best-sellers')}
-              className="btn-cta-lift inline-flex items-center justify-center min-h-[44px] px-6 py-3 text-xs font-bold uppercase tracking-[0.06em] text-white bg-[#1C1E21] hover:bg-[#E05248] rounded-[2px] whitespace-nowrap shrink-0 self-start md:self-center"
-            >
-              {lang === 'bn' ? 'পণ্য দেখুন' : 'Shop Offer Items'}
-            </button>
-          </div>
-        </section>
-      </ScrollReveal>
-
-      {/* 6. Best Sellers ("জনপ্রিয় পণ্য") */}
-      <section
-        id="best-sellers"
-        className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 scroll-mt-20"
-      >
-        <ScrollReveal>
-          <div className="flex items-end justify-between gap-4 mb-7 sm:mb-9">
-            <div className="space-y-1">
-              <p className="text-[11px] sm:text-xs font-medium tracking-wide text-[#6B7280]">
-                {lang === 'bn' ? 'সবচেয়ে পছন্দের পণ্যসমূহ' : 'Customer favorites'}
-              </p>
-              <h2 className="font-display text-xl sm:text-3xl font-extrabold text-[#1A1A1A] tracking-tight">
-                {lang === 'bn' ? 'জনপ্রিয় পণ্য' : 'Popular Products'}
-              </h2>
-            </div>
-            <button
-              type="button"
-              onClick={onViewAll}
-              className="btn-cta-lift min-h-[40px] px-4 sm:px-5 py-2 text-[11px] sm:text-xs font-bold uppercase tracking-[0.06em] text-[#1A1A1A] bg-white border border-[#1C1E21] hover:bg-[#1C1E21] hover:text-white rounded-[2px] whitespace-nowrap shrink-0"
-            >
-              {lang === 'bn' ? 'সব দেখুন' : 'View All'}
-            </button>
-          </div>
-        </ScrollReveal>
-
-        {!loading && bestSellers.length > 0 && (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-3.5 gap-y-8 sm:gap-6">
-            {bestSellers.map((item, idx) => {
-              const isLimited = item.collectionTag === 'limited';
-              return (
-                <ScrollReveal key={item.id} delayMs={(idx % 4) * 75} className="flex flex-col">
-                  <ProductCard
-                    item={item}
-                    badgeText={
-                      isLimited
-                        ? lang === 'bn'
-                          ? 'সীমিত'
-                          : 'SALE!'
-                        : lang === 'bn'
-                          ? 'জনপ্রিয়'
-                          : 'HOT'
-                    }
-                    badgeTone={isLimited ? 'coral' : 'dark'}
-                    lang={lang}
-                    onOpenProduct={onOpenProduct}
-                  />
-                </ScrollReveal>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      {/* 7. Customer Trust Reviews */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 border-t border-[#E5E7EB]">
-        <ScrollReveal>
-          <div className="max-w-xl space-y-1 mb-7 sm:mb-9">
-            <p className="text-[11px] sm:text-xs font-medium tracking-wide text-[#6B7280]">
-              {lang === 'bn' ? 'ক্রেতাদের অভিজ্ঞতা' : 'Verified reviews'}
-            </p>
-            <h2 className="font-display text-xl sm:text-3xl font-extrabold text-[#1A1A1A] tracking-tight">
-              {lang === 'bn'
-                ? 'কেন গ্রাহকরা Oriyelle.com-এ আস্থা রাখেন'
-                : 'Trusted by Oriyelle.com Shoppers'}
-            </h2>
-          </div>
-        </ScrollReveal>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
-          {CUSTOMER_REVIEWS.map((review, idx) => (
-            <ScrollReveal key={review.id} delayMs={idx * 90} className="flex">
-              <article className="bg-white border border-[#E5E7EB] rounded-[2px] p-5 sm:p-6 flex flex-col justify-between gap-4 w-full">
-                <div className="space-y-3">
-                  <div
-                    className="flex items-center gap-0.5 text-amber-400"
-                    aria-label="5 out of 5 stars"
-                  >
-                    {[0, 1, 2, 3, 4].map((s) => (
-                      <Star key={s} className="w-3.5 h-3.5 fill-current" />
-                    ))}
-                  </div>
-                  <p className="text-sm text-[#1A1A1A] leading-relaxed">
-                    “{lang === 'bn' ? review.quoteBn : review.quoteEn}”
-                  </p>
-                </div>
-
-                <div className="pt-3.5 border-t border-[#E5E7EB] space-y-0.5">
-                  <p className="text-sm font-bold text-[#1A1A1A]">
-                    {lang === 'bn' ? review.nameBn : review.nameEn}
-                  </p>
-                  <p className="text-xs text-[#6B7280]">
-                    {lang === 'bn' ? review.locationBn : review.locationEn} ·{' '}
-                    <span className="text-[#E05248] font-medium">
-                      {lang === 'bn' ? review.tagBn : review.tagEn}
-                    </span>
-                  </p>
-                </div>
-              </article>
-            </ScrollReveal>
-          ))}
-        </div>
-      </section>
-
-      {/* 8. Bottom Dark Editorial Visual Showcase (#1C1E21): Static Men's & Women's + Scrollable Yardage Row */}
+      {/* 5. Bottom Dark Editorial Visual Showcase (#1C1E21): Static Men's & Women's + Scrollable Yardage Row */}
       <section className="w-full bg-[#1C1E21] py-12 sm:py-16 mt-4">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8 sm:space-y-10">
           {/* Static Featured Edits: Men's on top, Women's below on mobile; 2-column side-by-side on desktop (NO horizontal scroll) */}
