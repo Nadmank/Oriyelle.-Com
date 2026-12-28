@@ -61,19 +61,19 @@ export function SellerOrderDetailModal({
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-2xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden"
+        className="w-full sm:max-w-lg bg-white rounded-t-2xl sm:rounded-xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden border border-[#E2E8F0]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Mobile sheet drag handle */}
-        <div className="sm:hidden w-10 h-1.5 bg-[#D1D5DB] rounded-full mx-auto mt-2.5" />
+        <div className="sm:hidden w-10 h-1 bg-[#CBD5E1] rounded-full mx-auto mt-2.5" />
 
         {/* Header */}
-        <div className="px-5 py-3.5 border-b border-[#E5E7EB] flex items-center justify-between gap-3">
+        <div className="px-5 py-3.5 bg-[#0F172A] text-white flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="text-base font-extrabold text-[#1C1E21] font-mono">
+            <h2 className="text-base font-bold text-white font-mono">
               {orderItem.orderNumber}
             </h2>
-            <p className="text-[11px] text-[#6B7280]">
+            <p className="text-[11px] text-slate-300">
               {formatDateTime(orderItem.createdAt)}
               <span aria-hidden="true"> · </span>
               {orderItem.fulfillmentStatus}
@@ -83,7 +83,7 @@ export function SellerOrderDetailModal({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="min-w-[40px] min-h-[40px] rounded-xl border border-[#E5E7EB] flex items-center justify-center text-[#6B7280] hover:text-[#1C1E21]"
+            className="min-w-[38px] min-h-[38px] rounded-lg bg-[#1E293B] border border-slate-700 flex items-center justify-center text-slate-200 hover:text-white"
           >
             <X className="w-4 h-4" />
           </button>
@@ -98,18 +98,18 @@ export function SellerOrderDetailModal({
                 src={orderItem.productImageUrl}
                 alt={orderItem.productName}
                 referrerPolicy="no-referrer"
-                className="w-16 h-16 rounded-xl object-cover bg-[#F3F4F6] border border-[#E5E7EB] shrink-0"
+                className="w-16 h-16 rounded-lg object-cover bg-[#F8FAFC] border border-[#E2E8F0] shrink-0"
               />
             ) : (
-              <div className="w-16 h-16 rounded-xl bg-[#F3F4F6] border border-[#E5E7EB] flex items-center justify-center shrink-0">
-                <Package className="w-5 h-5 text-[#9CA3AF]" />
+              <div className="w-16 h-16 rounded-lg bg-[#F1F5F9] border border-[#E2E8F0] flex items-center justify-center shrink-0">
+                <Package className="w-5 h-5 text-[#94A3B8]" />
               </div>
             )}
             <div className="min-w-0 flex-1 space-y-0.5">
-              <p className="text-sm font-bold text-[#1C1E21]">
+              <p className="text-sm font-bold text-[#0F172A]">
                 {orderItem.productName}
               </p>
-              <p className="text-xs text-[#6B7280] font-mono tabular-nums">
+              <p className="text-xs text-[#64748B] font-mono tabular-nums">
                 {orderItem.quantity} × {formatBdt(orderItem.unitPrice)}
                 {orderItem.selectedSize ? ` · ${orderItem.selectedSize}` : ''}
                 {orderItem.selectedColor ? ` · ${orderItem.selectedColor}` : ''}
@@ -118,31 +118,31 @@ export function SellerOrderDetailModal({
           </div>
 
           {/* Customer Delivery Info */}
-          <div className="rounded-xl bg-[#F7F8FA] border border-[#E5E7EB] p-3.5 space-y-1.5 text-xs">
-            <p className="font-bold text-[#1C1E21] flex items-center gap-1.5">
-              <User className="w-3.5 h-3.5 text-[#6B7280]" />
+          <div className="rounded-lg bg-[#F1F5F9] border border-[#E2E8F0] p-3.5 space-y-1.5 text-xs">
+            <p className="font-bold text-[#0F172A] flex items-center gap-1.5">
+              <User className="w-3.5 h-3.5 text-[#64748B]" />
               <span>{orderItem.customerName}</span>
             </p>
             {orderItem.customerPhone && (
-              <p className="text-[#374151] font-mono flex items-center gap-1.5">
-                <Phone className="w-3.5 h-3.5 text-[#6B7280]" />
+              <p className="text-[#475569] font-mono flex items-center gap-1.5">
+                <Phone className="w-3.5 h-3.5 text-[#64748B]" />
                 <a
                   href={`tel:${orderItem.customerPhone.replace(/[^0-9+]/g, '')}`}
-                  className="text-[#059669] hover:underline"
+                  className="text-[#059669] hover:underline font-semibold"
                 >
                   {orderItem.customerPhone}
                 </a>
               </p>
             )}
-            <p className="text-[#374151] flex items-start gap-1.5 leading-relaxed">
-              <MapPin className="w-3.5 h-3.5 text-[#6B7280] shrink-0 mt-0.5" />
+            <p className="text-[#475569] flex items-start gap-1.5 leading-relaxed">
+              <MapPin className="w-3.5 h-3.5 text-[#64748B] shrink-0 mt-0.5" />
               <span>
                 {orderItem.customerAddress}
                 {orderItem.deliveryArea ? ` (${orderItem.deliveryArea})` : ''}
               </span>
             </p>
             {orderItem.notes && (
-              <p className="text-[11px] text-[#6B7280] pt-1 border-t border-[#E5E7EB]">
+              <p className="text-[11px] text-[#64748B] pt-1 border-t border-[#E2E8F0]">
                 {isBn ? 'নোট: ' : 'Note: '}
                 {orderItem.notes}
               </p>
@@ -150,19 +150,19 @@ export function SellerOrderDetailModal({
           </div>
 
           {/* Read-only Financial Snapshot */}
-          <div className="rounded-xl border border-[#E5E7EB] p-3.5 space-y-2 text-xs">
-            <p className="font-bold text-[#1C1E21]">
+          <div className="rounded-lg border border-[#E2E8F0] p-3.5 space-y-2 text-xs">
+            <p className="font-bold text-[#0F172A]">
               {isBn
                 ? 'আর্থিক হিসাব (শুধুমাত্র দেখার জন্য)'
                 : 'Financial Snapshot (Read-Only)'}
             </p>
-            <div className="flex justify-between text-[#374151]">
+            <div className="flex justify-between text-[#475569]">
               <span>{isBn ? 'বিক্রয় মূল্য' : 'Gross Sale'}</span>
-              <span className="font-mono font-semibold tabular-nums">
+              <span className="font-mono font-semibold tabular-nums text-[#0F172A]">
                 {formatBdt(orderItem.grossAmount)}
               </span>
             </div>
-            <div className="flex justify-between text-[#B91C1C]">
+            <div className="flex justify-between text-[#DC2626]">
               <span>
                 {isBn
                   ? `প্ল্যাটফর্ম কমিশন (${commissionPct}%)`
@@ -173,7 +173,7 @@ export function SellerOrderDetailModal({
               </span>
             </div>
             {orderItem.sellerDeliverySubsidy > 0 && (
-              <div className="flex justify-between text-[#B45309]">
+              <div className="flex justify-between text-[#D97706]">
                 <span>
                   {isBn
                     ? 'সেলার-স্পনসরড ডেলিভারি ছাড়'
@@ -184,7 +184,7 @@ export function SellerOrderDetailModal({
                 </span>
               </div>
             )}
-            <div className="pt-2 border-t border-[#E5E7EB] flex justify-between text-sm font-bold text-[#065F46]">
+            <div className="pt-2 border-t border-[#E2E8F0] flex justify-between text-sm font-bold text-[#059669]">
               <span>{isBn ? 'নেট প্রাপ্য' : 'Net Payable'}</span>
               <span className="font-mono tabular-nums">
                 {formatBdt(netAfterSubsidy)}
@@ -233,11 +233,11 @@ export function SellerOrderDetailModal({
         </div>
 
         {/* Bottom Sticky Action */}
-        <div className="px-5 py-3.5 border-t border-[#E5E7EB] pb-[max(0.9rem,env(safe-area-inset-bottom))] bg-white flex items-center gap-2.5">
+        <div className="px-5 py-3.5 border-t border-[#E2E8F0] pb-[max(0.9rem,env(safe-area-inset-bottom))] bg-white flex items-center gap-2.5">
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[46px] px-4 rounded-xl border border-[#D1D5DB] text-xs font-semibold text-[#374151]"
+            className="min-h-[44px] px-4 rounded-lg border border-[#E2E8F0] hover:border-[#CBD5E1] text-xs font-semibold text-[#475569]"
           >
             {isBn ? 'বন্ধ করুন' : 'Close'}
           </button>
@@ -246,7 +246,7 @@ export function SellerOrderDetailModal({
               type="button"
               disabled={busy}
               onClick={() => onAdvance(orderItem, nextStatus)}
-              className="flex-1 min-h-[46px] rounded-xl bg-[#059669] hover:bg-[#047857] text-white text-xs font-bold inline-flex items-center justify-center gap-2 disabled:opacity-60 transition-colors"
+              className="flex-1 min-h-[44px] rounded-lg bg-[#059669] hover:bg-[#047857] text-white text-xs font-bold inline-flex items-center justify-center gap-2 disabled:opacity-60 transition-colors"
             >
               {busy ? (
                 <Loader2 className="w-4 h-4 animate-spin" />

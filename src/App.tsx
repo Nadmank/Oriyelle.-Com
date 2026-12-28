@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useState} from 'react';
+import {Suspense, lazy, useCallback, useEffect, useState} from 'react';
 import {
   Check,
   Facebook,
@@ -21,28 +21,59 @@ import {
   OFFICIAL_LOGO_URL,
   SUPPORT_EMAIL,
 } from './config/storeConfig';
-import {
-  fetchClothingWithAutoSeed,
-  fetchOfferSettingsFromFirestore,
-  fetchSellerLocationsFromFirestore,
-} from './services/firestoreService';
+import {fetchCatalogBootstrap} from './services/firestoreService';
+import {readCatalogCache, writeCatalogCache} from './utils/catalogCache';
 import {TRANSLATIONS, type Language} from './i18n/translations';
 import {localizeProductName} from './i18n/catalogText';
 import {CartProvider, useCart} from './context/CartContext';
 import {StorefrontHome} from './components/StorefrontHome';
-import {ClothingCatalog} from './components/ClothingCatalog';
-import {ClothingCheckoutPage} from './components/ClothingCheckoutPage';
-import {ProductDetailPage} from './components/ProductDetailPage';
-import {AdminDashboard} from './components/AdminDashboard';
-import {SellerPortal} from './components/seller/SellerPortal';
 import {FloatingWhatsAppButton} from './components/FloatingWhatsAppButton';
 import {MobileBottomNav} from './components/MobileBottomNav';
-import {CartDrawer} from './components/CartDrawer';
-import {CodCheckoutModal} from './components/CodCheckoutModal';
-import {InfoModal, type PolicyModalKind} from './components/InfoModal';
-import {ReportIssueModal} from './components/ReportIssueModal';
+import type {PolicyModalKind} from './components/InfoModal';
 import {ScrollReveal} from './components/ScrollReveal';
 import {StorefrontInstallButton} from './components/StorefrontInstallButton';
+
+const ClothingCatalog = lazy(() =>
+  import('./components/ClothingCatalog').then((m) => ({
+    default: m.ClothingCatalog,
+  })),
+);
+const ClothingCheckoutPage = lazy(() =>
+  import('./components/ClothingCheckoutPage').then((m) => ({
+    default: m.ClothingCheckoutPage,
+  })),
+);
+const ProductDetailPage = lazy(() =>
+  import('./components/ProductDetailPage').then((m) => ({
+    default: m.ProductDetailPage,
+  })),
+);
+const AdminDashboard = lazy(() =>
+  import('./components/AdminDashboard').then((m) => ({
+    default: m.AdminDashboard,
+  })),
+);
+const SellerPortal = lazy(() =>
+  import('./components/seller/SellerPortal').then((m) => ({
+    default: m.SellerPortal,
+  })),
+);
+const CartDrawer = lazy(() =>
+  import('./components/CartDrawer').then((m) => ({default: m.CartDrawer})),
+);
+const CodCheckoutModal = lazy(() =>
+  import('./components/CodCheckoutModal').then((m) => ({
+    default: m.CodCheckoutModal,
+  })),
+);
+const InfoModal = lazy(() =>
+  import('./components/InfoModal').then((m) => ({default: m.InfoModal})),
+);
+const ReportIssueModal = lazy(() =>
+  import('./components/ReportIssueModal').then((m) => ({
+    default: m.ReportIssueModal,
+  })),
+);
 
 type AppRoute =
   | 'home'
@@ -128,8 +159,11 @@ function OriyelleAppShell() {
 
   const [lang, setLang] = useState<Language>('en');
 
-  const [clothing, setClothing] = useState<ClothingItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [initialCache] = useState(() => readCatalogCache());
+  const [clothing, setClothing] = useState<ClothingItem[]>(
+    () => initialCache?.clothing ?? [],
+  );
+  const [loading, setLoading] = useState(() => !(initialCache?.clothing?.length));
   const [error, setError] = useState<string | null>(null);
 
   // Owner Control Panel auth held strictly in React memory
@@ -137,6 +171,7 @@ function OriyelleAppShell() {
 
   const {
     totalItems,
+    isOpen: cartOpen,
     offerSettings,
     setOfferSettings,
     sellerLocations,
@@ -146,36 +181,60 @@ function OriyelleAppShell() {
     toastText,
     dismissToast,
   } = useCart();
+  const [cartEverOpened, setCartEverOpened] = useState(false);
   const t = TRANSLATIONS[lang];
 
-  const loadCatalogs = async () => {
-    setLoading(true);
+  useEffect(() => {
+    if (cartOpen) setCartEverOpened(true);
+  }, [cartOpen]);
+
+  useEffect(() => {
+    if (initialCache?.offerSettings) {
+      setOfferSettings(initialCache.offerSettings);
+    }
+    if (initialCache?.sellerLocations) {
+      setSellerLocations(initialCache.sellerLocations);
+    }
+  }, [initialCache, setOfferSettings, setSellerLocations]);
+
+  const loadCatalogs = useCallback(async (showSpinner = false) => {
+    if (showSpinner) {
+      setLoading(true);
+    }
     setError(null);
     try {
-      const [loadedClothing, loadedOffer, loadedSellerLocations] =
-        await Promise.all([
-          fetchClothingWithAutoSeed(),
-          fetchOfferSettingsFromFirestore(),
-          fetchSellerLocationsFromFirestore(),
-        ]);
+      const {
+        clothing: loadedClothing,
+        offerSettings: loadedOffer,
+        sellerLocations: loadedSellerLocations,
+      } = await fetchCatalogBootstrap();
       setClothing(loadedClothing);
       setOfferSettings(loadedOffer);
       setSellerLocations(loadedSellerLocations);
+      writeCatalogCache({
+        clothing: loadedClothing,
+        offerSettings: loadedOffer,
+        sellerLocations: loadedSellerLocations,
+      });
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Could not load catalog from Oriyelle.com.',
+      setError((prev) =>
+        clothing.length > 0
+          ? prev
+          : err instanceof Error
+            ? err.message
+            : 'Could not load catalog from Oriyelle.com.',
       );
     } finally {
       setLoading(false);
     }
-  };
+  }, [clothing.length, setOfferSettings, setSellerLocations]);
 
   const [headerScrolled, setHeaderScrolled] = useState(false);
 
   useEffect(() => {
-    void loadCatalogs();
+    void loadCatalogs(!(initialCache?.clothing?.length));
+    // Intentionally runs once on mount for stale-while-revalidate bootstrap
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -312,7 +371,11 @@ function OriyelleAppShell() {
   )}`;
 
   const handleClothingAdded = (newItem: ClothingItem) => {
-    setClothing((prev) => [newItem, ...prev]);
+    setClothing((prev) => {
+      const next = [newItem, ...prev];
+      writeCatalogCache({clothing: next});
+      return next;
+    });
   };
 
   const handleClothingUpdated = (
@@ -320,28 +383,48 @@ function OriyelleAppShell() {
     nextPrice: number,
     availability: ClothingAvailability,
   ) => {
-    setClothing((prev) =>
-      prev.map((item) =>
+    setClothing((prev) => {
+      const next = prev.map((item) =>
         item.id === id ? {...item, price: nextPrice, availability} : item,
-      ),
-    );
+      );
+      writeCatalogCache({clothing: next});
+      return next;
+    });
   };
 
   const handleClothingAvailabilityChanged = (
     id: string,
     availability: ClothingAvailability,
   ) => {
-    setClothing((prev) =>
-      prev.map((item) => (item.id === id ? {...item, availability} : item)),
-    );
+    setClothing((prev) => {
+      const next = prev.map((item) =>
+        item.id === id ? {...item, availability} : item,
+      );
+      writeCatalogCache({clothing: next});
+      return next;
+    });
   };
 
   const handleClothingDeleted = (id: string) => {
-    setClothing((prev) => prev.filter((item) => item.id !== id));
+    setClothing((prev) => {
+      const next = prev.filter((item) => item.id !== id);
+      writeCatalogCache({clothing: next});
+      return next;
+    });
   };
 
   if (route === 'seller') {
-    return <SellerPortal />;
+    return (
+      <Suspense
+        fallback={
+          <div className="min-h-screen bg-[#F1F5F9] flex items-center justify-center p-6">
+            <div className="w-8 h-8 border-2 border-[#0F172A]/20 border-t-[#0F172A] rounded-full animate-spin" />
+          </div>
+        }
+      >
+        <SellerPortal />
+      </Suspense>
+    );
   }
 
   const navLinks = [
@@ -804,7 +887,7 @@ function OriyelleAppShell() {
             loading={loading}
             error={error}
             lang={lang}
-            onRetry={loadCatalogs}
+            onRetry={() => loadCatalogs(true)}
             onSelectCategory={handleOpenCategory}
             onViewAll={() => handleOpenCategory('সব')}
             onOpenProduct={handleOpenClothingProduct}
@@ -813,19 +896,33 @@ function OriyelleAppShell() {
 
         {route === 'catalog' && (
           <div key="catalog-view" className="animate-fade-up-fast">
-            <ClothingCatalog
-              clothing={clothing}
-              loading={loading}
-              error={error}
-              lang={lang}
-              selectedCategory={selectedCategory}
-              searchQuery={searchQuery}
-              onSearchChange={setSearchQuery}
-              onSelectCategory={setSelectedCategory}
-              onBackHome={() => jumpToHomeSection()}
-              onRetry={loadCatalogs}
-              onOrderClothing={handleOpenClothingProduct}
-            />
+            <Suspense
+              fallback={
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-6">
+                  {Array.from({length: 8}).map((_, i) => (
+                    <div key={i} className="bg-white animate-pulse space-y-2.5">
+                      <div className="aspect-square bg-[#F3F4F6]" />
+                      <div className="h-3 bg-gray-200 w-1/3" />
+                      <div className="h-4 bg-gray-200 w-3/4" />
+                    </div>
+                  ))}
+                </div>
+              }
+            >
+              <ClothingCatalog
+                clothing={clothing}
+                loading={loading}
+                error={error}
+                lang={lang}
+                selectedCategory={selectedCategory}
+                searchQuery={searchQuery}
+                onSearchChange={setSearchQuery}
+                onSelectCategory={setSelectedCategory}
+                onBackHome={() => jumpToHomeSection()}
+                onRetry={() => loadCatalogs(true)}
+                onOrderClothing={handleOpenClothingProduct}
+              />
+            </Suspense>
           </div>
         )}
 
@@ -839,17 +936,25 @@ function OriyelleAppShell() {
                 {lang === 'bn' ? 'পণ্যের তথ্য লোড হচ্ছে...' : 'Loading product...'}
               </div>
             ) : activeProduct ? (
-              <ProductDetailPage
-                item={activeProduct}
-                initialSelection={
-                  productInitialSelection?.item?.id === activeProduct.id
-                    ? productInitialSelection
-                    : null
+              <Suspense
+                fallback={
+                  <div className="bg-white border border-[#E5E7EB] rounded-[2px] p-10 text-center text-sm text-[#6B7280]">
+                    {lang === 'bn' ? 'পণ্যের তথ্য লোড হচ্ছে...' : 'Loading product...'}
+                  </div>
                 }
-                lang={lang}
-                onBack={() => navigateTo('catalog')}
-                onBuyNow={handleBuyNowFromProduct}
-              />
+              >
+                <ProductDetailPage
+                  item={activeProduct}
+                  initialSelection={
+                    productInitialSelection?.item?.id === activeProduct.id
+                      ? productInitialSelection
+                      : null
+                  }
+                  lang={lang}
+                  onBack={() => navigateTo('catalog')}
+                  onBuyNow={handleBuyNowFromProduct}
+                />
+              </Suspense>
             ) : (
               <div className="bg-white border border-[#E5E7EB] rounded-[2px] p-10 text-center space-y-4">
                 <p className="text-base font-semibold text-[#1A1A1A]">
@@ -872,17 +977,25 @@ function OriyelleAppShell() {
         {route === 'checkout' && (
           <div key="checkout-view" className="animate-fade-up-fast">
             {checkoutSelection ? (
-              <ClothingCheckoutPage
-                selection={checkoutSelection}
-                lang={lang}
-                onBackToProduct={() =>
-                  navigateTo('product-detail', checkoutSelection.item.id)
+              <Suspense
+                fallback={
+                  <div className="bg-white border border-[#E5E7EB] rounded-[2px] p-10 text-center text-sm text-[#6B7280]">
+                    {lang === 'bn' ? 'চেকআউট লোড হচ্ছে...' : 'Loading checkout...'}
+                  </div>
                 }
-                onBackToCatalog={() => {
-                  setCheckoutSelection(null);
-                  navigateTo('home');
-                }}
-              />
+              >
+                <ClothingCheckoutPage
+                  selection={checkoutSelection}
+                  lang={lang}
+                  onBackToProduct={() =>
+                    navigateTo('product-detail', checkoutSelection.item.id)
+                  }
+                  onBackToCatalog={() => {
+                    setCheckoutSelection(null);
+                    navigateTo('home');
+                  }}
+                />
+              </Suspense>
             ) : (
               <div className="bg-white border border-[#E5E7EB] rounded-[2px] p-10 text-center space-y-4">
                 <p className="text-base font-semibold text-[#1A1A1A]">
@@ -903,28 +1016,42 @@ function OriyelleAppShell() {
         )}
 
         {route === 'nadman-control' && (
-          <AdminDashboard
-            clothing={clothing}
-            authenticated={adminAuthenticated}
-            onUnlock={() => setAdminAuthenticated(true)}
-            onLock={() => {
-              setAdminAuthenticated(false);
-              void fetch('/api/admin/logout', {
-                method: 'POST',
-                credentials: 'include',
-                headers: {'X-Requested-With': 'OriyellePortal'},
-              });
-            }}
-            onRefreshCatalog={loadCatalogs}
-            onClothingAdded={handleClothingAdded}
-            onClothingUpdated={handleClothingUpdated}
-            onClothingAvailabilityChanged={handleClothingAvailabilityChanged}
-            onClothingDeleted={handleClothingDeleted}
-            offerSettings={offerSettings}
-            onOfferSettingsChanged={setOfferSettings}
-            sellerLocations={sellerLocations}
-            onSellerLocationsChanged={setSellerLocations}
-          />
+          <Suspense
+            fallback={
+              <div className="bg-white border border-[#E5E7EB] rounded-[2px] p-10 text-center text-sm text-[#6B7280]">
+                Loading panel...
+              </div>
+            }
+          >
+            <AdminDashboard
+              clothing={clothing}
+              authenticated={adminAuthenticated}
+              onUnlock={() => setAdminAuthenticated(true)}
+              onLock={() => {
+                setAdminAuthenticated(false);
+                void fetch('/api/admin/logout', {
+                  method: 'POST',
+                  credentials: 'include',
+                  headers: {'X-Requested-With': 'OriyellePortal'},
+                });
+              }}
+              onRefreshCatalog={() => loadCatalogs(true)}
+              onClothingAdded={handleClothingAdded}
+              onClothingUpdated={handleClothingUpdated}
+              onClothingAvailabilityChanged={handleClothingAvailabilityChanged}
+              onClothingDeleted={handleClothingDeleted}
+              offerSettings={offerSettings}
+              onOfferSettingsChanged={(next) => {
+                setOfferSettings(next);
+                writeCatalogCache({offerSettings: next});
+              }}
+              sellerLocations={sellerLocations}
+              onSellerLocationsChanged={(next) => {
+                setSellerLocations(next);
+                writeCatalogCache({sellerLocations: next});
+              }}
+            />
+          </Suspense>
         )}
       </main>
 
@@ -1130,38 +1257,54 @@ function OriyelleAppShell() {
       )}
 
       {/* Slide-Over Cart Drawer */}
-      <CartDrawer
-        lang={lang}
-        onProceedToOrder={() => {
-          closeCart();
-          setCodModalOpen(true);
-        }}
-      />
+      {cartEverOpened && (
+        <Suspense fallback={null}>
+          <CartDrawer
+            lang={lang}
+            onProceedToOrder={() => {
+              closeCart();
+              setCodModalOpen(true);
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* Cash-on-Delivery Checkout Modal */}
-      <CodCheckoutModal
-        isOpen={codModalOpen}
-        lang={lang}
-        onClose={() => setCodModalOpen(false)}
-      />
+      {codModalOpen && (
+        <Suspense fallback={null}>
+          <CodCheckoutModal
+            isOpen={codModalOpen}
+            lang={lang}
+            onClose={() => setCodModalOpen(false)}
+          />
+        </Suspense>
+      )}
 
       {/* Footer Policy Info Modal */}
-      <InfoModal
-        kind={policyModal}
-        lang={lang}
-        onClose={() => setPolicyModal(null)}
-        onReportIssue={() => {
-          setPolicyModal(null);
-          setIssueModalOpen(true);
-        }}
-      />
+      {policyModal && (
+        <Suspense fallback={null}>
+          <InfoModal
+            kind={policyModal}
+            lang={lang}
+            onClose={() => setPolicyModal(null)}
+            onReportIssue={() => {
+              setPolicyModal(null);
+              setIssueModalOpen(true);
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* Quick WhatsApp Report an Issue Modal */}
-      <ReportIssueModal
-        isOpen={issueModalOpen}
-        lang={lang}
-        onClose={() => setIssueModalOpen(false)}
-      />
+      {issueModalOpen && (
+        <Suspense fallback={null}>
+          <ReportIssueModal
+            isOpen={issueModalOpen}
+            lang={lang}
+            onClose={() => setIssueModalOpen(false)}
+          />
+        </Suspense>
+      )}
 
       {/* Floating WhatsApp Button (desktop storefront only — mobile uses bottom nav Support tab) */}
       {isStorefront && <FloatingWhatsAppButton lang={lang} />}

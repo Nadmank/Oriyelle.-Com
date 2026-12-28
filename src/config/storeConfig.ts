@@ -5,7 +5,7 @@ export const ORDER_PHONE = '8801974526899';
 export const BKASH_NAGAD_NUMBER = '01974526899';
 
 // Oriyelle.com অফিশিয়াল ব্র্যান্ড লোগো, ইমেইল (Zoho Mail) ও ফেসবুক পেজ
-export const OFFICIAL_LOGO_URL = '/assets/aistudio/image_c8c9f7ce_e064d4d3.jpg';
+export const OFFICIAL_LOGO_URL = '/assets/aistudio/oriyelle-logo.webp';
 export const SUPPORT_EMAIL = 'support@oriyelle.com';
 export const OFFICIAL_FACEBOOK_URL = 'https://www.facebook.com/share/1EKFyoVNM1/';
 

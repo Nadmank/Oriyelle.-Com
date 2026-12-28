@@ -26,17 +26,17 @@ import {HomepageFeedbackSection} from './HomepageFeedbackSection';
 import {ScrollReveal} from './ScrollReveal';
 
 // Static ES imports guarantee Vite bundles & hashes local studio imagery cleanly
-import heroMensWomensClean from '../assets/images/hero_mens_womens_clean_1798195631461.jpg';
-import lookbookMens from '../assets/images/lookbook_mens_1798184276057.jpg';
-import lookbookWomens from '../assets/images/lookbook_womens_1798184277505.jpg';
-import lookbookWinterFabric from '../assets/images/lookbook_winter_fabric_1798184277643.jpg';
-import catWinterImg from '../assets/images/product_winter_hoodie_1798067704347.jpg';
-import catMenImg from '../assets/images/product_mens_fullsleeve_tshirt_1798067703824.jpg';
-import catOrnaImg from '../assets/images/product_designer_cotton_orna_1798067705686.jpg';
-import catFabricImg from '../assets/images/fabric_cotton_yardage_1796779648230.jpg';
-import catThreePieceImg from '../assets/images/product_three_piece_emerald_1798046844902.jpg';
-import catReadymadeImg from '../assets/images/clothing_modest_borka_orna_1796779649662.jpg';
-import catKidsImg from '../assets/images/clothing_kids_cotton_set_1796779650052.jpg';
+import heroMensWomensClean from '../assets/images/hero_mens_womens_clean_1798195631461.webp';
+import lookbookMens from '../assets/images/lookbook_mens_1798184276057.webp';
+import lookbookWomens from '../assets/images/lookbook_womens_1798184277505.webp';
+import lookbookWinterFabric from '../assets/images/lookbook_winter_fabric_1798184277643.webp';
+import catWinterImg from '../assets/images/product_winter_hoodie_1798067704347.webp';
+import catMenImg from '../assets/images/product_mens_fullsleeve_tshirt_1798067703824.webp';
+import catOrnaImg from '../assets/images/product_designer_cotton_orna_1798067705686.webp';
+import catFabricImg from '../assets/images/fabric_cotton_yardage_1796779648230.webp';
+import catThreePieceImg from '../assets/images/product_three_piece_emerald_1798046844902.webp';
+import catReadymadeImg from '../assets/images/clothing_modest_borka_orna_1796779649662.webp';
+import catKidsImg from '../assets/images/clothing_kids_cotton_set_1796779650052.webp';
 
 interface StorefrontHomeProps {
   clothing: ClothingItem[];
@@ -601,6 +601,9 @@ export function StorefrontHome({
             <img
               src={heroMensWomensClean}
               alt="Oriyelle.com Men's and Women's Fashion Collection"
+              loading="eager"
+              decoding="async"
+              fetchPriority="high"
               className="w-full h-full object-cover object-top"
             />
 

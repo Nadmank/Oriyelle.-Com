@@ -87,3 +87,30 @@ export function formatReadableDate(dateStr: string): string {
     year: 'numeric',
   });
 }
+
+export function optimizeCloudinaryImageUrl(
+  url: string,
+  maxWidth = 720,
+): string {
+  if (!url) return url;
+  const marker = '/image/upload/';
+  if (!url.includes('res.cloudinary.com') || !url.includes(marker)) {
+    return url;
+  }
+  const idx = url.indexOf(marker);
+  const prefix = url.slice(0, idx + marker.length);
+  const rest = url.slice(idx + marker.length);
+  // Skip if a transformation segment is already present before the version or filename
+  const firstSegment = rest.split('/')[0] || '';
+  if (
+    firstSegment.includes('f_auto') ||
+    firstSegment.includes('q_auto') ||
+    firstSegment.includes('w_') ||
+    firstSegment.includes('c_')
+  ) {
+    return url;
+  }
+  const safeWidth = Math.max(120, Math.min(1600, Math.round(maxWidth)));
+  return `${prefix}f_auto,q_auto,w_${safeWidth},c_limit/${rest}`;
+}
+

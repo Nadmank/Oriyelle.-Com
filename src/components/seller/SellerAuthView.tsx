@@ -219,63 +219,74 @@ export function SellerAuthView({
   };
 
   return (
-    <div className="min-h-screen bg-white text-[#1C1E21] flex flex-col">
-      {/* Subtle language switcher only */}
-      <div className="w-full max-w-[440px] mx-auto px-4 pt-4 flex items-center justify-between">
-        {mode === 'register' ? (
+    <div className="min-h-screen bg-[#F1F5F9] text-[#0F172A] flex flex-col">
+      {/* Compact Deep Slate Navy Enterprise App Bar */}
+      <header className="sticky top-0 z-30 bg-[#0F172A] text-white border-b border-[#1E293B]">
+        <div className="max-w-4xl mx-auto px-4 h-[52px] flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            {mode === 'register' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setError(null);
+                  onSwitchMode('login');
+                }}
+                aria-label={isBn ? 'লগইনে ফিরুন' : 'Back to Log In'}
+                className="min-w-[36px] min-h-[36px] -ml-1.5 rounded-lg text-slate-200 hover:text-white hover:bg-[#1E293B] flex items-center justify-center transition-colors shrink-0"
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </button>
+            )}
+            <img
+              src={OFFICIAL_LOGO_URL}
+              alt="Oriyelle.com"
+              referrerPolicy="no-referrer"
+              className="w-7 h-7 rounded-md object-cover bg-white shrink-0"
+            />
+            <span className="text-sm font-bold tracking-tight text-white truncate whitespace-nowrap">
+              Oriyelle Merchant
+            </span>
+          </div>
+
           <button
             type="button"
-            onClick={() => {
-              setError(null);
-              onSwitchMode('login');
-            }}
-            className="inline-flex items-center gap-1.5 min-h-[40px] px-2 -ml-2 text-xs font-semibold text-[#6B7280] hover:text-[#1C1E21] transition-colors"
+            onClick={onToggleLang}
+            className="inline-flex items-center gap-1 min-h-[32px] px-2.5 rounded-lg bg-[#1E293B] border border-slate-700 text-xs font-semibold text-white hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
           >
-            <ArrowLeft className="w-4 h-4" />
-            <span>{isBn ? 'লগইনে ফিরুন' : 'Back to Log In'}</span>
+            <Languages className="w-3.5 h-3.5" />
+            <span>{isBn ? 'EN | বাং' : 'BN | EN'}</span>
           </button>
-        ) : (
-          <span />
-        )}
+        </div>
+      </header>
 
-        <button
-          type="button"
-          onClick={onToggleLang}
-          className="inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-lg border border-[#E5E7EB] text-xs font-semibold text-[#1C1E21] hover:bg-[#F7F8FA] transition-colors"
-        >
-          <Languages className="w-3.5 h-3.5" />
-          <span>{isBn ? 'EN' : 'বাং'}</span>
-        </button>
-      </div>
-
-      {/* Centered Facebook-style Login / Registration Surface */}
+      {/* Centered Enterprise Login / Registration Surface */}
       <main className="flex-1 w-full max-w-[420px] mx-auto px-4 py-6 sm:py-10 flex flex-col justify-center">
         {/* Clean Brand Mark */}
-        <div className="text-center mb-6 space-y-2">
+        <div className="text-center mb-5 space-y-2">
           <img
             src={OFFICIAL_LOGO_URL}
-            alt="Oriyelle Merchant"
+            alt="Oriyelle.com"
             referrerPolicy="no-referrer"
-            className="w-14 h-14 rounded-full object-cover mx-auto border border-[#E5E7EB]"
+            className="w-14 h-14 rounded-xl object-cover mx-auto border border-[#E2E8F0] bg-white shadow-sm"
           />
           <div>
-            <h1 className="text-2xl font-extrabold tracking-tight text-[#1C1E21]">
+            <h1 className="text-xl font-bold tracking-tight text-[#0F172A]">
               Oriyelle Merchant
             </h1>
-            <p className="text-xs text-[#6B7280] mt-0.5">
+            <p className="text-xs text-[#64748B] mt-0.5">
               {mode === 'login'
                 ? isBn
                   ? 'আপনার শপ পরিচালনা করতে লগইন করুন'
-                  : 'Log in to manage your shop'
+                  : 'Sign in to manage your shop'
                 : isBn
-                  ? 'নতুন সেলার অ্যাকাউন্ট তৈরি করুন'
-                  : 'Create your new seller account'}
+                  ? 'নতুন মার্চেন্ট অ্যাকাউন্ট তৈরি করুন'
+                  : 'Create your merchant account'}
             </p>
           </div>
         </div>
 
-        {/* Minimal Centered Card */}
-        <div className="bg-white border border-[#E5E7EB] rounded-2xl shadow-sm p-5 sm:p-6 space-y-4">
+        {/* Crisp White Enterprise Card */}
+        <div className="bg-white border border-[#E2E8F0] rounded-xl shadow-sm p-5 space-y-4">
           {error && (
             <div
               role="alert"
@@ -566,9 +577,9 @@ export function SellerAuthView({
                 setErrorCode(null);
                 onSwitchMode('register');
               }}
-              className="w-full min-h-[48px] bg-white hover:bg-[#F7F8FA] text-[#1C1E21] border border-[#D1D5DB] text-sm font-bold rounded-xl transition-colors"
+              className="w-full min-h-[46px] bg-white hover:bg-[#F8FAFC] text-[#0F172A] border border-[#CBD5E1] text-sm font-semibold rounded-lg transition-colors"
             >
-              {isBn ? 'নতুন সেলার অ্যাকাউন্ট তৈরি করুন' : 'Create New Seller Account'}
+              {isBn ? 'নতুন মার্চেন্ট অ্যাকাউন্ট তৈরি করুন' : 'Create New Merchant Account'}
             </button>
 
             <SellerPWAInstallButton lang={lang} />

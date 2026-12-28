@@ -1,8 +1,6 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {
-  ArrowLeft,
   Calculator,
-  Camera,
   Check,
   ImagePlus,
   Loader2,
@@ -45,6 +43,12 @@ import {
   saveDraftPhotoSlot,
   saveProductDraftMeta,
 } from '../../utils/merchantDraftStorage';
+import {InfoPopover} from './InfoPopover';
+import {
+  SmartPhotoStudio,
+  getStudioSlotDisplayUrl,
+  type StudioPhotoSlot,
+} from './SmartPhotoStudio';
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const SIZE_OPTIONS = [
@@ -57,34 +61,14 @@ const SIZE_OPTIONS = [
   'Custom / Yardage',
 ] as const;
 
-interface PhotoSlotState {
-  remoteUrl: string | null;
-  rawFile: File | null;
-  rawPreviewUrl: string | null;
-  cleanedBlob: Blob | null;
-  cleanedPreviewUrl: string | null;
-  activeMode: 'original' | 'clean';
-  backdropLabel: string | null;
-  dirty: boolean;
-  processing: boolean;
-  processingText: string;
-  processingProgress: number;
-  uploading: boolean;
-  uploadProgress: number;
-  error: string | null;
-}
+type PhotoSlotState = StudioPhotoSlot;
 
 function revokeSlotObjectUrls(slot: PhotoSlotState): void {
   if (slot.rawPreviewUrl) URL.revokeObjectURL(slot.rawPreviewUrl);
   if (slot.cleanedPreviewUrl) URL.revokeObjectURL(slot.cleanedPreviewUrl);
 }
 
-function getSlotDisplayUrl(slot: PhotoSlotState): string | null {
-  if (slot.activeMode === 'clean' && slot.cleanedPreviewUrl) {
-    return slot.cleanedPreviewUrl;
-  }
-  return slot.rawPreviewUrl || slot.remoteUrl;
-}
+const getSlotDisplayUrl = getStudioSlotDisplayUrl;
 
 function formatDurationClock(sec?: number): string {
   const safe = Math.max(0, Math.round(sec || 0));
@@ -246,11 +230,6 @@ export function SellerProductForm({
   const draftClearedRef = useRef<boolean>(false);
   const prevEditingIdRef = useRef<string | null>(editingProduct?.id ?? null);
 
-  const inputRefs = [
-    useRef<HTMLInputElement | null>(null),
-    useRef<HTMLInputElement | null>(null),
-    useRef<HTMLInputElement | null>(null),
-  ];
   const videoInputRef = useRef<HTMLInputElement | null>(null);
 
   // Auto-dismiss non-blocking toast messages
@@ -580,6 +559,25 @@ export function SellerProductForm({
         updatedAt: Date.now(),
       });
     }
+  };
+
+  // Multi-file selection or drag-and-drop fills empty photo slots up to max 3
+  const handleMultiplePhotosPicked = (fileList: FileList) => {
+    const incoming = Array.from(fileList).filter((f) =>
+      f.type.startsWith('image/'),
+    );
+    if (incoming.length === 0) return;
+
+    const availableIndices: number[] = [];
+    slotsRef.current.forEach((s, i) => {
+      if (!getSlotDisplayUrl(s)) availableIndices.push(i);
+    });
+    const targetIndices =
+      availableIndices.length > 0 ? availableIndices : [0, 1, 2];
+
+    incoming.slice(0, targetIndices.length).forEach((file, offset) => {
+      handlePhotoPicked(targetIndices[offset], file);
+    });
   };
 
   // Switch instantaneously back to untouched raw photo without re-uploading
@@ -1117,289 +1115,82 @@ export function SellerProductForm({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="pb-28 space-y-5" noValidate>
-      {/* Clean Header Row */}
-      <div className="flex items-center gap-3">
-        <button
-          type="button"
-          onClick={handleCancelClick}
-          className="min-w-[44px] min-h-[44px] rounded-xl bg-white border border-[#E5E7EB] flex items-center justify-center text-[#1C1E21] hover:bg-[#F7F8FA] shrink-0 transition-colors"
-          aria-label="Back"
-        >
-          <ArrowLeft className="w-4 h-4" />
-        </button>
-        <div className="min-w-0">
-          <h1 className="text-lg font-extrabold text-[#1C1E21] leading-tight truncate">
-            {isBn ? 'নতুন পণ্য / সম্পাদনা' : 'Add / Edit Item'}
-          </h1>
-          <p className="text-xs text-[#6B7280] truncate">
-            {isBn
-              ? 'WhatsApp Catalog স্টাইলে দ্রুত আপলোড ও লাইভ প্রিভিউ'
-              : 'Fast catalog upload with live storefront preview'}
-          </p>
-        </div>
-      </div>
-
-      {!isEdit && draftRestored && (
-        <div
-          role="status"
-          className="flex items-center justify-between gap-3 rounded-xl bg-[#F3F4F6] border border-[#E5E7EB] px-3.5 py-2.5 text-xs text-[#374151]"
-        >
-          <span className="font-medium leading-snug">
-            {isBn ? 'আগের খসড়া ফিরিয়ে আনা হয়েছে' : 'Draft restored'}
-          </span>
-          <button
-            type="button"
-            onClick={handleClearDraft}
-            className="shrink-0 min-h-[32px] px-2.5 rounded-lg border border-[#D1D5DB] bg-white text-[11px] font-bold text-[#B91C1C] hover:bg-[#FEF2F2] transition-colors"
+    <form onSubmit={handleSubmit} className="pb-28 space-y-4" noValidate>
+      {/* Compact Page Heading Row (Back button lives in top Enterprise App Bar) */}
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-base font-bold text-[#0F172A] truncate">
+          {isEdit
+            ? isBn
+              ? 'পণ্য সম্পাদনা'
+              : 'Edit Product'
+            : isBn
+              ? 'নতুন পণ্য যোগ করুন'
+              : 'Add New Product'}
+        </h1>
+        {!isEdit && draftRestored && (
+          <div
+            role="status"
+            className="flex items-center gap-2 rounded-lg bg-white border border-[#E2E8F0] px-2.5 py-1 text-[11px] text-[#475569] shrink-0"
           >
-            {isBn ? 'মুছে ফেলুন' : 'Clear'}
-          </button>
-        </div>
-      )}
+            <span className="font-medium whitespace-nowrap">
+              {isBn ? 'খসড়া পুনরুদ্ধার' : 'Draft restored'}
+            </span>
+            <button
+              type="button"
+              onClick={handleClearDraft}
+              className="font-bold text-[#DC2626] hover:underline whitespace-nowrap"
+            >
+              {isBn ? 'মুছুন' : 'Clear'}
+            </button>
+          </div>
+        )}
+      </div>
 
       {formError && (
         <div
           role="alert"
-          className="text-xs font-medium text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-xl px-4 py-3 leading-relaxed"
+          className="text-xs font-medium text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-lg px-4 py-2.5 leading-relaxed"
         >
           {formError}
         </div>
       )}
 
-      {/* Responsive Split: Form + Real-Time Live Preview */}
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-5 items-start">
+      {/* Responsive Split: Compact High-Density Form + Live Storefront Preview */}
+      <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-4 items-start">
         <div className="space-y-4">
-          {/* A. Multi-Photo Uploader (max 3) with Bangla Guidance Banner & Inline Original / Studio Clean Pills */}
-          <section className="bg-white border border-[#E5E7EB] rounded-2xl p-4 space-y-3.5">
+          {/* 1. Dedicated Smart Photo Studio (max 3 photos) */}
+          <SmartPhotoStudio
+            lang={lang}
+            slots={slots}
+            slotLabels={slotLabels}
+            activePhotoCount={activePhotoCount}
+            onPickFile={handlePhotoPicked}
+            onPickMultiple={handleMultiplePhotosPicked}
+            onSelectOriginal={handleSelectOriginal}
+            onSelectStudio={(idx) => void handleSelectStudioClean(idx)}
+            onRemovePhoto={handleRemovePhoto}
+          />
+
+          {/* 1B. Compact Optional Product Video Strip */}
+          <section className="bg-white border border-[#E2E8F0] rounded-xl p-3.5 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-bold text-[#1C1E21]">
-                {isBn ? 'পণ্যের ছবি (সর্বোচ্চ ৩টি)' : 'Product Photos (max 3)'}
-              </h2>
-              <span className="text-xs font-mono font-semibold text-[#6B7280] tabular-nums">
-                {activePhotoCount}/3
-              </span>
-            </div>
-
-            {/* Seller Photo Guidance Banner */}
-            <div className="rounded-xl bg-[#ECFDF5] border border-[#059669]/25 px-3.5 py-2.5 text-xs text-[#065F46] leading-relaxed">
-              {isBn
-                ? '💡 ভালো ছবির টিপস: ফ্ল্যাশ বন্ধ রেখে ও কাপড়ের বিপরীত রঙের ব্যাকগ্রাউন্ডে পুরো পোশাকটি ফ্রেমের ভেতরে রেখে ছবি তুলুন—এতে কাপড়ের আসল রঙ ১০০% ঠিক থাকবে।'
-                : '💡 Photo tip: Turn off flash, frame the whole garment against a contrasting background so true fabric colors stay 100% accurate.'}
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {slots.map((slot, idx) => {
-                const displaySrc = getSlotDisplayUrl(slot);
-                const isBusy = slot.processing || slot.uploading;
-                return (
-                  <div
-                    key={idx}
-                    className={`rounded-xl border p-2.5 sm:p-2 transition-colors ${
-                      displaySrc
-                        ? 'border-[#E5E7EB] bg-[#F7F8FA]'
-                        : 'border-dashed border-[#D1D5DB] bg-[#F7F8FA]'
-                    }`}
-                  >
-                    <div
-                      className={
-                        displaySrc
-                          ? 'flex items-start gap-3 sm:flex-col sm:gap-2'
-                          : ''
-                      }
-                    >
-                      <div
-                        className={`relative rounded-xl overflow-hidden bg-white flex items-center justify-center shrink-0 ${
-                          displaySrc
-                            ? 'w-24 h-24 sm:w-full sm:h-auto sm:aspect-square border border-[#E5E7EB]'
-                            : 'w-full min-h-[76px] sm:aspect-square'
-                        }`}
-                      >
-                        {displaySrc ? (
-                          <>
-                            <img
-                              src={displaySrc}
-                              alt={slotLabels[idx]}
-                              referrerPolicy="no-referrer"
-                              className={`w-full h-full object-cover transition-opacity duration-150 ${
-                                isBusy ? 'opacity-45' : 'opacity-100'
-                              }`}
-                            />
-
-                            {slot.processing ? (
-                              <div className="absolute inset-0 bg-[#1C1E21]/75 flex flex-col items-center justify-center gap-1.5 px-2 text-center text-white">
-                                <Loader2 className="w-5 h-5 animate-spin text-[#34D399]" />
-                                <p className="text-[10px] font-bold leading-snug">
-                                  {slot.processingText}
-                                </p>
-                                <span className="text-[10px] font-mono font-bold tabular-nums text-white/90">
-                                  {slot.processingProgress}%
-                                </span>
-                              </div>
-                            ) : slot.uploading ? (
-                              <div className="absolute inset-0 bg-[#1C1E21]/70 flex flex-col items-center justify-center gap-1.5 p-2 text-white">
-                                <Loader2 className="w-4 h-4 animate-spin text-[#34D399]" />
-                                <div className="w-full max-w-[76px] h-1.5 bg-white/30 rounded-full overflow-hidden">
-                                  <div
-                                    className="h-full bg-[#34D399] transition-all duration-150"
-                                    style={{width: `${slot.uploadProgress}%`}}
-                                  />
-                                </div>
-                                <span className="text-[10px] font-mono font-bold tabular-nums">
-                                  {slot.uploadProgress}%
-                                </span>
-                              </div>
-                            ) : (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => handleRemovePhoto(idx)}
-                                  aria-label={`Remove photo ${idx + 1}`}
-                                  className="absolute top-1 right-1 w-7 h-7 rounded-full bg-black/75 text-white flex items-center justify-center hover:bg-[#DC2626] transition-colors"
-                                >
-                                  <X className="w-3.5 h-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => inputRefs[idx].current?.click()}
-                                  aria-label={`Replace photo ${idx + 1}`}
-                                  className="absolute bottom-1 right-1 px-2 py-0.5 rounded-md bg-white/95 text-[#1C1E21] text-[10px] font-bold inline-flex items-center gap-1 shadow-sm hover:bg-white transition-colors"
-                                >
-                                  <RefreshCw className="w-2.5 h-2.5" />
-                                  <span>{isBn ? 'বদলান' : 'Replace'}</span>
-                                </button>
-                                {idx === 0 && (
-                                  <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-[#059669] text-white text-[9px] font-bold">
-                                    {isBn ? 'মূল' : 'Main'}
-                                  </span>
-                                )}
-                              </>
-                            )}
-                          </>
-                        ) : (
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => inputRefs[idx].current?.click()}
-                            className="w-full h-full min-h-[76px] flex sm:flex-col items-center justify-center gap-2 sm:gap-1 p-3 text-center hover:bg-[#EEF0F3] rounded-xl transition-colors"
-                          >
-                            <Camera className="w-5 h-5 text-[#6B7280]" />
-                            <span className="text-xs font-semibold text-[#1C1E21] leading-tight">
-                              {idx + 1}. {slotLabels[idx]}
-                              <span className="text-[#6B7280] font-normal">
-                                {' · '}
-                                {isBn ? 'ছবি দিন' : 'Add Photo'}
-                              </span>
-                            </span>
-                          </button>
-                        )}
-
-                        <input
-                          ref={inputRefs[idx]}
-                          type="file"
-                          accept="image/*"
-                          className="hidden"
-                          onChange={(e) => {
-                            const file = e.target.files?.[0];
-                            e.target.value = '';
-                            handlePhotoPicked(idx, file);
-                          }}
-                        />
-                      </div>
-
-                      {displaySrc && (
-                        <div className="flex-1 min-w-0 w-full space-y-2">
-                          <div className="flex items-center justify-between gap-2 text-[11px] text-[#6B7280]">
-                            <span className="font-semibold text-[#1C1E21] truncate">
-                              {idx + 1}. {slotLabels[idx]}
-                            </span>
-                            {slot.activeMode === 'clean' && slot.backdropLabel && (
-                              <span className="text-[10px] font-medium text-[#065F46] truncate">
-                                {slot.backdropLabel}
-                              </span>
-                            )}
-                          </div>
-
-                          {/* Two high-contrast touch-friendly pill buttons */}
-                          <div className="flex flex-col gap-1.5">
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              aria-pressed={slot.activeMode === 'original'}
-                              onClick={() => handleSelectOriginal(idx)}
-                              className={`w-full min-h-[38px] px-3 rounded-full text-xs font-bold border transition-colors whitespace-nowrap disabled:opacity-55 ${
-                                slot.activeMode === 'original'
-                                  ? 'bg-[#1C1E21] text-white border-[#1C1E21]'
-                                  : 'bg-white text-[#1C1E21] border-[#D1D5DB] hover:border-[#1C1E21]'
-                              }`}
-                            >
-                              Original
-                            </button>
-
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              aria-pressed={slot.activeMode === 'clean'}
-                              onClick={() => void handleSelectStudioClean(idx)}
-                              className={`w-full min-h-[38px] px-2.5 py-1.5 rounded-full text-[11px] leading-tight text-center font-bold border transition-colors disabled:opacity-55 ${
-                                slot.activeMode === 'clean'
-                                  ? 'bg-[#059669] text-white border-[#059669]'
-                                  : 'bg-white text-[#065F46] border-[#059669]/45 hover:bg-[#ECFDF5]'
-                              }`}
-                            >
-                              {slot.processing
-                                ? isBn
-                                  ? 'প্রসেস হচ্ছে...'
-                                  : 'Cleaning...'
-                                : '✨ Studio Clean (BG + Light)'}
-                            </button>
-                          </div>
-
-                          {slot.error && (
-                            <p className="text-[10px] text-[#DC2626] leading-snug">
-                              {slot.error}
-                            </p>
-                          )}
-                        </div>
-                      )}
-                    </div>
-
-                    {!displaySrc && slot.error && (
-                      <p className="text-[10px] text-[#DC2626] text-center mt-1.5 leading-snug">
-                        {slot.error}
-                      </p>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            <p className="text-[11px] text-[#6B7280] leading-snug">
-              {isBn
-                ? 'ছবি শুধু "Save & Publish" চাপার সময় স্বয়ংক্রিয়ভাবে WebP (সর্বোচ্চ ১২০০px) হিসেবে কম্প্রেস হয়ে আপলোড হবে—ফলে ডেটা ও ফ্রি স্টোরেজ দুটোই বাঁচবে।'
-                : 'Photos stay local while you compare Original vs Studio Clean, then auto-compress to WebP (max 1200px) on Save & Publish.'}
-            </p>
-          </section>
-
-          {/* A2. Short Product Video Uploader (max 1 video, 15-45s, 720p) */}
-          <section className="bg-white border border-[#E5E7EB] rounded-2xl p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <h2 className="text-sm font-bold text-[#1C1E21] flex items-center gap-1.5">
-                  <Video className="w-4 h-4 text-[#059669] shrink-0" />
-                  <span>
-                    {isBn
-                      ? 'ছোট পণ্যের ভিডিও (ঐচ্ছিক, সর্বোচ্চ ১টি)'
-                      : 'Short Product Video (Optional, max 1)'}
-                  </span>
-                </h2>
-                <p className="text-[11px] text-[#6B7280] mt-0.5 leading-snug">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <Video className="w-4 h-4 text-[#0F172A] shrink-0" />
+                <h2 className="text-xs font-bold text-[#0F172A] truncate">
                   {isBn
-                    ? '১৫–৪৫ সেকেন্ডের ভিডিও — সাইট হালকা রাখতে স্বয়ংক্রিয়ভাবে ৭২০p-তে ছোট (~৩–৬ MB) হবে।'
-                    : '15–45 seconds — auto-compressed to lightweight 720p (~3–6 MB) to save storage & data.'}
-                </p>
+                    ? 'পণ্যের ভিডিও (ঐচ্ছিক)'
+                    : 'Product Video (Optional)'}
+                </h2>
+                <InfoPopover
+                  title={isBn ? 'ছোট পণ্যের ভিডিও' : 'Short Product Video'}
+                  body={
+                    isBn
+                      ? '১৫–৪৫ সেকেন্ডের ভিডিও দিন — সাইট হালকা রাখতে স্বয়ংক্রিয়ভাবে ৭২০p (~৩–৬ MB) হিসেবে কম্প্রেস হবে।'
+                      : '15–45 seconds recommended. Automatically compressed to lightweight 720p (~3–6 MB) before upload.'
+                  }
+                />
               </div>
-              <span className="text-xs font-mono font-semibold text-[#6B7280] tabular-nums shrink-0">
+              <span className="text-xs font-mono font-semibold text-[#64748B] tabular-nums shrink-0">
                 {videoUrl ? '1/1' : '0/1'}
               </span>
             </div>
@@ -1407,49 +1198,49 @@ export function SellerProductForm({
             {videoError && (
               <div
                 role="alert"
-                className="text-xs font-medium text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-xl px-3.5 py-2.5 leading-snug"
+                className="text-xs font-medium text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-lg px-3 py-2 leading-snug"
               >
                 {videoError}
               </div>
             )}
 
             {videoNotice && !videoError && (
-              <p className="text-xs font-medium text-[#92400E] bg-[#FFFBEB] border border-[#FDE68A] rounded-xl px-3.5 py-2 leading-snug">
+              <p className="text-[11px] font-medium text-[#92400E] bg-[#FFFBEB] border border-[#FDE68A] rounded-lg px-3 py-2 leading-snug">
                 {videoNotice}
               </p>
             )}
 
             {videoWorking ? (
-              <div className="rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] p-4 space-y-2.5">
-                <div className="flex items-center gap-2 text-xs font-bold text-[#1C1E21]">
+              <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3 space-y-2">
+                <div className="flex items-center gap-2 text-xs font-semibold text-[#0F172A]">
                   <Loader2 className="w-4 h-4 animate-spin text-[#059669] shrink-0" />
                   <span>
                     {videoBusy === 'reading'
                       ? isBn
-                        ? 'ভিডিও পরীক্ষা করা হচ্ছে...'
+                        ? 'ভিডিও পরীক্ষা হচ্ছে...'
                         : 'Checking video...'
                       : videoBusy === 'compressing'
                         ? isBn
-                          ? 'ভিডিও ৭২০p-তে ছোট করা হচ্ছে (পেইজ বন্ধ করবেন না)...'
-                          : 'Compressing video to 720p (keep tab open)...'
+                          ? '৭২০p কম্প্রেস হচ্ছে...'
+                          : 'Compressing to 720p...'
                         : isBn
-                          ? 'ভিডিও আপলোড হচ্ছে...'
+                          ? 'আপলোড হচ্ছে...'
                           : 'Uploading video...'}
                   </span>
+                  <span className="ml-auto font-mono text-[11px] text-[#64748B] tabular-nums">
+                    {videoProgress}%
+                  </span>
                 </div>
-                <div className="w-full h-2 rounded-full bg-[#E5E7EB] overflow-hidden">
+                <div className="w-full h-1.5 rounded-full bg-[#E2E8F0] overflow-hidden">
                   <div
                     className="h-full bg-[#059669] transition-all duration-200"
                     style={{width: `${videoProgress}%`}}
                   />
                 </div>
-                <p className="text-[11px] font-mono font-semibold text-[#6B7280] tabular-nums text-right">
-                  {videoProgress}%
-                </p>
               </div>
             ) : videoUrl ? (
-              <div className="space-y-2.5">
-                <div className="relative rounded-xl overflow-hidden bg-black aspect-video max-h-[220px] flex items-center justify-center">
+              <div className="space-y-2">
+                <div className="relative rounded-lg overflow-hidden bg-black aspect-video max-h-[200px] flex items-center justify-center">
                   <video
                     src={toOptimizedCloudinaryVideoUrl(videoUrl)}
                     controls
@@ -1459,13 +1250,13 @@ export function SellerProductForm({
                   />
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div className="flex flex-wrap items-center gap-2 text-[#374151] font-medium">
-                    <span className="font-mono font-bold text-[#065F46]">
+                  <div className="flex items-center gap-2 text-[#475569] font-medium">
+                    <span className="font-mono font-bold text-[#0F172A]">
                       {formatDurationClock(videoDurationSec)}
                     </span>
                     {videoSizeBytes > 0 && (
                       <>
-                        <span className="text-[#D1D5DB]">·</span>
+                        <span className="text-[#CBD5E1]">·</span>
                         <span className="font-mono tabular-nums">
                           {formatBytesMb(videoSizeBytes)}
                         </span>
@@ -1473,9 +1264,9 @@ export function SellerProductForm({
                     )}
                     {videoCompressed && (
                       <>
-                        <span className="text-[#D1D5DB]">·</span>
+                        <span className="text-[#CBD5E1]">·</span>
                         <span className="text-[#059669] font-semibold">
-                          {isBn ? '720p কম্প্রেসড' : '720p compressed'}
+                          720p
                         </span>
                       </>
                     )}
@@ -1484,7 +1275,7 @@ export function SellerProductForm({
                     <button
                       type="button"
                       onClick={() => videoInputRef.current?.click()}
-                      className="min-h-[38px] px-3 rounded-lg border border-[#D1D5DB] text-xs font-semibold text-[#1C1E21] hover:bg-[#F7F8FA] inline-flex items-center gap-1"
+                      className="min-h-[34px] px-3 rounded-lg border border-[#E2E8F0] text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC] inline-flex items-center gap-1"
                     >
                       <RefreshCw className="w-3.5 h-3.5" />
                       <span>{isBn ? 'বদলান' : 'Replace'}</span>
@@ -1492,7 +1283,7 @@ export function SellerProductForm({
                     <button
                       type="button"
                       onClick={handleRemoveVideo}
-                      className="min-h-[38px] px-3 rounded-lg border border-[#FECACA] bg-[#FEF2F2] text-xs font-semibold text-[#B91C1C] hover:bg-[#FEE2E2] inline-flex items-center gap-1"
+                      className="min-h-[34px] px-3 rounded-lg border border-[#FECACA] bg-white text-xs font-semibold text-[#DC2626] hover:bg-[#FEF2F2] inline-flex items-center gap-1"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                       <span>{isBn ? 'মুছুন' : 'Remove'}</span>
@@ -1504,13 +1295,13 @@ export function SellerProductForm({
               <button
                 type="button"
                 onClick={() => videoInputRef.current?.click()}
-                className="w-full min-h-[54px] px-4 rounded-xl border border-dashed border-[#059669]/50 bg-[#ECFDF5]/60 hover:bg-[#ECFDF5] text-[#065F46] text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors"
+                className="w-full min-h-[42px] px-3 rounded-lg border border-dashed border-[#CBD5E1] bg-[#F8FAFC] hover:border-[#059669] text-[#0F172A] text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors"
               >
-                <Video className="w-4 h-4 shrink-0" />
+                <Video className="w-3.5 h-3.5 text-[#059669] shrink-0" />
                 <span>
                   {isBn
-                    ? '১৫–৪৫ সেকেন্ডের ভিডিও আপলোড করুন'
-                    : 'Upload 15–45s Product Video'}
+                    ? '১৫–৪৫ সেকেন্ডের ভিডিও আপলোড'
+                    : 'Upload 15–45s Video'}
                 </span>
               </button>
             )}
@@ -1528,74 +1319,93 @@ export function SellerProductForm({
             />
           </section>
 
-          {/* B. Item Name & Category */}
-          <section className="bg-white border border-[#E5E7EB] rounded-2xl p-4 space-y-4">
-            <div className="space-y-1.5">
-              <label
-                htmlFor="seller-item-name"
-                className="block text-xs font-bold text-[#1C1E21]"
-              >
-                {isBn ? 'পণ্যের নাম *' : 'Item Name *'}
-              </label>
+          {/* 2. Basic Product Information (2-col on tablet/desktop) */}
+          <section className="bg-white border border-[#E2E8F0] rounded-xl p-4 space-y-3">
+            <h2 className="text-xs font-bold text-[#0F172A]">
+              {isBn ? 'মূল তথ্য' : 'Basic Information'}
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label
+                  htmlFor="seller-item-name"
+                  className="block text-xs font-semibold text-[#475569]"
+                >
+                  {isBn ? 'পণ্যের নাম *' : 'Item Name *'}
+                </label>
+                <input
+                  id="seller-item-name"
+                  type="text"
+                  required
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder={
+                    isBn
+                      ? 'যেমন: প্রিমিয়াম কটন হুডি'
+                      : 'e.g. Premium Cotton Hoodie'
+                  }
+                  className="w-full min-h-[42px] px-3 text-sm bg-white border border-[#CBD5E1] rounded-lg focus:border-[#059669] focus:ring-2 focus:ring-[#059669]/15 focus:outline-none text-[#0F172A]"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label
+                  htmlFor="seller-item-category"
+                  className="block text-xs font-semibold text-[#475569]"
+                >
+                  {isBn ? 'ক্যাটাগরি *' : 'Category *'}
+                </label>
+                <select
+                  id="seller-item-category"
+                  value={categorySelection}
+                  onChange={(e) => setCategorySelection(e.target.value)}
+                  className="w-full min-h-[42px] px-3 text-sm bg-white border border-[#CBD5E1] rounded-lg focus:border-[#059669] focus:outline-none text-[#0F172A]"
+                >
+                  {availableCategories.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {isBn ? cat : localizeCategory(cat, 'en')}
+                    </option>
+                  ))}
+                  <option value="__custom__">
+                    {isBn ? '+ নতুন ক্যাটাগরি' : '+ Custom Category'}
+                  </option>
+                </select>
+              </div>
+            </div>
+
+            {categorySelection === '__custom__' && (
               <input
-                id="seller-item-name"
                 type="text"
-                required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
+                value={customCategory}
+                onChange={(e) => setCustomCategory(e.target.value)}
                 placeholder={
-                  isBn
-                    ? 'যেমন: প্রিমিয়াম কটন ফ্লিস হুডি'
-                    : 'e.g. Premium Cotton Fleece Hoodie'
+                  isBn ? 'নতুন ক্যাটাগরির নাম লিখুন' : 'Enter category name'
                 }
-                className="w-full min-h-[46px] px-3.5 text-sm bg-white border border-[#D1D5DB] rounded-xl focus:border-[#059669] focus:ring-2 focus:ring-[#059669]/15 focus:outline-none"
+                className="w-full min-h-[42px] px-3 text-sm bg-white border border-[#059669] rounded-lg focus:outline-none text-[#0F172A]"
+              />
+            )}
+          </section>
+
+          {/* 3. Pricing & Commission Snapshot */}
+          <section className="bg-white border border-[#E2E8F0] rounded-xl p-4 space-y-3">
+            <div className="flex items-center gap-1.5">
+              <h2 className="text-xs font-bold text-[#0F172A]">
+                {isBn ? 'মূল্য নির্ধারণ' : 'Pricing'}
+              </h2>
+              <InfoPopover
+                title={isBn ? 'কমিশন হিসাব' : 'Commission Estimate'}
+                body={
+                  isBn
+                    ? `প্ল্যাটফর্ম কমিশন (${commissionPercent}%) শুধুমাত্র বিক্রয়মূল্যের ওপর হিসাব করা হয়, রেগুলার দামের ওপর নয়।`
+                    : `Platform commission (${commissionPercent}%) is calculated on Selling Price only, never on Regular Price.`
+                }
               />
             </div>
 
-            <div className="space-y-1.5">
-              <label
-                htmlFor="seller-item-category"
-                className="block text-xs font-bold text-[#1C1E21]"
-              >
-                {isBn ? 'ক্যাটাগরি *' : 'Category *'}
-              </label>
-              <select
-                id="seller-item-category"
-                value={categorySelection}
-                onChange={(e) => setCategorySelection(e.target.value)}
-                className="w-full min-h-[46px] px-3 text-sm bg-white border border-[#D1D5DB] rounded-xl focus:border-[#059669] focus:outline-none"
-              >
-                {availableCategories.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {isBn ? cat : localizeCategory(cat, 'en')}
-                  </option>
-                ))}
-                <option value="__custom__">
-                  {isBn ? '+ নতুন ক্যাটাগরি' : '+ Create Custom Category'}
-                </option>
-              </select>
-
-              {categorySelection === '__custom__' && (
-                <input
-                  type="text"
-                  value={customCategory}
-                  onChange={(e) => setCustomCategory(e.target.value)}
-                  placeholder={
-                    isBn ? 'ক্যাটাগরির নাম লিখুন' : 'Enter category name'
-                  }
-                  className="w-full min-h-[44px] px-3.5 text-sm bg-white border border-[#059669] rounded-xl focus:outline-none mt-2"
-                />
-              )}
-            </div>
-          </section>
-
-          {/* C. Selling Price, Regular Price, Auto Discount & Payout Calculator */}
-          <section className="bg-white border border-[#E5E7EB] rounded-2xl p-4 space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              <div className="space-y-1.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
                 <label
                   htmlFor="seller-item-price"
-                  className="block text-xs font-bold text-[#1C1E21]"
+                  className="block text-xs font-semibold text-[#475569]"
                 >
                   {isBn ? 'বিক্রয়মূল্য (৳) *' : 'Selling Price (৳) *'}
                 </label>
@@ -1608,14 +1418,14 @@ export function SellerProductForm({
                   value={price}
                   onChange={(e) => setPrice(e.target.value)}
                   placeholder="800"
-                  className="w-full min-h-[46px] px-3.5 text-sm font-mono font-bold bg-white border border-[#D1D5DB] rounded-xl focus:border-[#059669] focus:ring-2 focus:ring-[#059669]/15 focus:outline-none tabular-nums"
+                  className="w-full min-h-[42px] px-3 text-sm font-mono font-bold bg-white border border-[#CBD5E1] rounded-lg focus:border-[#059669] focus:ring-2 focus:ring-[#059669]/15 focus:outline-none tabular-nums text-[#0F172A]"
                 />
               </div>
 
-              <div className="space-y-1.5">
+              <div className="space-y-1">
                 <label
                   htmlFor="seller-item-orig-price"
-                  className="block text-xs font-semibold text-[#6B7280]"
+                  className="block text-xs font-semibold text-[#64748B]"
                 >
                   {isBn
                     ? 'রেগুলার দাম (৳, ঐচ্ছিক)'
@@ -1629,10 +1439,10 @@ export function SellerProductForm({
                   value={originalPrice}
                   onChange={(e) => setOriginalPrice(e.target.value)}
                   placeholder="1000"
-                  className={`w-full min-h-[46px] px-3.5 text-sm font-mono bg-white border rounded-xl focus:outline-none tabular-nums ${
+                  className={`w-full min-h-[42px] px-3 text-sm font-mono bg-white border rounded-lg focus:outline-none tabular-nums text-[#0F172A] ${
                     regularInvalid
-                      ? 'border-[#DC2626] focus:border-[#DC2626]'
-                      : 'border-[#D1D5DB] focus:border-[#059669]'
+                      ? 'border-[#DC2626]'
+                      : 'border-[#CBD5E1] focus:border-[#059669]'
                   }`}
                 />
               </div>
@@ -1641,53 +1451,37 @@ export function SellerProductForm({
             {regularInvalid && (
               <p className="text-xs font-medium text-[#DC2626]">
                 {isBn
-                  ? 'রেগুলার দাম অবশ্যই বিক্রয়মূল্যের চেয়ে সমান বা বেশি হতে হবে।'
+                  ? 'রেগুলার দাম অবশ্যই বিক্রয়মূল্যের সমান বা বেশি হতে হবে।'
                   : 'Regular price must be greater than or equal to selling price.'}
               </p>
             )}
 
-            {discountPercent > 0 && (
-              <div className="flex items-center justify-between rounded-xl bg-[#FEF2F2] border border-[#FECACA] px-3.5 py-2.5 text-xs">
-                <span className="font-semibold text-[#991B1B]">
-                  {isBn ? 'অটোমেটিক ছাড়ের হিসাব' : 'Auto-Calculated Discount'}
-                </span>
-                <span className="font-mono font-bold text-[#DC2626] tabular-nums">
-                  {formatDiscountLabel(discountPercent, lang)}
-                </span>
-              </div>
-            )}
-
-            <div className="rounded-xl bg-[#ECFDF5] border border-[#059669]/20 p-3.5 space-y-1.5 text-xs">
-              <div className="flex items-center gap-1.5 font-bold text-[#065F46] mb-1">
-                <Calculator className="w-3.5 h-3.5" />
+            <div className="rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="inline-flex items-center gap-1.5 text-[#475569] font-medium">
+                <Calculator className="w-3.5 h-3.5 text-[#64748B]" />
                 <span>
                   {isBn
-                    ? 'কমিশন ও নেট আয় (বিক্রয়মূল্যের ওপর)'
-                    : 'Commission Estimate (on Selling Price)'}
+                    ? `কমিশন ${commissionPercent}%:`
+                    : `Fee ${commissionPercent}%:`}{' '}
+                  <strong className="font-mono text-[#DC2626] tabular-nums">
+                    -{formatBdt(calculatedCommission)}
+                  </strong>
                 </span>
-              </div>
-              <div className="flex justify-between text-[#374151]">
-                <span>{isBn ? 'বিক্রয়মূল্য' : 'Selling Price'}</span>
-                <span className="font-mono font-semibold tabular-nums">
-                  {formatBdt(numericPrice)}
-                </span>
-              </div>
-              <div className="flex justify-between text-[#B91C1C]">
-                <span>
-                  {isBn
-                    ? `প্ল্যাটফর্ম কমিশন (${commissionPercent}%)`
-                    : `Platform Commission (${commissionPercent}%)`}
-                </span>
-                <span className="font-mono font-semibold tabular-nums">
-                  -{formatBdt(calculatedCommission)}
-                </span>
-              </div>
-              <div className="pt-1.5 mt-1 border-t border-[#059669]/20 flex justify-between text-sm font-bold text-[#065F46]">
-                <span>{isBn ? 'আপনার নেট প্রাপ্য' : 'Net Payable'}</span>
-                <span className="font-mono tabular-nums">
+                {discountPercent > 0 && (
+                  <>
+                    <span className="text-[#CBD5E1]">·</span>
+                    <strong className="font-mono text-[#DC2626] tabular-nums">
+                      {formatDiscountLabel(discountPercent, lang)}
+                    </strong>
+                  </>
+                )}
+              </span>
+              <span className="text-[#0F172A] font-semibold">
+                {isBn ? 'নেট প্রাপ্য:' : 'Net:'}{' '}
+                <strong className="font-mono text-[#059669] tabular-nums">
                   {formatBdt(netPayout)}
-                </span>
-              </div>
+                </strong>
+              </span>
             </div>
           </section>
 
@@ -2012,20 +1806,20 @@ export function SellerProductForm({
       )}
 
       {/* I. Sticky Bottom Save & Publish Button */}
-      <div className="fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#E5E7EB] px-4 pt-3 pb-[max(0.85rem,env(safe-area-inset-bottom))]">
-        <div className="max-w-3xl mx-auto flex items-center gap-3">
+      <div className="fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#E2E8F0] px-4 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div className="max-w-5xl mx-auto flex items-center gap-2.5">
           <button
             type="button"
             onClick={handleCancelClick}
             disabled={saving}
-            className="min-h-[48px] px-4 rounded-xl border border-[#D1D5DB] text-sm font-semibold text-[#374151] hover:bg-[#F7F8FA] transition-colors shrink-0 disabled:opacity-60"
+            className="min-h-[44px] px-4 rounded-lg border border-[#CBD5E1] text-xs font-semibold text-[#475569] hover:bg-[#F8FAFC] transition-colors shrink-0 disabled:opacity-60"
           >
             {isBn ? 'বাতিল' : 'Cancel'}
           </button>
           <button
             type="submit"
             disabled={saving || anyProcessing || anyUploading || videoWorking}
-            className="flex-1 min-h-[48px] rounded-xl bg-[#059669] hover:bg-[#047857] active:scale-[0.99] text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-all disabled:opacity-60"
+            className="flex-1 min-h-[44px] rounded-lg bg-[#059669] hover:bg-[#047857] active:scale-[0.99] text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-all disabled:opacity-60"
           >
             {saving && <Loader2 className="w-4 h-4 animate-spin shrink-0" />}
             <span className="truncate">
@@ -2035,7 +1829,9 @@ export function SellerProductForm({
                   ? isBn
                     ? 'পরিবর্তন সেভ করুন'
                     : 'Save Changes'
-                  : 'Save & Publish to Store'}
+                  : isBn
+                    ? 'সেভ ও প্রকাশ করুন'
+                    : 'Save & Publish'}
             </span>
           </button>
         </div>

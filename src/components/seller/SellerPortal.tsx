@@ -728,15 +728,15 @@ export function SellerPortal() {
 
   if (authChecking) {
     return (
-      <div className="min-h-screen bg-white flex flex-col items-center justify-center gap-3 p-6 text-center">
+      <div className="min-h-screen bg-[#F1F5F9] flex flex-col items-center justify-center gap-3 p-6 text-center">
         <img
           src={OFFICIAL_LOGO_URL}
-          alt="Oriyelle Merchant"
+          alt="Oriyelle.com"
           referrerPolicy="no-referrer"
-          className="w-12 h-12 rounded-full object-cover border border-[#E5E7EB]"
+          className="w-12 h-12 rounded-xl object-cover border border-[#E2E8F0] bg-white shadow-sm"
         />
         <Loader2 className="w-5 h-5 animate-spin text-[#059669]" />
-        <p className="text-xs font-medium text-[#6B7280]">
+        <p className="text-xs font-medium text-[#475569]">
           {isBn
             ? 'Oriyelle Merchant সেশন যাচাই হচ্ছে...'
             : 'Verifying your Oriyelle Merchant session...'}
@@ -780,45 +780,70 @@ export function SellerPortal() {
     (p) => p.publicationStatus === 'archived',
   ).length;
 
+  const isInnerRoute =
+    route.view === 'product-new' ||
+    route.view === 'product-edit' ||
+    route.view === 'ledger' ||
+    route.view === 'profile';
+
+  const handleHeaderBack = () => {
+    if (route.view === 'product-new') {
+      void clearFullProductDraft();
+    }
+    navigate({view: 'shop'});
+  };
+
   return (
-    <div className="min-h-screen bg-[#F7F8FA] text-[#1C1E21] flex flex-col">
-      {/* Compact Clean White Mobile-First Header */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#E5E7EB]">
-        <div className="max-w-4xl mx-auto px-4 h-[52px] flex items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={() => navigate({view: 'dashboard'})}
-            className="flex items-center gap-2.5 min-w-0 text-left"
-          >
-            <img
-              src={OFFICIAL_LOGO_URL}
-              alt={seller.shopName}
-              referrerPolicy="no-referrer"
-              className="w-8 h-8 rounded-full object-cover border border-[#E5E7EB] shrink-0"
-            />
-            <span className="text-sm font-extrabold text-[#1C1E21] truncate whitespace-nowrap">
-              {seller.shopName}
-            </span>
-          </button>
+    <div className="min-h-screen bg-[#F1F5F9] text-[#0F172A] flex flex-col">
+      {/* Compact Deep Slate Navy Enterprise Header */}
+      <header className="sticky top-0 z-30 bg-[#0F172A] text-white border-b border-[#1E293B] shadow-sm">
+        <div className="max-w-5xl mx-auto px-4 h-[52px] flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 min-w-0">
+            {isInnerRoute && (
+              <button
+                type="button"
+                onClick={handleHeaderBack}
+                aria-label={isBn ? 'পিছনে যান' : 'Back'}
+                className="min-w-[36px] min-h-[36px] -ml-1.5 rounded-lg text-slate-200 hover:text-white hover:bg-[#1E293B] flex items-center justify-center transition-colors shrink-0"
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => navigate({view: 'dashboard'})}
+              className="flex items-center gap-2.5 min-w-0 text-left"
+            >
+              <img
+                src={OFFICIAL_LOGO_URL}
+                alt="Oriyelle.com"
+                referrerPolicy="no-referrer"
+                className="w-7 h-7 rounded-md object-cover bg-white shrink-0"
+              />
+              <span className="text-sm font-bold tracking-tight text-white truncate whitespace-nowrap">
+                Oriyelle Merchant
+              </span>
+            </button>
+          </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
+              onClick={() => setLang((prev) => (prev === 'bn' ? 'en' : 'bn'))}
+              className="inline-flex items-center gap-1 px-2.5 min-h-[32px] rounded-lg bg-[#1E293B] border border-slate-700 hover:bg-slate-800 text-[11px] font-semibold text-white transition-colors whitespace-nowrap shrink-0"
+            >
+              <Languages className="w-3.5 h-3.5" />
+              <span>{isBn ? 'EN | বাং' : 'BN | EN'}</span>
+            </button>
+            <button
+              type="button"
               onClick={() => void loadAllSellerData()}
-              aria-label="Refresh"
-              className="min-w-[40px] min-h-[40px] rounded-xl hover:bg-[#F3F4F6] text-[#374151] flex items-center justify-center transition-colors"
+              aria-label={isBn ? 'রিফ্রেশ করুন' : 'Sync / Refresh'}
+              className="min-w-[36px] min-h-[36px] rounded-lg hover:bg-[#1E293B] text-slate-200 hover:text-white flex items-center justify-center transition-colors"
             >
               <RefreshCw
                 className={`w-4 h-4 ${loadingView ? 'animate-spin' : ''}`}
               />
-            </button>
-            <button
-              type="button"
-              onClick={() => setLang((prev) => (prev === 'bn' ? 'en' : 'bn'))}
-              className="inline-flex items-center gap-1 px-2.5 min-h-[38px] rounded-xl border border-[#E5E7EB] hover:bg-[#F7F8FA] text-xs font-semibold text-[#1C1E21] transition-colors whitespace-nowrap shrink-0"
-            >
-              <Languages className="w-3.5 h-3.5" />
-              <span>{isBn ? 'EN' : 'বাং'}</span>
             </button>
           </div>
         </div>
@@ -826,9 +851,9 @@ export function SellerPortal() {
 
       {/* Main Content */}
       <main
-        className={`flex-1 w-full max-w-4xl mx-auto px-4 pt-5 ${
-          hideBottomDock ? 'pb-8' : 'pb-28 md:pb-32'
-        } space-y-5`}
+        className={`flex-1 w-full max-w-5xl mx-auto px-4 pt-4 ${
+          hideBottomDock ? 'pb-8' : 'pb-28 md:pb-24'
+        } space-y-4`}
       >
         {portalError && (
           <div
@@ -850,61 +875,78 @@ export function SellerPortal() {
             1. HOME DASHBOARD (/seller/dashboard)
            ════════════════════════════════════════════════════════════════ */}
         {route.view === 'dashboard' && (
-          <div className="space-y-5">
-            {/* 4 Compact Real-Data Summary Cards */}
+          <div className="space-y-4">
+            {/* Compact Shop Identity Strip */}
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h1 className="text-base font-bold text-[#0F172A] truncate">
+                  {seller.shopName}
+                </h1>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate({view: 'product-new'})}
+                className="min-h-[36px] px-3 rounded-lg bg-[#059669] hover:bg-[#047857] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{isBn ? 'পণ্য যোগ করুন' : 'Add Product'}</span>
+              </button>
+            </div>
+
+            {/* 4 Crisp Enterprise Summary Cards */}
             <section
               aria-label="Shop summary"
               className="grid grid-cols-2 lg:grid-cols-4 gap-3"
             >
-              <div className="bg-white border border-[#E5E7EB] rounded-2xl p-4 space-y-1">
-                <p className="text-[11px] font-semibold text-[#6B7280]">
+              <div className="bg-white border border-[#E2E8F0] rounded-xl p-3.5 space-y-1">
+                <p className="text-[11px] font-semibold text-[#64748B]">
                   {isBn ? 'মোট অর্ডার' : 'Total Orders'}
                 </p>
-                <p className="font-mono text-2xl font-bold text-[#1C1E21] tabular-nums">
+                <p className="font-mono text-2xl font-bold text-[#0F172A] tabular-nums">
                   {dashboard?.orders.total ?? 0}
                 </p>
-                <p className="text-[11px] text-[#6B7280] tabular-nums">
+                <p className="text-[11px] text-[#64748B] tabular-nums">
                   {isBn ? 'পেন্ডিং:' : 'Pending:'}{' '}
-                  <span className="font-semibold text-[#B45309]">
+                  <span className="font-semibold text-[#D97706]">
                     {pendingCount}
                   </span>
                 </p>
               </div>
 
-              <div className="bg-white border border-[#E5E7EB] rounded-2xl p-4 space-y-1">
-                <p className="text-[11px] font-semibold text-[#6B7280]">
+              <div className="bg-white border border-[#E2E8F0] rounded-xl p-3.5 space-y-1">
+                <p className="text-[11px] font-semibold text-[#64748B]">
                   {isBn ? 'মোট বিক্রি (৳)' : 'Gross Sales ৳'}
                 </p>
-                <p className="font-mono text-2xl font-bold text-[#1C1E21] tabular-nums">
+                <p className="font-mono text-2xl font-bold text-[#0F172A] tabular-nums">
                   {formatBdt(dashboard?.grossSales ?? 0)}
                 </p>
-                <p className="text-[11px] text-[#6B7280]">
+                <p className="text-[11px] text-[#64748B]">
                   {isBn
                     ? `ডেলিভারড: ${dashboard?.orders.delivered ?? 0}টি`
                     : `Delivered: ${dashboard?.orders.delivered ?? 0}`}
                 </p>
               </div>
 
-              <div className="bg-white border border-[#E5E7EB] rounded-2xl p-4 space-y-1">
-                <p className="text-[11px] font-semibold text-[#6B7280]">
-                  {isBn ? 'কমিশন কর্তন (৳)' : 'Commission Deducted ৳'}
+              <div className="bg-white border border-[#E2E8F0] rounded-xl p-3.5 space-y-1">
+                <p className="text-[11px] font-semibold text-[#64748B]">
+                  {isBn ? 'কমিশন কর্তন (৳)' : 'Commission ৳'}
                 </p>
-                <p className="font-mono text-2xl font-bold text-[#B91C1C] tabular-nums">
+                <p className="font-mono text-2xl font-bold text-[#DC2626] tabular-nums">
                   {formatBdt(dashboard?.totalCommission ?? 0)}
                 </p>
-                <p className="text-[11px] text-[#6B7280] tabular-nums">
+                <p className="text-[11px] text-[#64748B] tabular-nums">
                   {Math.round(commissionRate * 100)}% {isBn ? 'রেট' : 'rate'}
                 </p>
               </div>
 
-              <div className="bg-[#ECFDF5] border border-[#059669]/25 rounded-2xl p-4 space-y-1">
-                <p className="text-[11px] font-bold text-[#065F46]">
+              <div className="bg-[#0F172A] border border-[#0F172A] rounded-xl p-3.5 space-y-1 text-white">
+                <p className="text-[11px] font-semibold text-slate-300">
                   {isBn ? 'নেট প্রাপ্য (৳)' : 'Net Payable ৳'}
                 </p>
-                <p className="font-mono text-2xl font-bold text-[#065F46] tabular-nums">
+                <p className="font-mono text-2xl font-bold text-white tabular-nums">
                   {formatBdt(dashboard?.netPayable ?? 0)}
                 </p>
-                <p className="text-[11px] text-[#065F46]/80 tabular-nums">
+                <p className="text-[11px] text-slate-300 tabular-nums">
                   {isBn ? 'পরিশোধিত:' : 'Paid:'}{' '}
                   {formatBdt(dashboard?.paidSettlement ?? 0)}
                 </p>
@@ -914,10 +956,10 @@ export function SellerPortal() {
             {/* Incoming Orders Section */}
             <section className="space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <h1 className="text-base font-extrabold text-[#1C1E21]">
+                <h2 className="text-sm font-bold text-[#0F172A]">
                   {isBn ? 'আসা অর্ডারসমূহ' : 'Incoming Orders'}
-                </h1>
-                <span className="text-xs text-[#6B7280] font-mono tabular-nums">
+                </h2>
+                <span className="text-xs text-[#64748B] font-mono tabular-nums">
                   {filteredOrders.length} {isBn ? 'টি' : 'items'}
                 </span>
               </div>
@@ -926,8 +968,8 @@ export function SellerPortal() {
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4 sm:mx-0 sm:px-0">
                 {[
                   {key: 'ALL', label: isBn ? 'সব' : 'All'},
-                  {key: 'Pending', label: isBn ? 'Pending' : 'Pending'},
-                  {key: 'Packed', label: isBn ? 'Packed' : 'Packed'},
+                  {key: 'Pending', label: 'Pending'},
+                  {key: 'Packed', label: 'Packed'},
                   {key: 'Handed to Rider', label: 'Rider'},
                   {key: 'Delivered', label: 'Delivered'},
                 ].map((tab) => (
@@ -935,10 +977,10 @@ export function SellerPortal() {
                     key={tab.key}
                     type="button"
                     onClick={() => setOrderFilter(tab.key)}
-                    className={`min-h-[38px] px-3.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 border transition-colors ${
+                    className={`min-h-[36px] px-3.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 border transition-colors ${
                       orderFilter === tab.key
-                        ? 'bg-[#1C1E21] text-white border-[#1C1E21]'
-                        : 'bg-white text-[#6B7280] border-[#E5E7EB] hover:text-[#1C1E21]'
+                        ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                        : 'bg-white text-[#475569] border-[#E2E8F0] hover:text-[#0F172A]'
                     }`}
                   >
                     {tab.label}
@@ -1065,7 +1107,7 @@ export function SellerPortal() {
               <button
                 type="button"
                 onClick={() => navigate({view: 'ledger'})}
-                className="min-h-[48px] px-2 rounded-xl bg-white border border-[#E5E7EB] hover:border-[#059669] text-[#1C1E21] text-xs font-semibold inline-flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 transition-colors"
+                className="min-h-[46px] px-2 rounded-xl bg-white border border-[#E2E8F0] hover:border-[#0F172A] text-[#0F172A] text-xs font-semibold inline-flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 transition-colors"
               >
                 <ReceiptText className="w-4 h-4 text-[#059669] shrink-0" />
                 <span className="truncate">
@@ -1075,9 +1117,9 @@ export function SellerPortal() {
               <button
                 type="button"
                 onClick={() => navigate({view: 'profile'})}
-                className="min-h-[48px] px-2 rounded-xl bg-white border border-[#E5E7EB] hover:border-[#059669] text-[#1C1E21] text-xs font-semibold inline-flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 transition-colors"
+                className="min-h-[46px] px-2 rounded-xl bg-white border border-[#E2E8F0] hover:border-[#0F172A] text-[#0F172A] text-xs font-semibold inline-flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 transition-colors"
               >
-                <User className="w-4 h-4 text-[#1C1E21] shrink-0" />
+                <User className="w-4 h-4 text-[#0F172A] shrink-0" />
                 <span className="truncate">
                   {isBn ? 'শপ প্রোফাইল' : 'Profile'}
                 </span>
@@ -1085,7 +1127,7 @@ export function SellerPortal() {
               <button
                 type="button"
                 onClick={() => void handleLogout()}
-                className="min-h-[48px] px-2 rounded-xl bg-white border border-[#E5E7EB] hover:border-[#DC2626] hover:bg-[#FEF2F2] text-[#DC2626] text-xs font-semibold inline-flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 transition-colors"
+                className="min-h-[46px] px-2 rounded-xl bg-white border border-[#E2E8F0] hover:border-[#DC2626] hover:bg-[#FEF2F2] text-[#DC2626] text-xs font-semibold inline-flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 transition-colors"
               >
                 <LogOut className="w-4 h-4 shrink-0" />
                 <span className="truncate">
@@ -1095,18 +1137,18 @@ export function SellerPortal() {
             </div>
 
             <div className="flex items-center justify-between gap-3 pt-1">
-              <h1 className="text-base font-extrabold text-[#1C1E21]">
+              <h1 className="text-base font-bold text-[#0F172A]">
                 {isBn ? 'আমার ক্যাটালগ' : 'My Shop Catalog'}
               </h1>
 
-              <div className="inline-flex bg-white border border-[#E5E7EB] rounded-xl p-1 gap-1">
+              <div className="inline-flex bg-white border border-[#E2E8F0] rounded-lg p-1 gap-1">
                 <button
                   type="button"
                   onClick={() => setCatalogFilter('active')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                  className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
                     catalogFilter === 'active'
-                      ? 'bg-[#1C1E21] text-white'
-                      : 'text-[#6B7280]'
+                      ? 'bg-[#0F172A] text-white'
+                      : 'text-[#64748B] hover:text-[#0F172A]'
                   }`}
                 >
                   {isBn ? 'সক্রিয়' : 'Active'} ({activeProductsCount})
@@ -1114,10 +1156,10 @@ export function SellerPortal() {
                 <button
                   type="button"
                   onClick={() => setCatalogFilter('archived')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                  className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
                     catalogFilter === 'archived'
-                      ? 'bg-[#1C1E21] text-white'
-                      : 'text-[#6B7280]'
+                      ? 'bg-[#0F172A] text-white'
+                      : 'text-[#64748B] hover:text-[#0F172A]'
                   }`}
                 >
                   {isBn ? 'আর্কাইভ' : 'Archived'} ({archivedProductsCount})
@@ -1299,7 +1341,7 @@ export function SellerPortal() {
                                     productId: item.id,
                                   });
                                 }}
-                                className="min-h-[38px] px-3.5 rounded-lg bg-[#1C1E21] hover:bg-black text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                                className="min-h-[38px] px-3.5 rounded-lg bg-[#0F172A] hover:bg-[#1E293B] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                               >
                                 <Edit3 className="w-3.5 h-3.5" />
                                 <span>{isBn ? 'এডিট' : 'Edit'}</span>
@@ -1375,25 +1417,15 @@ export function SellerPortal() {
            ════════════════════════════════════════════════════════════════ */}
         {route.view === 'ledger' && (
           <div className="space-y-4">
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => navigate({view: 'shop'})}
-                aria-label="Back to My Shop"
-                className="min-w-[44px] min-h-[44px] rounded-xl bg-white border border-[#E5E7EB] flex items-center justify-center text-[#1C1E21]"
-              >
-                <ArrowLeft className="w-4 h-4" />
-              </button>
-              <div>
-                <h1 className="text-base font-extrabold text-[#1C1E21]">
-                  {isBn ? 'লেনদেন লেজার' : 'Transaction Ledger'}
-                </h1>
-                <p className="text-xs text-[#6B7280]">
-                  {isBn
-                    ? 'সার্ভার-ভিত্তিক রিড-অনলি আর্থিক বিবরণী'
-                    : 'Read-only backend-verified earnings statement'}
-                </p>
-              </div>
+            <div>
+              <h1 className="text-base font-bold text-[#0F172A]">
+                {isBn ? 'লেনদেন লেজার' : 'Transaction Ledger'}
+              </h1>
+              <p className="text-xs text-[#64748B]">
+                {isBn
+                  ? 'সার্ভার-ভিত্তিক রিড-অনলি আর্থিক বিবরণী'
+                  : 'Verified earnings statement'}
+              </p>
             </div>
 
             {orderItems.length === 0 && transactions.length === 0 ? (
@@ -1492,25 +1524,15 @@ export function SellerPortal() {
            ════════════════════════════════════════════════════════════════ */}
         {route.view === 'profile' && (
           <div className="space-y-4">
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => navigate({view: 'shop'})}
-                aria-label="Back to My Shop"
-                className="min-w-[44px] min-h-[44px] rounded-xl bg-white border border-[#E5E7EB] flex items-center justify-center text-[#1C1E21]"
-              >
-                <ArrowLeft className="w-4 h-4" />
-              </button>
-              <div>
-                <h1 className="text-base font-extrabold text-[#1C1E21]">
-                  {isBn ? 'শপ প্রোফাইল' : 'Shop Profile'}
-                </h1>
-                <p className="text-xs text-[#6B7280]">
-                  {isBn
-                    ? 'আপনার দোকানের তথ্য ও পিকআপ ঠিকানা'
-                    : 'Manage your shop details and pickup location'}
-                </p>
-              </div>
+            <div>
+              <h1 className="text-base font-bold text-[#0F172A]">
+                {isBn ? 'শপ প্রোফাইল' : 'Shop Profile'}
+              </h1>
+              <p className="text-xs text-[#64748B]">
+                {isBn
+                  ? 'আপনার দোকানের তথ্য ও পিকআপ ঠিকানা'
+                  : 'Manage your shop details and pickup location'}
+              </p>
             </div>
 
             <form

@@ -1,5 +1,6 @@
 import {useEffect, useState} from 'react';
 import {Shirt} from 'lucide-react';
+import {optimizeCloudinaryImageUrl} from '../utils/imageUtils';
 
 interface CatalogImageProps {
   src: string;
@@ -7,6 +8,8 @@ interface CatalogImageProps {
   category?: 'clothing';
   className?: string;
   fallbackTitle?: string;
+  loading?: 'lazy' | 'eager';
+  maxWidth?: number;
 }
 
 export function CatalogImage({
@@ -14,6 +17,8 @@ export function CatalogImage({
   alt,
   className = '',
   fallbackTitle,
+  loading = 'lazy',
+  maxWidth = 720,
 }: CatalogImageProps) {
   const [hasError, setHasError] = useState(false);
 
@@ -38,8 +43,10 @@ export function CatalogImage({
 
   return (
     <img
-      src={src}
+      src={optimizeCloudinaryImageUrl(src, maxWidth)}
       alt={alt}
+      loading={loading}
+      decoding="async"
       referrerPolicy="no-referrer"
       onError={() => setHasError(true)}
       className={className}

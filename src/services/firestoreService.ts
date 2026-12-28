@@ -375,16 +375,95 @@ function mapDocToClothing(
   };
 }
 
-export async function fetchClothingWithAutoSeed(): Promise<ClothingItem[]> {
+function parseOfferSettingsFromMetaData(
+  data?: Record<string, unknown>,
+): OfferSettings {
+  const raw = data?.offerSettings as Record<string, unknown> | undefined;
+  if (!raw || typeof raw !== 'object') {
+    return DEFAULT_OFFER_SETTINGS;
+  }
+  const mode: OfferMode =
+    raw.mode === 'fixed' || raw.mode === 'percent' || raw.mode === 'manual'
+      ? raw.mode
+      : 'manual';
+  const rawNote = typeof raw.noteBn === 'string' ? raw.noteBn.trim() : '';
+  const isLegacySellerNote =
+    rawNote.includes('সেলার সেরা ডিসকাউন্ট') ||
+    rawNote.includes('সেলার কল করে');
+  return {
+    enabled: typeof raw.enabled === 'boolean' ? raw.enabled : true,
+    minItems: Math.max(1, Math.round(Number(raw.minItems) || 2)),
+    mode,
+    value: Math.max(0, Number(raw.value) || 0),
+    noteBn:
+      rawNote && !isLegacySellerNote
+        ? rawNote
+        : DEFAULT_OFFER_SETTINGS.noteBn,
+  };
+}
+
+function parseSellerLocationsFromMetaData(
+  data?: Record<string, unknown>,
+): SellerLocationsMap {
+  const raw = data?.sellerLocations;
+  if (!raw || typeof raw !== 'object') {
+    return {};
+  }
+  const clean: SellerLocationsMap = {};
+  for (const [sellerName, entry] of Object.entries(
+    raw as Record<string, unknown>,
+  )) {
+    if (!entry || typeof entry !== 'object') continue;
+    const obj = entry as Record<string, unknown>;
+    if (
+      typeof obj.districtId !== 'string' ||
+      typeof obj.thanaId !== 'string' ||
+      typeof obj.unionId !== 'string'
+    ) {
+      continue;
+    }
+    const loc: SellerShopLocation = {
+      districtId: obj.districtId,
+      thanaId: obj.thanaId,
+      unionId: obj.unionId,
+    };
+    if (
+      obj.gpsCoords &&
+      typeof obj.gpsCoords === 'object' &&
+      typeof (obj.gpsCoords as Record<string, unknown>).lat === 'number' &&
+      typeof (obj.gpsCoords as Record<string, unknown>).lng === 'number'
+    ) {
+      loc.gpsCoords = {
+        lat: Number((obj.gpsCoords as Record<string, unknown>).lat),
+        lng: Number((obj.gpsCoords as Record<string, unknown>).lng),
+      };
+    }
+    clean[sellerName] = loc;
+  }
+  return clean;
+}
+
+export interface CatalogBootstrapResult {
+  clothing: ClothingItem[];
+  offerSettings: OfferSettings;
+  sellerLocations: SellerLocationsMap;
+}
+
+export async function fetchCatalogBootstrap(): Promise<CatalogBootstrapResult> {
   try {
     const clothingRef = collection(db, CLOTHING_COLLECTION);
     const snapshot = await getDocs(query(clothingRef, limit(200)));
 
     let womensWinterGenjiSeeded = false;
     let cleanupDone = false;
+    let metaData: Record<string, unknown> | undefined;
+
     const rawDocs = snapshot.docs.filter((d) => {
       const data = d.data() as Record<string, unknown>;
       if (d.id === CATALOG_META_DOC_ID || data.__isMetaConfig === true) {
+        if (d.id === CATALOG_META_DOC_ID) {
+          metaData = data;
+        }
         if (data.seededWomensWinterGenjiV1 === true) {
           womensWinterGenjiSeeded = true;
         }
@@ -491,13 +570,22 @@ export async function fetchClothingWithAutoSeed(): Promise<ClothingItem[]> {
       }
     }
 
-    return existing.sort(
-      (a, b) =>
-        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
-    );
+    return {
+      clothing: existing.sort(
+        (a, b) =>
+          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+      ),
+      offerSettings: parseOfferSettingsFromMetaData(metaData),
+      sellerLocations: parseSellerLocationsFromMetaData(metaData),
+    };
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, CLOTHING_COLLECTION);
   }
+}
+
+export async function fetchClothingWithAutoSeed(): Promise<ClothingItem[]> {
+  const {clothing} = await fetchCatalogBootstrap();
+  return clothing;
 }
 
 /**
@@ -764,28 +852,7 @@ export async function fetchOfferSettingsFromFirestore(): Promise<OfferSettings> 
     );
     const metaDoc = snap.docs.find((d) => d.id === CATALOG_META_DOC_ID);
     const data = metaDoc?.data() as Record<string, unknown> | undefined;
-    const raw = data?.offerSettings as Record<string, unknown> | undefined;
-    if (!raw || typeof raw !== 'object') {
-      return DEFAULT_OFFER_SETTINGS;
-    }
-    const mode: OfferMode =
-      raw.mode === 'fixed' || raw.mode === 'percent' || raw.mode === 'manual'
-        ? raw.mode
-        : 'manual';
-    const rawNote = typeof raw.noteBn === 'string' ? raw.noteBn.trim() : '';
-    const isLegacySellerNote =
-      rawNote.includes('সেলার সেরা ডিসকাউন্ট') ||
-      rawNote.includes('সেলার কল করে');
-    return {
-      enabled: typeof raw.enabled === 'boolean' ? raw.enabled : true,
-      minItems: Math.max(1, Math.round(Number(raw.minItems) || 2)),
-      mode,
-      value: Math.max(0, Number(raw.value) || 0),
-      noteBn:
-        rawNote && !isLegacySellerNote
-          ? rawNote
-          : DEFAULT_OFFER_SETTINGS.noteBn,
-    };
+    return parseOfferSettingsFromMetaData(data);
   } catch {
     return DEFAULT_OFFER_SETTINGS;
   }
@@ -820,42 +887,7 @@ export async function fetchSellerLocationsFromFirestore(): Promise<SellerLocatio
     );
     const metaDoc = snap.docs.find((d) => d.id === CATALOG_META_DOC_ID);
     const data = metaDoc?.data() as Record<string, unknown> | undefined;
-    const raw = data?.sellerLocations;
-    if (!raw || typeof raw !== 'object') {
-      return {};
-    }
-    const clean: SellerLocationsMap = {};
-    for (const [sellerName, entry] of Object.entries(
-      raw as Record<string, unknown>,
-    )) {
-      if (!entry || typeof entry !== 'object') continue;
-      const obj = entry as Record<string, unknown>;
-      if (
-        typeof obj.districtId !== 'string' ||
-        typeof obj.thanaId !== 'string' ||
-        typeof obj.unionId !== 'string'
-      ) {
-        continue;
-      }
-      const loc: SellerShopLocation = {
-        districtId: obj.districtId,
-        thanaId: obj.thanaId,
-        unionId: obj.unionId,
-      };
-      if (
-        obj.gpsCoords &&
-        typeof obj.gpsCoords === 'object' &&
-        typeof (obj.gpsCoords as Record<string, unknown>).lat === 'number' &&
-        typeof (obj.gpsCoords as Record<string, unknown>).lng === 'number'
-      ) {
-        loc.gpsCoords = {
-          lat: Number((obj.gpsCoords as Record<string, unknown>).lat),
-          lng: Number((obj.gpsCoords as Record<string, unknown>).lng),
-        };
-      }
-      clean[sellerName] = loc;
-    }
-    return clean;
+    return parseSellerLocationsFromMetaData(data);
   } catch {
     return {};
   }
