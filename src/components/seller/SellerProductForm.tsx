@@ -7,8 +7,11 @@ import {
   ImagePlus,
   Loader2,
   RefreshCw,
+  Scissors,
   Tag,
+  Trash2,
   Truck,
+  Video,
   X,
 } from 'lucide-react';
 import type {Language} from '../../i18n/translations';
@@ -25,6 +28,16 @@ import {
   formatDiscountLabel,
   getDiscountPercent,
 } from '../../utils/imageUtils';
+import {SellerPhotoEditorModal} from './SellerPhotoEditorModal';
+import {
+  compressVideoTo720p,
+  formatBytesMb,
+  MAX_VIDEO_DURATION_SEC,
+  readVideoMetadata,
+  RECOMMENDED_MIN_DURATION_SEC,
+  toOptimizedCloudinaryVideoUrl,
+  uploadProductVideoToCloudinary,
+} from '../../utils/videoCompressor';
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const SIZE_OPTIONS = [
@@ -40,9 +53,18 @@ const SIZE_OPTIONS = [
 interface PhotoSlotState {
   url: string | null;
   previewUrl: string | null;
+  rawFile: File | null;
+  bgEdited: boolean;
   uploading: boolean;
   progress: number;
   error: string | null;
+}
+
+function formatDurationClock(sec?: number): string {
+  const safe = Math.max(0, Math.round(sec || 0));
+  const m = Math.floor(safe / 60);
+  const s = safe % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
 }
 
 interface SellerProductFormProps {
@@ -64,6 +86,8 @@ function createInitialSlots(editingProduct?: ClothingItem | null): PhotoSlotStat
   return [0, 1, 2].map((idx) => ({
     url: existing[idx] ?? null,
     previewUrl: null,
+    rawFile: null,
+    bgEdited: false,
     uploading: false,
     progress: 0,
     error: null,
@@ -129,11 +153,33 @@ export function SellerProductForm({
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
+  // On-device photo studio modal state
+  const [editorSlotIdx, setEditorSlotIdx] = useState<number | null>(null);
+  const [editorFile, setEditorFile] = useState<File | null>(null);
+  const [loadingEditorSlot, setLoadingEditorSlot] = useState<number | null>(
+    null,
+  );
+
+  // Short product video state (1 video per product, 15–45s, 720p compressed)
+  const [videoUrl, setVideoUrl] = useState<string>(editingProduct?.videoUrl ?? '');
+  const [videoDurationSec, setVideoDurationSec] = useState<number>(
+    editingProduct?.videoDurationSec ?? 0,
+  );
+  const [videoSizeBytes, setVideoSizeBytes] = useState<number>(0);
+  const [videoCompressed, setVideoCompressed] = useState<boolean>(false);
+  const [videoBusy, setVideoBusy] = useState<
+    'idle' | 'reading' | 'compressing' | 'uploading'
+  >('idle');
+  const [videoProgress, setVideoProgress] = useState<number>(0);
+  const [videoError, setVideoError] = useState<string | null>(null);
+  const [videoNotice, setVideoNotice] = useState<string | null>(null);
+
   const inputRefs = [
     useRef<HTMLInputElement | null>(null),
     useRef<HTMLInputElement | null>(null),
     useRef<HTMLInputElement | null>(null),
   ];
+  const videoInputRef = useRef<HTMLInputElement | null>(null);
 
   // Clean up object URLs on unmount
   useEffect(() => {
@@ -167,6 +213,17 @@ export function SellerProductForm({
     setSellerSponsoredFreeDelivery(
       Boolean(editingProduct?.sellerSponsoredFreeDelivery),
     );
+    setEditorSlotIdx(null);
+    setEditorFile(null);
+    setLoadingEditorSlot(null);
+    setVideoUrl(editingProduct?.videoUrl ?? '');
+    setVideoDurationSec(editingProduct?.videoDurationSec ?? 0);
+    setVideoSizeBytes(0);
+    setVideoCompressed(false);
+    setVideoBusy('idle');
+    setVideoProgress(0);
+    setVideoError(null);
+    setVideoNotice(null);
     setFormError(null);
   }, [editingProduct]);
 
@@ -180,6 +237,75 @@ export function SellerProductForm({
     isBn ? 'ক্লোজ-আপ' : 'Fabric Detail',
     isBn ? 'সম্পূর্ণ ভিউ' : 'Full View',
   ];
+
+  const uploadFileToSlot = async (
+    slotIdx: number,
+    fileToUpload: File,
+    opts?: {keepRawFile?: File | null; bgEdited?: boolean},
+  ) => {
+    const localPreview = URL.createObjectURL(fileToUpload);
+    setSlots((prev) =>
+      prev.map((s, i) => {
+        if (i !== slotIdx) return s;
+        if (s.previewUrl) URL.revokeObjectURL(s.previewUrl);
+        return {
+          url: s.url,
+          previewUrl: localPreview,
+          rawFile:
+            opts?.keepRawFile !== undefined ? opts.keepRawFile : fileToUpload,
+          bgEdited: opts?.bgEdited ?? false,
+          uploading: true,
+          progress: 5,
+          error: null,
+        };
+      }),
+    );
+
+    try {
+      const uploadedUrl = await uploadProductImageToCloudinary(
+        fileToUpload,
+        (pct) => {
+          setSlots((prev) =>
+            prev.map((s, i) => (i === slotIdx ? {...s, progress: pct} : s)),
+          );
+        },
+      );
+      setSlots((prev) =>
+        prev.map((s, i) => {
+          if (i !== slotIdx) return s;
+          if (s.previewUrl) URL.revokeObjectURL(s.previewUrl);
+          return {
+            url: uploadedUrl,
+            previewUrl: null,
+            rawFile: s.rawFile,
+            bgEdited: opts?.bgEdited ?? s.bgEdited,
+            uploading: false,
+            progress: 100,
+            error: null,
+          };
+        }),
+      );
+    } catch (err) {
+      setSlots((prev) =>
+        prev.map((s, i) => {
+          if (i !== slotIdx) return s;
+          if (s.previewUrl) URL.revokeObjectURL(s.previewUrl);
+          return {
+            ...s,
+            previewUrl: null,
+            uploading: false,
+            progress: 0,
+            error:
+              err instanceof Error
+                ? err.message
+                : isBn
+                  ? 'আপলোড ব্যর্থ হয়েছে।'
+                  : 'Upload failed.',
+          };
+        }),
+      );
+    }
+  };
 
   const handlePhotoPicked = async (
     slotIdx: number,
@@ -217,60 +343,68 @@ export function SellerProductForm({
       return;
     }
 
-    const localPreview = URL.createObjectURL(file);
-    setSlots((prev) =>
-      prev.map((s, i) => {
-        if (i !== slotIdx) return s;
-        if (s.previewUrl) URL.revokeObjectURL(s.previewUrl);
-        return {
-          url: s.url,
-          previewUrl: localPreview,
-          uploading: true,
-          progress: 5,
-          error: null,
-        };
-      }),
-    );
+    await uploadFileToSlot(slotIdx, file, {keepRawFile: file, bgEdited: false});
+  };
 
+  const handleOpenPhotoEditor = async (slotIdx: number) => {
+    const slot = slots[slotIdx];
+    if (!slot || slot.uploading || loadingEditorSlot !== null) return;
+
+    if (slot.rawFile) {
+      setEditorSlotIdx(slotIdx);
+      setEditorFile(slot.rawFile);
+      return;
+    }
+
+    if (!slot.url) return;
+    setLoadingEditorSlot(slotIdx);
+    setSlots((prev) =>
+      prev.map((s, i) => (i === slotIdx ? {...s, error: null} : s)),
+    );
     try {
-      const uploadedUrl = await uploadProductImageToCloudinary(file, (pct) => {
-        setSlots((prev) =>
-          prev.map((s, i) => (i === slotIdx ? {...s, progress: pct} : s)),
-        );
+      const response = await fetch(slot.url, {mode: 'cors'});
+      if (!response.ok) {
+        throw new Error('fetch_failed');
+      }
+      const blob = await response.blob();
+      const fetchedFile = new File([blob], `product-${slotIdx + 1}.jpg`, {
+        type: blob.type || 'image/jpeg',
       });
       setSlots((prev) =>
-        prev.map((s, i) => {
-          if (i !== slotIdx) return s;
-          if (s.previewUrl) URL.revokeObjectURL(s.previewUrl);
-          return {
-            url: uploadedUrl,
-            previewUrl: null,
-            uploading: false,
-            progress: 100,
-            error: null,
-          };
-        }),
+        prev.map((s, i) =>
+          i === slotIdx ? {...s, rawFile: fetchedFile} : s,
+        ),
       );
-    } catch (err) {
+      setEditorSlotIdx(slotIdx);
+      setEditorFile(fetchedFile);
+    } catch {
       setSlots((prev) =>
-        prev.map((s, i) => {
-          if (i !== slotIdx) return s;
-          if (s.previewUrl) URL.revokeObjectURL(s.previewUrl);
-          return {
-            ...s,
-            previewUrl: null,
-            uploading: false,
-            progress: 0,
-            error:
-              err instanceof Error
-                ? err.message
-                : isBn
-                  ? 'আপলোড ব্যর্থ হয়েছে।'
-                  : 'Upload failed.',
-          };
-        }),
+        prev.map((s, i) =>
+          i === slotIdx
+            ? {
+                ...s,
+                error: isBn
+                  ? 'পুরোনো ছবি এডিট করতে পারছে না; দয়া করে "বদলান" দিয়ে নতুন ছবি দিন।'
+                  : 'Cannot edit existing photo directly; tap Replace to pick a fresh copy.',
+              }
+            : s,
+        ),
       );
+    } finally {
+      setLoadingEditorSlot(null);
     }
+  };
+
+  const handleApplyEditedPhoto = async (processedFile: File) => {
+    const slotIdx = editorSlotIdx;
+    const originalRaw = slotIdx !== null ? slots[slotIdx]?.rawFile ?? editorFile : null;
+    setEditorSlotIdx(null);
+    setEditorFile(null);
+    if (slotIdx === null) return;
+    await uploadFileToSlot(slotIdx, processedFile, {
+      keepRawFile: originalRaw,
+      bgEdited: true,
+    });
   };
 
   const handleRemovePhoto = (slotIdx: number) => {
@@ -281,12 +415,82 @@ export function SellerProductForm({
         return {
           url: null,
           previewUrl: null,
+          rawFile: null,
+          bgEdited: false,
           uploading: false,
           progress: 0,
           error: null,
         };
       }),
     );
+  };
+
+  const handleVideoPicked = async (file: File | undefined) => {
+    if (!file) return;
+    setVideoError(null);
+    setVideoNotice(null);
+    setVideoBusy('reading');
+    setVideoProgress(5);
+
+    try {
+      const meta = await readVideoMetadata(file);
+      if (meta.durationSec > MAX_VIDEO_DURATION_SEC + 0.5) {
+        throw new Error(
+          isBn
+            ? `ভিডিওটি ${Math.round(meta.durationSec)} সেকেন্ড। সর্বোচ্চ ${MAX_VIDEO_DURATION_SEC} সেকেন্ডের ভিডিও দিন (১৫–৪৫ সেকেন্ড)।`
+            : `Video is ${Math.round(meta.durationSec)}s long. Max allowed is ${MAX_VIDEO_DURATION_SEC}s (15–45s recommended).`,
+        );
+      }
+
+      if (meta.durationSec < RECOMMENDED_MIN_DURATION_SEC) {
+        setVideoNotice(
+          isBn
+            ? `ভিডিওটি ${Math.round(meta.durationSec)} সেকেন্ড — ভালো ফল পেতে ১৫–৪৫ সেকেন্ডের ভিডিও দিন।`
+            : `Short clip (${Math.round(meta.durationSec)}s). 15–45s videos work best for buyers.`,
+        );
+      }
+
+      setVideoBusy('compressing');
+      setVideoProgress(0);
+      const result = await compressVideoTo720p(file, meta, (pct) => {
+        setVideoProgress(pct);
+      });
+
+      setVideoBusy('uploading');
+      setVideoProgress(0);
+      const uploadedVideoUrl = await uploadProductVideoToCloudinary(
+        result.blob,
+        result.fileName,
+        (pct) => {
+          setVideoProgress(pct);
+        },
+      );
+
+      setVideoUrl(uploadedVideoUrl);
+      setVideoDurationSec(Math.round(meta.durationSec));
+      setVideoSizeBytes(result.blob.size);
+      setVideoCompressed(result.compressed);
+      setVideoProgress(100);
+    } catch (err) {
+      setVideoError(
+        err instanceof Error
+          ? err.message
+          : isBn
+            ? 'ভিডিও আপলোড করা যায়নি।'
+            : 'Video upload failed.',
+      );
+    } finally {
+      setVideoBusy('idle');
+    }
+  };
+
+  const handleRemoveVideo = () => {
+    setVideoUrl('');
+    setVideoDurationSec(0);
+    setVideoSizeBytes(0);
+    setVideoCompressed(false);
+    setVideoError(null);
+    setVideoNotice(null);
   };
 
   const toggleSize = (opt: string) => {
@@ -316,6 +520,7 @@ export function SellerProductForm({
   const netPayout = Math.max(0, numericPrice - calculatedCommission);
 
   const anyUploading = slots.some((s) => s.uploading);
+  const videoWorking = videoBusy !== 'idle';
   const activeImages = slots
     .map((s) => s.url)
     .filter((u): u is string => Boolean(u));
@@ -333,11 +538,11 @@ export function SellerProductForm({
     if (saving) return;
     setFormError(null);
 
-    if (anyUploading) {
+    if (anyUploading || videoWorking) {
       setFormError(
         isBn
-          ? 'ছবি আপলোড শেষ হওয়া পর্যন্ত একটু অপেক্ষা করুন।'
-          : 'Please wait for image uploads to finish.',
+          ? 'ছবি বা ভিডিও আপলোড শেষ হওয়া পর্যন্ত একটু অপেক্ষা করুন।'
+          : 'Please wait for photo/video upload to finish.',
       );
       return;
     }
@@ -397,6 +602,8 @@ export function SellerProductForm({
         category: effectiveCategory,
         description: description.trim(),
         images: activeImages,
+        videoUrl: videoUrl.trim(),
+        videoDurationSec: videoUrl.trim() ? Math.round(videoDurationSec || 0) : 0,
         sizes: finalSizes,
         customSizeNote: hasCustomYardageSelected
           ? customSizeNote.trim()
@@ -560,6 +767,35 @@ export function SellerProductForm({
                     <p className="text-[11px] font-medium text-[#6B7280] text-center truncate">
                       {idx + 1}. {slotLabels[idx]}
                     </p>
+                    {displaySrc && !slot.uploading && (
+                      <button
+                        type="button"
+                        disabled={loadingEditorSlot !== null}
+                        onClick={() => void handleOpenPhotoEditor(idx)}
+                        className={`w-full min-h-[34px] px-1.5 rounded-lg border text-[10px] font-bold inline-flex items-center justify-center gap-1 transition-colors disabled:opacity-55 ${
+                          slot.bgEdited
+                            ? 'bg-[#ECFDF5] border-[#059669]/40 text-[#065F46]'
+                            : 'bg-white border-[#D1D5DB] text-[#1C1E21] hover:border-[#059669] hover:bg-[#ECFDF5]'
+                        }`}
+                      >
+                        {loadingEditorSlot === idx ? (
+                          <Loader2 className="w-3 h-3 animate-spin shrink-0" />
+                        ) : slot.bgEdited ? (
+                          <Check className="w-3 h-3 text-[#059669] shrink-0" />
+                        ) : (
+                          <Scissors className="w-3 h-3 text-[#059669] shrink-0" />
+                        )}
+                        <span className="truncate">
+                          {slot.bgEdited
+                            ? isBn
+                              ? 'এডিট সম্পন্ন'
+                              : 'Edited'
+                            : isBn
+                              ? 'BG Remove'
+                              : 'BG Remove'}
+                        </span>
+                      </button>
+                    )}
                     {slot.error && (
                       <p className="text-[10px] text-[#DC2626] text-center leading-snug">
                         {slot.error}
@@ -569,6 +805,159 @@ export function SellerProductForm({
                 );
               })}
             </div>
+
+            <p className="text-[11px] text-[#6B7280] leading-snug">
+              {isBn
+                ? 'ছবি দেওয়ার পর নিচের "BG Remove" বাটনে চাপ দিলে আসল রঙ ও ডিজাইন অক্ষত রেখে ব্যাকগ্রাউন্ড রিমুভ ও হালকা লাইটিং ঠিক করা যাবে (ফ্রি)।'
+                : 'Tap "BG Remove" below any photo for free on-device background removal & subtle shop-light fix without changing fabric colors.'}
+            </p>
+          </section>
+
+          {/* A2. Short Product Video Uploader (max 1 video, 15-45s, 720p) */}
+          <section className="bg-white border border-[#E5E7EB] rounded-2xl p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h2 className="text-sm font-bold text-[#1C1E21] flex items-center gap-1.5">
+                  <Video className="w-4 h-4 text-[#059669] shrink-0" />
+                  <span>
+                    {isBn
+                      ? 'ছোট পণ্যের ভিডিও (ঐচ্ছিক, সর্বোচ্চ ১টি)'
+                      : 'Short Product Video (Optional, max 1)'}
+                  </span>
+                </h2>
+                <p className="text-[11px] text-[#6B7280] mt-0.5 leading-snug">
+                  {isBn
+                    ? '১৫–৪৫ সেকেন্ডের ভিডিও — সাইট হালকা রাখতে স্বয়ংক্রিয়ভাবে ৭২০p-তে ছোট (~৫–৮ MB) হবে।'
+                    : '15–45 seconds — auto-compressed to lightweight 720p (~5–8 MB) to save storage & data.'}
+                </p>
+              </div>
+              <span className="text-xs font-mono font-semibold text-[#6B7280] tabular-nums shrink-0">
+                {videoUrl ? '1/1' : '0/1'}
+              </span>
+            </div>
+
+            {videoError && (
+              <div
+                role="alert"
+                className="text-xs font-medium text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-xl px-3.5 py-2.5 leading-snug"
+              >
+                {videoError}
+              </div>
+            )}
+
+            {videoNotice && !videoError && (
+              <p className="text-xs font-medium text-[#92400E] bg-[#FFFBEB] border border-[#FDE68A] rounded-xl px-3.5 py-2 leading-snug">
+                {videoNotice}
+              </p>
+            )}
+
+            {videoWorking ? (
+              <div className="rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] p-4 space-y-2.5">
+                <div className="flex items-center gap-2 text-xs font-bold text-[#1C1E21]">
+                  <Loader2 className="w-4 h-4 animate-spin text-[#059669] shrink-0" />
+                  <span>
+                    {videoBusy === 'reading'
+                      ? isBn
+                        ? 'ভিডিও পরীক্ষা করা হচ্ছে...'
+                        : 'Checking video...'
+                      : videoBusy === 'compressing'
+                        ? isBn
+                          ? 'ভিডিও ৭২০p-তে ছোট করা হচ্ছে (পেইজ বন্ধ করবেন না)...'
+                          : 'Compressing video to 720p (keep tab open)...'
+                        : isBn
+                          ? 'ভিডিও আপলোড হচ্ছে...'
+                          : 'Uploading video...'}
+                  </span>
+                </div>
+                <div className="w-full h-2 rounded-full bg-[#E5E7EB] overflow-hidden">
+                  <div
+                    className="h-full bg-[#059669] transition-all duration-200"
+                    style={{width: `${videoProgress}%`}}
+                  />
+                </div>
+                <p className="text-[11px] font-mono font-semibold text-[#6B7280] tabular-nums text-right">
+                  {videoProgress}%
+                </p>
+              </div>
+            ) : videoUrl ? (
+              <div className="space-y-2.5">
+                <div className="relative rounded-xl overflow-hidden bg-black aspect-video max-h-[220px] flex items-center justify-center">
+                  <video
+                    src={toOptimizedCloudinaryVideoUrl(videoUrl)}
+                    controls
+                    playsInline
+                    preload="metadata"
+                    className="w-full h-full object-contain"
+                  />
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex flex-wrap items-center gap-2 text-[#374151] font-medium">
+                    <span className="font-mono font-bold text-[#065F46]">
+                      {formatDurationClock(videoDurationSec)}
+                    </span>
+                    {videoSizeBytes > 0 && (
+                      <>
+                        <span className="text-[#D1D5DB]">·</span>
+                        <span className="font-mono tabular-nums">
+                          {formatBytesMb(videoSizeBytes)}
+                        </span>
+                      </>
+                    )}
+                    {videoCompressed && (
+                      <>
+                        <span className="text-[#D1D5DB]">·</span>
+                        <span className="text-[#059669] font-semibold">
+                          {isBn ? '720p কম্প্রেসড' : '720p compressed'}
+                        </span>
+                      </>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => videoInputRef.current?.click()}
+                      className="min-h-[38px] px-3 rounded-lg border border-[#D1D5DB] text-xs font-semibold text-[#1C1E21] hover:bg-[#F7F8FA] inline-flex items-center gap-1"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      <span>{isBn ? 'বদলান' : 'Replace'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleRemoveVideo}
+                      className="min-h-[38px] px-3 rounded-lg border border-[#FECACA] bg-[#FEF2F2] text-xs font-semibold text-[#B91C1C] hover:bg-[#FEE2E2] inline-flex items-center gap-1"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>{isBn ? 'মুছুন' : 'Remove'}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => videoInputRef.current?.click()}
+                className="w-full min-h-[54px] px-4 rounded-xl border border-dashed border-[#059669]/50 bg-[#ECFDF5]/60 hover:bg-[#ECFDF5] text-[#065F46] text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors"
+              >
+                <Video className="w-4 h-4 shrink-0" />
+                <span>
+                  {isBn
+                    ? '১৫–৪৫ সেকেন্ডের ভিডিও আপলোড করুন'
+                    : 'Upload 15–45s Product Video'}
+                </span>
+              </button>
+            )}
+
+            <input
+              ref={videoInputRef}
+              type="file"
+              accept="video/*"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                void handleVideoPicked(file);
+              }}
+            />
           </section>
 
           {/* B. Item Name & Category */}
@@ -1043,7 +1432,7 @@ export function SellerProductForm({
           </button>
           <button
             type="submit"
-            disabled={saving || anyUploading}
+            disabled={saving || anyUploading || videoWorking}
             className="flex-1 min-h-[48px] rounded-xl bg-[#059669] hover:bg-[#047857] active:scale-[0.99] text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-all disabled:opacity-60"
           >
             {saving && <Loader2 className="w-4 h-4 animate-spin" />}
@@ -1059,6 +1448,20 @@ export function SellerProductForm({
           </button>
         </div>
       </div>
+
+      {editorSlotIdx !== null && editorFile && (
+        <SellerPhotoEditorModal
+          file={editorFile}
+          lang={lang}
+          onCancel={() => {
+            setEditorSlotIdx(null);
+            setEditorFile(null);
+          }}
+          onApply={(processedFile) => {
+            void handleApplyEditedPhoto(processedFile);
+          }}
+        />
+      )}
     </form>
   );
 }

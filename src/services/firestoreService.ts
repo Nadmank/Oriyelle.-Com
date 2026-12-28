@@ -388,6 +388,16 @@ function mapDocToClothing(
         : undefined,
     imageUrl: primaryImage,
     images: rawImages.length > 0 ? rawImages : primaryImage ? [primaryImage] : [],
+    videoUrl:
+      typeof data.videoUrl === 'string' && data.videoUrl.trim()
+        ? data.videoUrl.trim()
+        : undefined,
+    videoDurationSec:
+      typeof data.videoDurationSec === 'number' &&
+      Number.isFinite(data.videoDurationSec) &&
+      data.videoDurationSec > 0
+        ? Math.min(45, Math.round(data.videoDurationSec))
+        : undefined,
     availability,
     stockStatus: availability === 'Available' ? 'Available' : 'Sold Out',
     publicationStatus:

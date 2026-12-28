@@ -140,6 +140,8 @@ export interface SellerProductRecord {
   colors: string[];
   imageUrl: string;
   images: string[];
+  videoUrl?: string;
+  videoDurationSec?: number;
   availability: 'Available' | 'Out of Stock';
   stockStatus: 'Available' | 'Sold Out';
   publicationStatus: 'active' | 'archived';
@@ -1147,6 +1149,18 @@ function mapProductDoc(
       data.publicationStatus === 'archived' ? 'archived' : 'active',
     sellerSponsoredFreeDelivery: data.sellerSponsoredFreeDelivery === true,
     limitedStock: data.limitedStock === true,
+    videoUrl:
+      typeof data.videoUrl === 'string' &&
+      data.videoUrl.trim() &&
+      isAllowedProductImageUrl(data.videoUrl)
+        ? data.videoUrl.trim()
+        : undefined,
+    videoDurationSec:
+      typeof data.videoDurationSec === 'number' &&
+      Number.isFinite(data.videoDurationSec) &&
+      data.videoDurationSec > 0
+        ? Math.min(45, Math.round(data.videoDurationSec))
+        : undefined,
     customSizeNote:
       typeof data.customSizeNote === 'string' && data.customSizeNote.trim()
         ? data.customSizeNote.trim()
@@ -1210,6 +1224,8 @@ export interface UpsertSellerProductInput {
   specNote?: string;
   inStock: boolean;
   limitedStock?: boolean;
+  videoUrl?: string;
+  videoDurationSec?: number;
   customSizeNote?: string;
   sellerSponsoredFreeDelivery: boolean;
   nameBn?: string;
@@ -1323,6 +1339,28 @@ export async function createSellerProductServer(
     publicationStatus: 'active',
     sellerSponsoredFreeDelivery: Boolean(input.sellerSponsoredFreeDelivery),
     limitedStock: Boolean(input.limitedStock),
+    ...(input.videoUrl && input.videoUrl.trim()
+      ? (() => {
+          const cleanVideo = input.videoUrl.trim();
+          if (!isAllowedProductImageUrl(cleanVideo)) {
+            throw new Error(
+              'অনুমোদিত Cloudinary ভিডিও URL পাওয়া যায়নি। / Invalid product video URL.',
+            );
+          }
+          const dur =
+            typeof input.videoDurationSec === 'number' &&
+            Number.isFinite(input.videoDurationSec) &&
+            input.videoDurationSec > 0
+              ? Math.round(input.videoDurationSec)
+              : undefined;
+          if (dur && dur > 45) {
+            throw new Error(
+              'পণ্যের ভিডিও সর্বোচ্চ ৪৫ সেকেন্ডের হতে পারবে। / Product video must be 45 seconds or shorter.',
+            );
+          }
+          return {videoUrl: cleanVideo, ...(dur ? {videoDurationSec: dur} : {})};
+        })()
+      : {}),
     collectionTag: 'new',
     sellerId: seller.sellerId,
     shopName: seller.shopName,
@@ -1426,6 +1464,33 @@ export async function updateSellerProductServer(
   }
   if (typeof input.limitedStock === 'boolean') {
     patch.limitedStock = input.limitedStock;
+  }
+  if (input.videoUrl !== undefined) {
+    const cleanVideo = input.videoUrl.trim();
+    if (!cleanVideo) {
+      patch.videoUrl = '';
+      patch.videoDurationSec = 0;
+    } else {
+      if (!isAllowedProductImageUrl(cleanVideo)) {
+        throw new Error(
+          'অনুমোদিত Cloudinary ভিডিও URL পাওয়া যায়নি। / Invalid product video URL.',
+        );
+      }
+      patch.videoUrl = cleanVideo;
+      if (
+        typeof input.videoDurationSec === 'number' &&
+        Number.isFinite(input.videoDurationSec) &&
+        input.videoDurationSec > 0
+      ) {
+        const dur = Math.round(input.videoDurationSec);
+        if (dur > 45) {
+          throw new Error(
+            'পণ্যের ভিডিও সর্বোচ্চ ৪৫ সেকেন্ডের হতে পারবে। / Product video must be 45 seconds or shorter.',
+          );
+        }
+        patch.videoDurationSec = dur;
+      }
+    }
   }
   if (typeof input.sellerSponsoredFreeDelivery === 'boolean') {
     patch.sellerSponsoredFreeDelivery = input.sellerSponsoredFreeDelivery;

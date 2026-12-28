@@ -413,6 +413,11 @@ export async function onRequest(context: PagesContext): Promise<Response> {
             typeof body.specNote === 'string' ? body.specNote : undefined,
           inStock: body.inStock !== false,
           limitedStock: Boolean(body.limitedStock),
+          videoUrl: typeof body.videoUrl === 'string' ? body.videoUrl : undefined,
+          videoDurationSec:
+            body.videoDurationSec !== undefined
+              ? Number(body.videoDurationSec)
+              : undefined,
           customSizeNote:
             typeof body.customSizeNote === 'string'
               ? body.customSizeNote
@@ -502,6 +507,12 @@ export async function onRequest(context: PagesContext): Promise<Response> {
               limitedStock:
                 typeof body.limitedStock === 'boolean'
                   ? body.limitedStock
+                  : undefined,
+              videoUrl:
+                typeof body.videoUrl === 'string' ? body.videoUrl : undefined,
+              videoDurationSec:
+                body.videoDurationSec !== undefined
+                  ? Number(body.videoDurationSec)
                   : undefined,
               customSizeNote:
                 typeof body.customSizeNote === 'string'

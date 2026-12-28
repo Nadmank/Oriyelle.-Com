@@ -217,6 +217,8 @@ export interface ClothingItem {
   descriptionEn?: string;
   imageUrl: string;
   images?: string[];
+  videoUrl?: string;
+  videoDurationSec?: number;
   availability: ClothingAvailability;
   stockStatus?: 'Available' | 'Sold Out';
   publicationStatus?: 'active' | 'archived';

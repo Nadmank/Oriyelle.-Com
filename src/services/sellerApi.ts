@@ -198,6 +198,8 @@ export interface SaveSellerProductPayload {
   category: string;
   description?: string;
   images: string[];
+  videoUrl?: string;
+  videoDurationSec?: number;
   sizes?: string[];
   colors?: string[];
   specNote?: string;

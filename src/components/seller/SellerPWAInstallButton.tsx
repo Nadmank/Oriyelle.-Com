@@ -48,7 +48,7 @@ export function SellerPWAInstallButton({
       >
         <Smartphone className="w-4 h-4 shrink-0" />
         <span>
-          {isBn ? 'ফোনে Seller অ্যাপ রাখুন' : 'Add Seller App'}
+          {isBn ? 'Seller অ্যাপ ইনস্টল করুন' : 'Install Seller App'}
         </span>
       </button>
 

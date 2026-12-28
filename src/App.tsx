@@ -7,6 +7,7 @@ import {
   MessageCircle,
   Search,
   ShoppingBag,
+  Smartphone,
   User,
   X,
 } from 'lucide-react';
@@ -1088,6 +1089,17 @@ function OriyelleAppShell() {
                 © {new Date().getFullYear()} Oriyelle.com.{' '}
                 {lang === 'bn' ? 'সর্বস্বত্ব সংরক্ষিত।' : 'All rights reserved.'}
               </p>
+              <a
+                href="/seller/login"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] text-xs font-semibold text-[#059669] bg-[#ECFDF5] border border-[#059669]/25 hover:bg-[#D1FAE5] rounded-lg transition-colors whitespace-nowrap"
+              >
+                <Smartphone className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {lang === 'bn'
+                    ? 'Seller অ্যাপ ইনস্টল করুন'
+                    : 'Install Seller App'}
+                </span>
+              </a>
               <p>
                 {lang === 'bn'
                   ? 'ক্যাশ অন ডেলিভারি · শুধুমাত্র গাজীপুর'

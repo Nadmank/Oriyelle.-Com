@@ -415,6 +415,14 @@ async function startServer() {
               : undefined,
           inStock: req.body?.inStock !== false,
           limitedStock: Boolean(req.body?.limitedStock),
+          videoUrl:
+            typeof req.body?.videoUrl === 'string'
+              ? req.body.videoUrl
+              : undefined,
+          videoDurationSec:
+            req.body?.videoDurationSec !== undefined
+              ? Number(req.body.videoDurationSec)
+              : undefined,
           customSizeNote:
             typeof req.body?.customSizeNote === 'string'
               ? req.body.customSizeNote
@@ -496,6 +504,14 @@ async function startServer() {
             limitedStock:
               typeof req.body?.limitedStock === 'boolean'
                 ? req.body.limitedStock
+                : undefined,
+            videoUrl:
+              typeof req.body?.videoUrl === 'string'
+                ? req.body.videoUrl
+                : undefined,
+            videoDurationSec:
+              req.body?.videoDurationSec !== undefined
+                ? Number(req.body.videoDurationSec)
                 : undefined,
             customSizeNote:
               typeof req.body?.customSizeNote === 'string'

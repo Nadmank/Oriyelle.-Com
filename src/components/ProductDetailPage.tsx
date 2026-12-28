@@ -5,6 +5,7 @@ import {
   MessageCircle,
   Minus,
   Phone,
+  Play,
   Plus,
   ShoppingBag,
   ShoppingCart,
@@ -42,6 +43,15 @@ import {
 } from '../utils/imageUtils';
 import {useCart} from '../context/CartContext';
 import {CatalogImage} from './CatalogImage';
+import {toOptimizedCloudinaryVideoUrl} from '../utils/videoCompressor';
+
+function formatVideoDuration(sec?: number): string {
+  const safe = Math.max(0, Math.round(sec || 0));
+  if (!safe) return '0:30';
+  const m = Math.floor(safe / 60);
+  const s = safe % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
 
 interface ProductDetailPageProps {
   item: ClothingItem;
@@ -86,7 +96,11 @@ export function ProductDetailPage({
     return item.imageUrl ? [item.imageUrl] : [];
   }, [item.images, item.imageUrl]);
   const [activeImageIndex, setActiveImageIndex] = useState(0);
+  const [showVideoPanel, setShowVideoPanel] = useState(false);
+  const [videoPlayRequested, setVideoPlayRequested] = useState(false);
+  const hasVideo = Boolean(item.videoUrl && item.videoUrl.trim());
   const activeImageUrl = galleryImages[activeImageIndex] || item.imageUrl || '';
+  const videoPosterUrl = galleryImages[0] || item.imageUrl || '';
 
   useEffect(() => {
     setSelectedYards(initialSelection?.selectedYards ?? 2.5);
@@ -96,6 +110,8 @@ export function ProductDetailPage({
     );
     setQuantity(initialSelection?.quantity ?? 1);
     setActiveImageIndex(0);
+    setShowVideoPanel(false);
+    setVideoPlayRequested(false);
     setPreviewOpen(false);
     setIsZoomed(false);
   }, [item.id, initialSelection, item.sizes, item.colors]);
@@ -207,47 +223,96 @@ export function ProductDetailPage({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-start">
         {/* Left Column: High-Resolution Product Photo + Specs */}
         <div className="lg:col-span-6 space-y-4 sm:space-y-5">
-          <button
-            type="button"
-            onClick={() => {
-              if (!activeImageUrl) return;
-              setIsZoomed(false);
-              setPreviewOpen(true);
-            }}
-            aria-label={
-              lang === 'bn'
-                ? `${localizeProductName(item.name, lang, item)} বড় করে দেখুন`
-                : `Preview ${localizeProductName(item.name, lang, item)}`
-            }
-            className={`group relative block w-full aspect-[4/3] bg-[#F3F4F6] border border-[#E5E7EB] rounded-none overflow-hidden text-left ${
-              activeImageUrl ? 'cursor-zoom-in' : 'cursor-default'
-            }`}
-          >
-            <CatalogImage
-              src={activeImageUrl}
-              alt={localizeProductName(item.name, lang, item)}
-              category="clothing"
-              fallbackTitle={localizeProductName(item.name, lang, item)}
-              className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-            />
-            {activeImageUrl && (
-              <span className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-[#1C1E21]/85 text-white text-[11px] font-semibold tracking-wide rounded-[2px] backdrop-blur-xs">
-                <ZoomIn className="w-3.5 h-3.5 shrink-0" />
-                {lang === 'bn' ? 'বড় করে দেখুন' : 'Preview'}
-              </span>
-            )}
-          </button>
+          {showVideoPanel && hasVideo ? (
+            <div className="relative w-full aspect-[4/3] bg-[#1C1E21] border border-[#E5E7EB] rounded-none overflow-hidden">
+              {videoPlayRequested ? (
+                <video
+                  src={toOptimizedCloudinaryVideoUrl(item.videoUrl!)}
+                  poster={videoPosterUrl}
+                  controls
+                  autoPlay
+                  playsInline
+                  preload="none"
+                  className="w-full h-full object-contain bg-black"
+                />
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setVideoPlayRequested(true)}
+                  aria-label={
+                    lang === 'bn' ? 'পণ্যের ভিডিও চালান' : 'Play product video'
+                  }
+                  className="group relative w-full h-full flex items-center justify-center bg-[#1C1E21]"
+                >
+                  {videoPosterUrl && (
+                    <CatalogImage
+                      src={videoPosterUrl}
+                      alt={localizeProductName(item.name, lang, item)}
+                      category="clothing"
+                      fallbackTitle={localizeProductName(item.name, lang, item)}
+                      className="w-full h-full object-cover opacity-80 group-hover:opacity-90 transition-opacity"
+                    />
+                  )}
+                  <div className="absolute inset-0 bg-black/35 flex flex-col items-center justify-center gap-2 text-white">
+                    <span className="w-14 h-14 rounded-full bg-white/95 text-[#1C1E21] flex items-center justify-center shadow-lg group-hover:scale-105 transition-transform">
+                      <Play className="w-6 h-6 fill-[#1C1E21] ml-0.5" />
+                    </span>
+                    <span className="text-xs font-bold tracking-wide px-2.5 py-1 bg-black/65 rounded-[2px]">
+                      {lang === 'bn'
+                        ? `ভিডিও দেখুন (${formatVideoDuration(item.videoDurationSec)})`
+                        : `Tap to play video (${formatVideoDuration(item.videoDurationSec)})`}
+                    </span>
+                  </div>
+                </button>
+              )}
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                if (!activeImageUrl) return;
+                setIsZoomed(false);
+                setPreviewOpen(true);
+              }}
+              aria-label={
+                lang === 'bn'
+                  ? `${localizeProductName(item.name, lang, item)} বড় করে দেখুন`
+                  : `Preview ${localizeProductName(item.name, lang, item)}`
+              }
+              className={`group relative block w-full aspect-[4/3] bg-[#F3F4F6] border border-[#E5E7EB] rounded-none overflow-hidden text-left ${
+                activeImageUrl ? 'cursor-zoom-in' : 'cursor-default'
+              }`}
+            >
+              <CatalogImage
+                src={activeImageUrl}
+                alt={localizeProductName(item.name, lang, item)}
+                category="clothing"
+                fallbackTitle={localizeProductName(item.name, lang, item)}
+                className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+              />
+              {activeImageUrl && (
+                <span className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-[#1C1E21]/85 text-white text-[11px] font-semibold tracking-wide rounded-[2px] backdrop-blur-xs">
+                  <ZoomIn className="w-3.5 h-3.5 shrink-0" />
+                  {lang === 'bn' ? 'বড় করে দেখুন' : 'Preview'}
+                </span>
+              )}
+            </button>
+          )}
 
-          {galleryImages.length > 1 && (
-            <div className="grid grid-cols-3 gap-2.5">
+          {(galleryImages.length > 1 || hasVideo) && (
+            <div className="grid grid-cols-4 gap-2.5">
               {galleryImages.map((imgUrl, idx) => (
                 <button
                   key={`${imgUrl}-${idx}`}
                   type="button"
-                  onClick={() => setActiveImageIndex(idx)}
+                  onClick={() => {
+                    setActiveImageIndex(idx);
+                    setShowVideoPanel(false);
+                    setVideoPlayRequested(false);
+                  }}
                   aria-label={`View photo ${idx + 1}`}
                   className={`relative aspect-square bg-[#F3F4F6] overflow-hidden border-2 transition-colors ${
-                    activeImageIndex === idx
+                    !showVideoPanel && activeImageIndex === idx
                       ? 'border-[#1C1E21]'
                       : 'border-[#E5E7EB] hover:border-[#6B7280]'
                   }`}
@@ -261,6 +326,37 @@ export function ProductDetailPage({
                   />
                 </button>
               ))}
+              {hasVideo && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowVideoPanel(true);
+                    setVideoPlayRequested(false);
+                  }}
+                  aria-label={lang === 'bn' ? 'ভিডিও দেখুন' : 'View video'}
+                  className={`relative aspect-square bg-[#1C1E21] overflow-hidden border-2 transition-colors ${
+                    showVideoPanel
+                      ? 'border-[#E05248]'
+                      : 'border-[#E5E7EB] hover:border-[#1C1E21]'
+                  }`}
+                >
+                  {videoPosterUrl && (
+                    <CatalogImage
+                      src={videoPosterUrl}
+                      alt={lang === 'bn' ? 'ভিডিও প্রিভিউ' : 'Video preview'}
+                      category="clothing"
+                      fallbackTitle="Video"
+                      className="w-full h-full object-cover opacity-70"
+                    />
+                  )}
+                  <span className="absolute inset-0 bg-black/30 flex flex-col items-center justify-center gap-0.5 text-white">
+                    <Play className="w-5 h-5 fill-white" />
+                    <span className="text-[10px] font-mono font-bold tabular-nums">
+                      {formatVideoDuration(item.videoDurationSec)}
+                    </span>
+                  </span>
+                </button>
+              )}
             </div>
           )}
 
