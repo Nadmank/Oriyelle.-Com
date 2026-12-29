@@ -1,6 +1,8 @@
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {
   ArrowRight,
+  Bell,
+  BellRing,
   Check,
   CheckCircle2,
   ChevronRight,
@@ -15,6 +17,7 @@ import {
   ShoppingBag,
   Sparkles,
   Truck,
+  X,
 } from 'lucide-react';
 import type {
   ClothingItem,
@@ -40,6 +43,7 @@ import {CatalogImage} from './CatalogImage';
 import {FreeDeliveryPromoBanner} from './FreeDeliveryPromoBanner';
 import {HomepageFeedbackSection} from './HomepageFeedbackSection';
 import {ScrollReveal} from './ScrollReveal';
+import {usePushNotifications} from '../hooks/usePushNotifications';
 
 import {
   CATEGORY_GROUP_MEN,
@@ -67,6 +71,7 @@ interface StorefrontHomeProps {
   onOpenReferFriend?: () => void;
   onSelectMerchant?: (shopName: string) => void;
   onVisitMerchants?: () => void;
+  onOpenRequestOrder?: () => void;
 }
 
 interface HomeProductCardProps {
@@ -268,6 +273,16 @@ function HomeProductCard({
             <div className="grid grid-cols-2 gap-1.5">
               <button
                 type="button"
+                onClick={handleOpen}
+                className="min-h-[36px] px-1.5 sm:px-2 py-1.5 text-[10.5px] sm:text-[11px] font-semibold rounded-[4px] bg-[#E05344] hover:bg-[#C94436] text-white transition-colors duration-150 inline-flex items-center justify-center whitespace-nowrap cursor-pointer"
+              >
+                <span className="truncate">
+                  {lang === 'bn' ? 'কিনুন' : 'Buy Now'}
+                </span>
+              </button>
+
+              <button
+                type="button"
                 onClick={handleAddToCart}
                 className={`min-h-[36px] px-1.5 sm:px-2 py-1.5 text-[10.5px] sm:text-[11px] font-semibold rounded-[4px] transition-colors duration-150 inline-flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer ${
                   justAdded
@@ -285,16 +300,6 @@ function HomeProductCard({
                     {lang === 'bn' ? 'কার্টে দিন' : 'Add to Cart'}
                   </span>
                 )}
-              </button>
-
-              <button
-                type="button"
-                onClick={handleOpen}
-                className="min-h-[36px] px-1.5 sm:px-2 py-1.5 text-[10.5px] sm:text-[11px] font-semibold rounded-[4px] bg-[#E05344] hover:bg-[#C94436] text-white transition-colors duration-150 inline-flex items-center justify-center whitespace-nowrap cursor-pointer"
-              >
-                <span className="truncate">
-                  {lang === 'bn' ? 'কিনুন' : 'Buy Now'}
-                </span>
               </button>
             </div>
           ) : (
@@ -355,10 +360,59 @@ export function StorefrontHome({
   onOpenReferFriend,
   onSelectMerchant,
   onVisitMerchants,
+  onOpenRequestOrder,
 }: StorefrontHomeProps) {
   const {isWishlisted, toggleWishlist} = useWishlist();
+  const storePush = usePushNotifications({role: 'customer', enabled: true});
   const [merchants, setMerchants] = useState<PublicMerchant[]>([]);
   const [merchantsLoading, setMerchantsLoading] = useState(true);
+  const requestSectionRef = useRef<HTMLElement | null>(null);
+  const [showRequestHint, setShowRequestHint] = useState(false);
+
+  useEffect(() => {
+    if (!onOpenRequestOrder) return;
+    try {
+      if (window.localStorage.getItem('oriyelle_req_hint_seen_v1')) {
+        return;
+      }
+    } catch {
+      return;
+    }
+
+    const node = requestSectionRef.current;
+    if (!node || typeof IntersectionObserver === 'undefined') return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (entry && entry.isIntersecting) {
+          try {
+            if (window.localStorage.getItem('oriyelle_req_hint_seen_v1')) {
+              observer.disconnect();
+              return;
+            }
+            window.localStorage.setItem('oriyelle_req_hint_seen_v1', '1');
+          } catch {
+            // ignore storage errors
+          }
+          setShowRequestHint(true);
+          observer.disconnect();
+        }
+      },
+      {threshold: 0.35},
+    );
+
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [onOpenRequestOrder]);
+
+  useEffect(() => {
+    if (!showRequestHint) return;
+    const autoHide = window.setTimeout(() => {
+      setShowRequestHint(false);
+    }, 10000);
+    return () => window.clearTimeout(autoHide);
+  }, [showRequestHint]);
 
   useEffect(() => {
     let cancelled = false;
@@ -909,16 +963,16 @@ export function StorefrontHome({
         </ScrollReveal>
 
         {merchantsLoading && merchants.length === 0 ? (
-          <div className="flex overflow-x-auto no-scrollbar gap-3 pb-1 lg:grid lg:grid-cols-5 lg:gap-4">
-            {Array.from({length: 5}).map((_, idx) => (
+          <div className="flex overflow-x-auto no-scrollbar gap-3.5 pb-1 lg:grid lg:grid-cols-4 lg:gap-4">
+            {Array.from({length: 4}).map((_, idx) => (
               <div
                 key={idx}
-                className="min-w-[210px] lg:min-w-0 bg-white border border-[#E5E7EB] rounded-lg px-3.5 py-3 animate-pulse flex items-center gap-3"
+                className="min-w-[248px] lg:min-w-0 bg-white border border-[#E5E7EB] rounded-lg px-4 py-4 animate-pulse flex items-center gap-3.5"
               >
-                <div className="w-9 h-9 rounded-full bg-gray-200 shrink-0" />
-                <div className="space-y-1.5 flex-1">
-                  <div className="h-3.5 bg-gray-200 w-3/4" />
-                  <div className="h-2.5 bg-gray-100 w-1/2" />
+                <div className="w-11 h-11 rounded-full bg-gray-200 shrink-0" />
+                <div className="space-y-2 flex-1">
+                  <div className="h-4 bg-gray-200 w-3/4" />
+                  <div className="h-3 bg-gray-100 w-1/2" />
                 </div>
               </div>
             ))}
@@ -937,7 +991,7 @@ export function StorefrontHome({
             </p>
           </div>
         ) : (
-          <div className="flex overflow-x-auto no-scrollbar gap-3 pb-1 lg:grid lg:grid-cols-5 lg:gap-3.5">
+          <div className="flex overflow-x-auto no-scrollbar gap-3.5 pb-1 lg:grid lg:grid-cols-4 lg:gap-4">
             {merchants.map((merchant) => {
               const initial =
                 merchant.shopName.trim().charAt(0).toUpperCase() || 'M';
@@ -950,18 +1004,18 @@ export function StorefrontHome({
                       ? onSelectMerchant(merchant.shopName)
                       : onViewAll()
                   }
-                  className="group min-w-[210px] sm:min-w-[225px] lg:min-w-0 text-left bg-white hover:border-[#18181B] border border-[#E5E7EB] rounded-lg px-3.5 py-3 transition-colors flex items-center gap-3 cursor-pointer"
+                  className="group min-w-[248px] sm:min-w-[265px] lg:min-w-0 text-left bg-white hover:border-[#18181B] border border-[#E5E7EB] rounded-lg px-4 sm:px-5 py-4 sm:py-4.5 transition-colors flex items-center gap-3.5 cursor-pointer"
                 >
-                  <div className="w-9 h-9 rounded-full bg-[#171717] text-white font-display font-bold text-xs flex items-center justify-center shrink-0">
+                  <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-[#171717] text-white font-display font-bold text-sm flex items-center justify-center shrink-0">
                     {initial}
                   </div>
-                  <div className="min-w-0 flex-1 space-y-0.5">
-                    <h3 className="text-[13px] font-semibold text-[#18181B] group-hover:text-[#E05344] transition-colors truncate">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <h3 className="text-[14px] sm:text-[15px] font-semibold text-[#18181B] group-hover:text-[#E05344] transition-colors truncate">
                       {merchant.shopName}
                     </h3>
-                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#52525B] group-hover:text-[#111111] whitespace-nowrap">
+                    <span className="inline-flex items-center gap-1 text-xs font-medium text-[#52525B] group-hover:text-[#111111] whitespace-nowrap">
                       <span>{lang === 'bn' ? 'শপ দেখুন' : 'Visit Store'}</span>
-                      <ArrowRight className="w-3 h-3 transition-transform group-hover:translate-x-0.5" />
+                      <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
                     </span>
                   </div>
                 </button>
@@ -971,17 +1025,98 @@ export function StorefrontHome({
         )}
       </section>
 
-      {/* 8. THE ORIYELLE EXPERIENCE */}
-      <section className="w-full bg-[#F8F8F8] border-t border-[#EEEEEE] py-12 sm:py-16">
+      {/* 7B. Request for an order (White Editorial Template Card) */}
+      {onOpenRequestOrder && (
+        <section
+          ref={requestSectionRef}
+          id="request-order"
+          className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-9 sm:pb-12"
+        >
+          {showRequestHint && (
+            <div
+              role="dialog"
+              aria-label="Request for an order নির্দেশনা"
+              className="mb-3 mx-auto max-w-md bg-white border border-[#1C1E21] shadow-xl rounded-md p-3.5 text-left animate-fade-up relative z-30"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <p className="text-xs font-bold text-[#111111]">
+                  পছন্দের পণ্য কোথাও খুঁজে পাচ্ছেন না?
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowRequestHint(false)}
+                  aria-label="নির্দেশনা বন্ধ করুন"
+                  className="p-0.5 text-[#6B7280] hover:text-[#111111] cursor-pointer shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <p className="text-[11px] text-[#52525B] leading-relaxed mt-1.5">
+                যেকোনো পণ্যের ছবি এখানে দিলে অরিয়েলে টিম সেটি খুঁজে দাম জানিয়ে আপনার ঠিকানায় পৌঁছে দেবে!
+              </p>
+              <div className="flex items-center justify-between gap-2 mt-3">
+                <span className="text-[10px] text-[#71717A]">
+                  ১০ সেকেন্ডে বন্ধ হবে
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowRequestHint(false);
+                      onOpenRequestOrder();
+                    }}
+                    className="min-h-[32px] px-2.5 py-1 rounded bg-[#E05344] hover:bg-[#C9433A] text-white text-[11px] font-semibold cursor-pointer whitespace-nowrap"
+                  >
+                    ছবি আপলোড করুন
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowRequestHint(false)}
+                    className="min-h-[32px] px-2.5 py-1 rounded border border-[#E5E7EB] text-[#18181B] hover:bg-[#F4F4F5] text-[11px] font-semibold cursor-pointer whitespace-nowrap"
+                  >
+                    বুঝেছি
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <ScrollReveal>
+            <div className="bg-white border border-[#E5E7EB] rounded-[4px] px-5 py-6 sm:px-8 sm:py-8 text-center max-w-3xl mx-auto space-y-3.5">
+              <h2 className="font-display text-[19px] sm:text-[23px] font-bold tracking-tight text-[#111111] text-balance">
+                Request for an order
+              </h2>
+              <p className="text-xs sm:text-sm text-[#52525B] leading-relaxed max-w-xl mx-auto">
+                {lang === 'bn'
+                  ? 'আপনি যদি পছন্দের কোনো পণ্য কোথাও খুঁজে না পান, তাহলে শুধু সেই পণ্যটির একটি ছবি আপলোড করুন—আমরা আপনার জন্য পণ্যটি খুঁজে এনে পৌঁছে দিবো।'
+                  : "Can't find a product anywhere? Upload a photo of the item you are looking for, and we will source and deliver it to your doorstep."}
+              </p>
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={onOpenRequestOrder}
+                  className="inline-flex items-center justify-center gap-2 min-h-[44px] px-7 py-2.5 bg-[#E05344] hover:bg-[#C9433A] text-white text-xs sm:text-[13px] font-bold uppercase tracking-[0.06em] rounded-[2px] transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <span>{lang === 'bn' ? 'অর্ডার করুন' : 'Order Now'}</span>
+                  <ArrowRight className="w-4 h-4 shrink-0" />
+                </button>
+              </div>
+            </div>
+          </ScrollReveal>
+        </section>
+      )}
+
+      {/* 8. THE ORIYELLE EXPERIENCE (Compact) */}
+      <section className="w-full bg-[#F8F8F8] border-t border-[#EEEEEE] py-8 sm:py-10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <ScrollReveal>
-            <div className="text-center max-w-xl mx-auto mb-9 sm:mb-11 space-y-1.5">
-              <h2 className="font-display text-[19px] sm:text-[24px] font-semibold tracking-[0.06em] uppercase text-[#222222]">
+            <div className="text-center max-w-lg mx-auto mb-5 sm:mb-7 space-y-1">
+              <h2 className="font-display text-[15px] sm:text-[18px] font-semibold tracking-[0.06em] uppercase text-[#222222]">
                 {lang === 'bn'
-                  ? 'অরিয়েল অভিজ্ঞতা'
+                  ? 'অরিয়েলে অভিজ্ঞতা'
                   : 'THE ORIYELLE EXPERIENCE'}
               </h2>
-              <p className="text-xs sm:text-sm text-[#777777]">
+              <p className="text-[11px] sm:text-xs text-[#777777]">
                 {lang === 'bn'
                   ? 'মান, সরলতা ও যত্নকে ঘিরেই আমাদের প্রতিটি ধাপ।'
                   : 'Built around thoughtful quality, simplicity, and care.'}
@@ -989,19 +1124,19 @@ export function StorefrontHome({
             </div>
           </ScrollReveal>
 
-          <div className="grid grid-cols-2 gap-x-6 gap-y-8 sm:gap-x-12 sm:gap-y-10 max-w-4xl mx-auto">
+          <div className="grid grid-cols-2 gap-x-4 gap-y-5 sm:gap-x-8 sm:gap-y-6 max-w-3xl mx-auto">
             {experienceItems.map((pillar, idx) => {
               const Icon = pillar.icon;
               return (
-                <ScrollReveal key={pillar.titleEn} delayMs={idx * 50}>
-                  <div className="flex flex-col items-center text-center space-y-2.5 px-1">
-                    <div className="w-11 h-11 rounded-full bg-white border border-[#E5E5E5] flex items-center justify-center text-[#222222]">
-                      <Icon className="w-5 h-5" strokeWidth={1.5} />
+                <ScrollReveal key={pillar.titleEn} delayMs={idx * 40}>
+                  <div className="flex flex-col items-center text-center space-y-1.5 px-1">
+                    <div className="w-9 h-9 rounded-full bg-white border border-[#E5E5E5] flex items-center justify-center text-[#222222]">
+                      <Icon className="w-4 h-4" strokeWidth={1.5} />
                     </div>
-                    <h3 className="text-[13px] sm:text-[14px] font-semibold text-[#222222] leading-snug">
+                    <h3 className="text-[12px] sm:text-[13px] font-semibold text-[#222222] leading-snug">
                       {lang === 'bn' ? pillar.titleBn : pillar.titleEn}
                     </h3>
-                    <p className="text-[11px] sm:text-xs text-[#777777] leading-relaxed max-w-[220px]">
+                    <p className="text-[11px] text-[#777777] leading-snug max-w-[200px]">
                       {lang === 'bn' ? pillar.subBn : pillar.subEn}
                     </p>
                   </div>
@@ -1064,7 +1199,47 @@ export function StorefrontHome({
                 <Mail className="w-4 h-4 shrink-0" strokeWidth={1.7} />
                 <span>{SUPPORT_EMAIL}</span>
               </a>
+              {(storePush.supported || storePush.needsIosInstall) && (
+                <button
+                  type="button"
+                  disabled={storePush.busy}
+                  onClick={() =>
+                    storePush.subscribed
+                      ? void storePush.sendTestPush()
+                      : void storePush.enablePush()
+                  }
+                  className={`min-h-[42px] px-6 py-2.5 text-[11px] sm:text-xs font-semibold uppercase tracking-[0.08em] inline-flex items-center gap-2 transition-colors rounded-[4px] cursor-pointer disabled:opacity-50 ${
+                    storePush.subscribed
+                      ? 'bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0]'
+                      : 'bg-[#E05344] hover:bg-[#C9433A] text-white'
+                  }`}
+                >
+                  {storePush.subscribed ? (
+                    <BellRing className="w-4 h-4 shrink-0" strokeWidth={1.7} />
+                  ) : (
+                    <Bell className="w-4 h-4 shrink-0" strokeWidth={1.7} />
+                  )}
+                  <span>
+                    {storePush.subscribed
+                      ? lang === 'bn'
+                        ? 'নোটিফিকেশন চালু আছে'
+                        : 'Alerts Enabled'
+                      : lang === 'bn'
+                        ? 'ফোন নোটিফিকেশন চালু করুন'
+                        : 'Enable Store Alerts'}
+                  </span>
+                </button>
+              )}
             </div>
+            {(storePush.notice || storePush.error) && (
+              <p
+                className={`text-xs pt-2 ${
+                  storePush.error ? 'text-[#B91C1C]' : 'text-[#15803D]'
+                }`}
+              >
+                {storePush.error || storePush.notice}
+              </p>
+            )}
           </ScrollReveal>
         </div>
       </section>

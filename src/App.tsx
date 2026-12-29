@@ -95,6 +95,11 @@ const CategoriesPage = lazy(() =>
     default: m.CategoriesPage,
   })),
 );
+const RequestOrderCheckoutPage = lazy(() =>
+  import('./components/RequestOrderCheckoutPage').then((m) => ({
+    default: m.RequestOrderCheckoutPage,
+  })),
+);
 
 type AppRoute =
   | 'home'
@@ -103,6 +108,7 @@ type AppRoute =
   | 'merchants'
   | 'product-detail'
   | 'checkout'
+  | 'request-order'
   | 'free-delivery'
   | 'account'
   | 'nadman-control'
@@ -158,9 +164,14 @@ function resolveRoute(
     };
   }
   if (
+    normalized === '/admin' ||
+    normalized.startsWith('/admin/') ||
     normalized === '/nadman-control' ||
     normalized === '/seller-hub' ||
+    panelParam === 'admin' ||
     panelParam === 'nadman-control' ||
+    normalizedHash === 'admin' ||
+    normalizedHash === '/admin' ||
     normalizedHash === 'nadman-control'
   ) {
     return {
@@ -218,6 +229,14 @@ function resolveRoute(
       accountTab: 'benefits',
     };
   }
+  if (normalized === '/request-order') {
+    return {
+      route: 'request-order',
+      productId: null,
+      category: null,
+      accountTab: 'benefits',
+    };
+  }
   if (normalized.startsWith('/product/')) {
     const id = decodeURIComponent(normalized.slice('/product/'.length));
     if (id) {
@@ -268,6 +287,7 @@ function OriyelleAppShell() {
   const [helpMenuOpen, setHelpMenuOpen] = useState(false);
 
   const [lang, setLang] = useState<Language>('en');
+  const [showLangHint, setShowLangHint] = useState(false);
 
   const [initialCache] = useState(() => readCatalogCache());
   const [clothing, setClothing] = useState<ClothingItem[]>(
@@ -298,6 +318,43 @@ function OriyelleAppShell() {
   useEffect(() => {
     if (cartOpen) setCartEverOpened(true);
   }, [cartOpen]);
+
+  useEffect(() => {
+    if (route === 'nadman-control' || route === 'seller') return;
+    try {
+      if (window.localStorage.getItem('oriyelle_lang_hint_seen_v1')) {
+        return;
+      }
+    } catch {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      try {
+        window.localStorage.setItem('oriyelle_lang_hint_seen_v1', '1');
+      } catch {
+        // ignore storage errors
+      }
+      setShowLangHint(true);
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [route]);
+
+  useEffect(() => {
+    if (!showLangHint) return;
+    const autoClose = window.setTimeout(() => {
+      setShowLangHint(false);
+    }, 10000);
+    return () => window.clearTimeout(autoClose);
+  }, [showLangHint]);
+
+  const dismissLangHint = useCallback(() => {
+    setShowLangHint(false);
+    try {
+      window.localStorage.setItem('oriyelle_lang_hint_seen_v1', '1');
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
 
   useEffect(() => {
     if (initialCache?.offerSettings) {
@@ -402,7 +459,7 @@ function OriyelleAppShell() {
         nextRoute === 'seller'
           ? '/seller'
           : nextRoute === 'nadman-control'
-            ? '/nadman-control'
+            ? '/admin'
             : nextRoute === 'free-delivery'
               ? buildPath('/free-delivery')
               : nextRoute === 'account'
@@ -415,9 +472,11 @@ function OriyelleAppShell() {
                       ? buildPath('/catalog', undefined, nextCategory)
                       : nextRoute === 'checkout'
                         ? buildPath('/checkout')
-                        : nextRoute === 'product-detail' && productId
-                          ? buildPath(`/product/${encodeURIComponent(productId)}`)
-                          : buildPath('/');
+                        : nextRoute === 'request-order'
+                          ? buildPath('/request-order')
+                          : nextRoute === 'product-detail' && productId
+                            ? buildPath(`/product/${encodeURIComponent(productId)}`)
+                            : buildPath('/');
       if (window.location.pathname + window.location.search !== targetPath) {
         window.history.pushState({}, '', targetPath);
       }
@@ -869,14 +928,74 @@ function OriyelleAppShell() {
                   )}
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => setLang((prev) => (prev === 'bn' ? 'en' : 'bn'))}
-                  aria-label="Toggle language"
-                  className="min-h-[36px] sm:min-h-[34px] px-2 py-1 text-[11px] font-bold tracking-wide text-[#1A1A1A] border border-[#E5E7EB] bg-[#F3F4F6] hover:bg-[#1C1E21] hover:text-white hover:border-[#1C1E21] rounded-[2px] transition-colors whitespace-nowrap shrink-0"
-                >
-                  {lang === 'bn' ? 'EN/বাং' : 'বাং/EN'}
-                </button>
+                <div className="relative shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLang((prev) => (prev === 'bn' ? 'en' : 'bn'));
+                      if (showLangHint) {
+                        dismissLangHint();
+                      }
+                    }}
+                    aria-label="Toggle language"
+                    className="min-h-[36px] sm:min-h-[34px] px-2 py-1 text-[11px] font-bold tracking-wide text-[#1A1A1A] border border-[#E5E7EB] bg-[#F3F4F6] hover:bg-[#1C1E21] hover:text-white hover:border-[#1C1E21] rounded-[2px] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    {lang === 'bn' ? 'EN/বাং' : 'বাং/EN'}
+                  </button>
+
+                  {showLangHint && (
+                    <div
+                      role="dialog"
+                      aria-label="ভাষা পরিবর্তনের নির্দেশনা"
+                      className="absolute right-0 top-full mt-2.5 w-64 sm:w-72 bg-white border border-[#1C1E21] shadow-xl rounded-md p-3.5 z-50 text-left animate-fade-up"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="absolute -top-1.5 right-4 w-3 h-3 bg-white border-l border-t border-[#1C1E21] rotate-45"
+                      />
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="text-xs font-bold text-[#111111]">
+                          ভাষা বদলান (বাংলা ↔ English)
+                        </p>
+                        <button
+                          type="button"
+                          onClick={dismissLangHint}
+                          aria-label="নির্দেশনা বন্ধ করুন"
+                          className="p-0.5 text-[#6B7280] hover:text-[#111111] cursor-pointer shrink-0"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      <p className="text-[11px] text-[#52525B] leading-relaxed mt-1.5">
+                        উপরের এই <strong>বাং/EN</strong> সুইচে চাপ দিলে পুরো ওয়েবসাইটের লেখা মুহূর্তেই বাংলা বা ইংরেজিতে বদলে যাবে।
+                      </p>
+                      <div className="flex items-center justify-between gap-2 mt-3">
+                        <span className="text-[10px] text-[#71717A]">
+                          ১০ সেকেন্ডে বন্ধ হবে
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setLang((prev) => (prev === 'bn' ? 'en' : 'bn'));
+                              dismissLangHint();
+                            }}
+                            className="min-h-[32px] px-2.5 py-1 rounded bg-[#E05248] hover:bg-[#C9433A] text-white text-[11px] font-semibold cursor-pointer whitespace-nowrap"
+                          >
+                            {lang === 'bn' ? 'English' : 'বাংলায় দেখুন'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={dismissLangHint}
+                            className="min-h-[32px] px-2.5 py-1 rounded border border-[#E5E7EB] text-[#18181B] hover:bg-[#F4F4F5] text-[11px] font-semibold cursor-pointer whitespace-nowrap"
+                          >
+                            বুঝেছি
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
 
                 <button
                   type="button"
@@ -1077,6 +1196,7 @@ function OriyelleAppShell() {
             onOpenReferFriend={() => navigateToAccount('referral')}
             onSelectMerchant={handleOpenMerchant}
             onVisitMerchants={() => navigateTo('merchants')}
+            onOpenRequestOrder={() => navigateTo('request-order')}
           />
         )}
 
@@ -1118,6 +1238,7 @@ function OriyelleAppShell() {
                 lang={lang}
                 onBackHome={() => navigateTo('home')}
                 onSelectMerchant={handleOpenMerchant}
+                onOpenBecomeMerchant={() => navigateTo('seller')}
               />
             </Suspense>
           </div>
@@ -1290,6 +1411,25 @@ function OriyelleAppShell() {
           </div>
         )}
 
+        {route === 'request-order' && (
+          <div key="request-order-view" className="animate-fade-up-fast">
+            <Suspense
+              fallback={
+                <div className="bg-white border border-[#E5E7EB] rounded-[2px] p-10 text-center text-sm text-[#6B7280]">
+                  {lang === 'bn'
+                    ? 'অর্ডার রিকোয়েস্ট পেজ লোড হচ্ছে...'
+                    : 'Loading request order page...'}
+                </div>
+              }
+            >
+              <RequestOrderCheckoutPage
+                lang={lang}
+                onBackHome={() => navigateTo('home')}
+              />
+            </Suspense>
+          </div>
+        )}
+
         {route === 'nadman-control' && (
           <Suspense
             fallback={
@@ -1449,7 +1589,7 @@ function OriyelleAppShell() {
                       onClick={() => setPolicyModal('about')}
                       className="text-xs sm:text-[13px] text-[#666666] hover:text-[#171717] py-1 block text-left transition-colors cursor-pointer"
                     >
-                      {lang === 'bn' ? 'অরিয়েল সম্পর্কে' : 'About Oriyelle'}
+                      {lang === 'bn' ? 'অরিয়েলে সম্পর্কে' : 'About Oriyelle'}
                     </button>
                   </li>
                   <li>

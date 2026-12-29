@@ -20,6 +20,7 @@ import {
 import {SellerLocationsCard} from '../SellerLocationsCard';
 import {t, type AdminLang} from './adminI18n';
 import {formatDateTime} from './adminUi';
+import {AdminPushBroadcastCard} from './AdminPushBroadcastCard';
 
 interface AdminSettingsPanelProps {
   lang: AdminLang;
@@ -31,6 +32,7 @@ interface AdminSettingsPanelProps {
   onSettingsChanged: () => Promise<void>;
   onOfferSettingsChanged: (next: OfferSettings) => void;
   onSellerLocationsChanged: (next: SellerLocationsMap) => void;
+  pushControl?: React.ReactNode;
 }
 
 export function AdminSettingsPanel({
@@ -43,6 +45,7 @@ export function AdminSettingsPanel({
   onSettingsChanged,
   onOfferSettingsChanged,
   onSellerLocationsChanged,
+  pushControl,
 }: AdminSettingsPanelProps) {
   const [commissionPct, setCommissionPct] = useState('10');
   const [newCategory, setNewCategory] = useState('');
@@ -234,6 +237,9 @@ export function AdminSettingsPanel({
           <span>{notice}</span>
         </div>
       )}
+
+      {pushControl}
+      <AdminPushBroadcastCard lang={lang} />
 
       {/* Commission & Categories */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">

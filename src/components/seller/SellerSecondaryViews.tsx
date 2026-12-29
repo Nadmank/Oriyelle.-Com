@@ -914,6 +914,7 @@ interface SellerNotificationsViewProps {
   onMarkRead: (id: string) => void;
   onMarkAllRead: () => void;
   onNavigate: (view: SellerNotificationItem['targetView']) => void;
+  pushSlot?: React.ReactNode;
 }
 
 export function SellerNotificationsView({
@@ -923,6 +924,7 @@ export function SellerNotificationsView({
   onMarkRead,
   onMarkAllRead,
   onNavigate,
+  pushSlot,
 }: SellerNotificationsViewProps) {
   const isBn = lang === 'bn';
   const [tab, setTab] = useState<'all' | 'unread'>('all');
@@ -992,6 +994,8 @@ export function SellerNotificationsView({
           )}
         </div>
       </section>
+
+      {pushSlot}
 
       <section className="bg-white border border-[#E5E7EB] rounded-xl overflow-hidden divide-y divide-[#F4F4F5]">
         {visible.length === 0 ? (
@@ -1317,6 +1321,7 @@ interface SellerSettingsViewProps {
   onGoProfile: () => void;
   onGoSupport: () => void;
   onLogout: () => void;
+  pushSlot?: React.ReactNode;
 }
 
 export function SellerSettingsView({
@@ -1329,6 +1334,7 @@ export function SellerSettingsView({
   onGoProfile,
   onGoSupport,
   onLogout,
+  pushSlot,
 }: SellerSettingsViewProps) {
   const isBn = lang === 'bn';
 
@@ -1485,6 +1491,8 @@ export function SellerSettingsView({
           </button>
         </div>
       </section>
+
+      {pushSlot}
 
       <SellerPWAInstallButton lang={lang} />
 

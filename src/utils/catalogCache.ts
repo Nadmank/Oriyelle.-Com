@@ -28,10 +28,15 @@ export function readCatalogCache(): CatalogCachePayload | null {
     ) {
       return null;
     }
+    const filteredClothing = parsed.clothing.filter((item) => {
+      const name = String(item?.name || '').toLowerCase();
+      const id = String(item?.id || '').toLowerCase();
+      return !name.includes('esmara') && !id.includes('esmara');
+    });
     return {
       version: 1,
       savedAt: parsed.savedAt,
-      clothing: parsed.clothing,
+      clothing: filteredClothing,
       offerSettings: parsed.offerSettings,
       sellerLocations: parsed.sellerLocations,
     };

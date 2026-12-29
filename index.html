@@ -17,12 +17,22 @@
     <link rel="manifest" href="/manifest.json" id="app-manifest" />
     <script>
       (function () {
-        if (window.location.pathname === '/seller' || window.location.pathname.indexOf('/seller/') === 0) {
-          var m = document.getElementById('app-manifest');
+        var p = window.location.pathname;
+        var m = document.getElementById('app-manifest');
+        var t = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+        if (p === '/seller' || p.indexOf('/seller/') === 0) {
           if (m) m.setAttribute('href', '/seller-manifest.json');
-          var t = document.querySelector('meta[name="apple-mobile-web-app-title"]');
           if (t) t.setAttribute('content', 'Oriyelle Merchant');
           document.title = 'Oriyelle Merchant';
+        } else if (
+          p === '/admin' ||
+          p.indexOf('/admin/') === 0 ||
+          p === '/nadman-control' ||
+          p === '/seller-hub'
+        ) {
+          if (m) m.setAttribute('href', '/admin-manifest.json');
+          if (t) t.setAttribute('content', 'Oriyelle Admin');
+          document.title = 'Oriyelle Admin';
         }
       })();
     </script>

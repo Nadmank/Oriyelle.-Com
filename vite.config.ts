@@ -15,6 +15,7 @@ export default defineConfig(() => {
         includeAssets: [
           'manifest.json',
           'seller-manifest.json',
+          'admin-manifest.json',
           'icon.svg',
           'apple-touch-icon.png',
           'oriyelle-icon-192.png',
@@ -23,10 +24,12 @@ export default defineConfig(() => {
           'pwa-192x192.png',
           'pwa-512x512.png',
           'pwa-maskable-512x512.png',
+          'sw-push.js',
           'assets/aistudio/oriyelle-logo.webp',
         ],
         manifest: false,
         workbox: {
+          importScripts: ['/sw-push.js'],
           maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,svg,woff,woff2}'],
           globIgnores: [

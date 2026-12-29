@@ -207,6 +207,21 @@ export async function fsUpdateDoc(
   return fsSetDocMerge(env, collectionName, docId, data);
 }
 
+export async function fsDeleteDoc(
+  env: FirestoreEnv,
+  collectionName: string,
+  docId: string,
+): Promise<void> {
+  const url = withKey(
+    `${getBaseUrl(env)}/${docPath(collectionName, docId)}`,
+    env,
+  );
+  const res = await fetch(url, {method: 'DELETE'});
+  if (!res.ok && res.status !== 404) {
+    throw new Error(`Firestore DELETE failed (${res.status}): ${await readErrorText(res)}`);
+  }
+}
+
 export async function fsQueryEquals(
   env: FirestoreEnv,
   collectionName: string,

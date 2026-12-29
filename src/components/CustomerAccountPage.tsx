@@ -33,6 +33,8 @@ import {
   type ReferralEntry,
 } from '../services/customerApi';
 import {formatBdt} from '../utils/imageUtils';
+import {usePushNotifications} from '../hooks/usePushNotifications';
+import {PushAlertControlCard} from './PushAlertControlCard';
 
 export type AccountSectionTab =
   | 'benefits'
@@ -124,6 +126,10 @@ export function CustomerAccountPage({
 
   // Share / copy state
   const [copiedKey, setCopiedKey] = useState<'code' | 'link' | null>(null);
+  const customerPush = usePushNotifications({
+    role: 'customer',
+    enabled: Boolean(customer),
+  });
 
   useEffect(() => {
     setActiveTab(initialTab);
@@ -1061,6 +1067,25 @@ export function CustomerAccountPage({
                 <h2 className="font-display text-xl font-semibold text-[#171717] uppercase tracking-[0.03em]">
                   {lang === 'bn' ? 'আমার অর্ডারসমূহ' : 'MY ORDERS'}
                 </h2>
+                {!customerPush.subscribed &&
+                  (customerPush.supported || customerPush.needsIosInstall) &&
+                  customerPush.permission !== 'denied' && (
+                    <PushAlertControlCard
+                      lang={lang}
+                      role="customer"
+                      variant="compact"
+                      supported={customerPush.supported}
+                      permission={customerPush.permission}
+                      subscribed={customerPush.subscribed}
+                      busy={customerPush.busy}
+                      error={customerPush.error}
+                      notice={customerPush.notice}
+                      needsIosInstall={customerPush.needsIosInstall}
+                      onEnable={customerPush.enablePush}
+                      onDisable={customerPush.disablePush}
+                      onSendTest={customerPush.sendTestPush}
+                    />
+                  )}
                 {ordersLoading ? (
                   <div className="py-8 flex justify-center">
                     <Loader2 className="w-5 h-5 animate-spin text-[#555555]" />
@@ -1310,10 +1335,25 @@ export function CustomerAccountPage({
             )}
 
             {activeTab === 'settings' && (
-              <div className="bg-white border border-[#E5E5E5] p-5 sm:p-6 space-y-4 max-w-xl">
-                <h2 className="font-display text-xl font-semibold text-[#171717] uppercase tracking-[0.03em]">
-                  {lang === 'bn' ? 'অ্যাকাউন্ট সেটিংস' : 'ACCOUNT SETTINGS'}
-                </h2>
+              <div className="space-y-5 max-w-xl">
+                <PushAlertControlCard
+                  lang={lang}
+                  role="customer"
+                  supported={customerPush.supported}
+                  permission={customerPush.permission}
+                  subscribed={customerPush.subscribed}
+                  busy={customerPush.busy}
+                  error={customerPush.error}
+                  notice={customerPush.notice}
+                  needsIosInstall={customerPush.needsIosInstall}
+                  onEnable={customerPush.enablePush}
+                  onDisable={customerPush.disablePush}
+                  onSendTest={customerPush.sendTestPush}
+                />
+                <div className="bg-white border border-[#E5E5E5] p-5 sm:p-6 space-y-4">
+                  <h2 className="font-display text-xl font-semibold text-[#171717] uppercase tracking-[0.03em]">
+                    {lang === 'bn' ? 'অ্যাকাউন্ট সেটিংস' : 'ACCOUNT SETTINGS'}
+                  </h2>
                 <form onSubmit={handleChangePassword} className="space-y-3.5">
                   <div className="space-y-1">
                     <label className="block text-xs font-semibold text-[#333333]">
@@ -1360,6 +1400,7 @@ export function CustomerAccountPage({
                       : 'Update Password'}
                   </button>
                 </form>
+                </div>
               </div>
             )}
           </div>

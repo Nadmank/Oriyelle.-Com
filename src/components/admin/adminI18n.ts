@@ -3,6 +3,7 @@ export type AdminLang = 'bn' | 'en';
 export type AdminSectionId =
   | 'overview'
   | 'orders'
+  | 'requestOrders'
   | 'products'
   | 'merchants'
   | 'inventory'
@@ -42,6 +43,7 @@ export interface NavItemDef {
 export const ADMIN_NAV_ITEMS: NavItemDef[] = [
   {id: 'overview', bn: 'ওভারভিউ', en: 'Overview', shortBn: 'হোম', shortEn: 'Home'},
   {id: 'orders', bn: 'অর্ডারসমূহ', en: 'Orders', shortBn: 'অর্ডার', shortEn: 'Orders'},
+  {id: 'requestOrders', bn: 'রিকোয়েস্ট অর্ডার', en: 'Request Orders', shortBn: 'রিকোয়েস্ট', shortEn: 'Requests'},
   {id: 'products', bn: 'পণ্যসমূহ', en: 'Products', shortBn: 'পণ্য', shortEn: 'Products'},
   {id: 'merchants', bn: 'মার্চেন্ট', en: 'Merchants', shortBn: 'মার্চেন্ট', shortEn: 'Merchants'},
   {id: 'inventory', bn: 'ইনভেন্টরি', en: 'Inventory', shortBn: 'স্টক', shortEn: 'Stock'},

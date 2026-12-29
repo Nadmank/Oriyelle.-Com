@@ -112,7 +112,12 @@ export function AdminReportsPanel({
 
   const topicLabel = (id: string) => {
     const found = CUSTOMER_FEEDBACK_OPTIONS.find((opt) => opt.id === id);
-    return found ? (lang === 'bn' ? found.labelBn : found.labelEn) : id;
+    if (found) return lang === 'bn' ? found.labelBn : found.labelEn;
+    if (id === 'salon') return lang === 'bn' ? 'সেলুন বুকিং' : 'Salon';
+    if (id === 'shoe_laundry') {
+      return lang === 'bn' ? 'জুতা পালিশ ও লন্ড্রি' : 'Shoe & Laundry';
+    }
+    return id;
   };
 
   const reportCards = [

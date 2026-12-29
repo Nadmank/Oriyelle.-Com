@@ -1,0 +1,31 @@
+{
+  "id": "/admin",
+  "name": "Oriyelle Admin",
+  "short_name": "OriyelleAdm",
+  "description": "Oriyelle Admin — Mobile-first marketplace control panel for orders, merchants, products, coupons, and reports.",
+  "start_url": "/admin",
+  "scope": "/admin",
+  "display": "standalone",
+  "background_color": "#FFFFFF",
+  "theme_color": "#1C1E21",
+  "icons": [
+    {
+      "src": "/oriyelle-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/oriyelle-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/oriyelle-icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

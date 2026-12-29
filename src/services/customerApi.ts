@@ -1,4 +1,4 @@
-import type {StoreOrder} from '../types';
+import type {CustomOrderRequest, StoreOrder} from '../types';
 
 const CSRF_HEADER = {'X-Requested-With': 'OriyellePortal'};
 
@@ -293,4 +293,21 @@ export async function adminDisableReferralApi(
     },
   );
   return res.referral;
+}
+
+export async function submitCustomOrderRequestApi(input: {
+  imageUrl: string;
+  customerName: string;
+  phoneNumber: string;
+  fullAddress: string;
+  note?: string;
+}): Promise<CustomOrderRequest> {
+  const res = await customerApiRequest<{request: CustomOrderRequest}>(
+    '/api/order-requests',
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    },
+  );
+  return res.request;
 }

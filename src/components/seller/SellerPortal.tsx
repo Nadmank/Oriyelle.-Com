@@ -87,6 +87,8 @@ import {SellerBottomDock, type SellerMobileTab} from './SellerBottomDock';
 import {SellerOrderDetailModal} from './SellerOrderDetailModal';
 import {SellerPWAInstallButton} from './SellerPWAInstallButton';
 import {SellerOverviewPanel} from './SellerOverviewPanel';
+import {usePushNotifications} from '../../hooks/usePushNotifications';
+import {PushAlertControlCard} from '../PushAlertControlCard';
 import {SellerAnalyticsPanel} from './SellerAnalyticsPanel';
 import {
   SellerEarningsView,
@@ -214,6 +216,10 @@ export function SellerPortal() {
     }
   });
   const prevPendingRef = useRef<number | null>(null);
+  const sellerPush = usePushNotifications({
+    role: 'seller',
+    enabled: Boolean(seller),
+  });
 
   // Shop Profile editor state
   const [accShopName, setAccShopName] = useState('');
@@ -1362,17 +1368,38 @@ export function SellerPortal() {
 
           {/* 1. DASHBOARD HOME */}
           {route.view === 'dashboard' && (
-            <SellerOverviewPanel
-              lang={lang}
-              seller={seller}
-              dashboard={dashboard}
-              products={products}
-              orderItems={orderItems}
-              pendingCount={pendingCount}
-              loading={loadingView}
-              onNavigate={(view) => navigate({view})}
-              onSelectOrder={(oi) => setSelectedOrderItem(oi)}
-            />
+            <div className="space-y-4">
+              {!sellerPush.subscribed &&
+                (sellerPush.supported || sellerPush.needsIosInstall) &&
+                sellerPush.permission !== 'denied' && (
+                  <PushAlertControlCard
+                    lang={lang}
+                    role="seller"
+                    variant="compact"
+                    supported={sellerPush.supported}
+                    permission={sellerPush.permission}
+                    subscribed={sellerPush.subscribed}
+                    busy={sellerPush.busy}
+                    error={sellerPush.error}
+                    notice={sellerPush.notice}
+                    needsIosInstall={sellerPush.needsIosInstall}
+                    onEnable={sellerPush.enablePush}
+                    onDisable={sellerPush.disablePush}
+                    onSendTest={sellerPush.sendTestPush}
+                  />
+                )}
+              <SellerOverviewPanel
+                lang={lang}
+                seller={seller}
+                dashboard={dashboard}
+                products={products}
+                orderItems={orderItems}
+                pendingCount={pendingCount}
+                loading={loadingView}
+                onNavigate={(view) => navigate({view})}
+                onSelectOrder={(oi) => setSelectedOrderItem(oi)}
+              />
+            </div>
           )}
 
           {/* 2. PRODUCT MANAGEMENT */}
@@ -2146,6 +2173,22 @@ export function SellerPortal() {
               onMarkRead={handleMarkNotifRead}
               onMarkAllRead={handleMarkAllNotifsRead}
               onNavigate={(view) => navigate({view})}
+              pushSlot={
+                <PushAlertControlCard
+                  lang={lang}
+                  role="seller"
+                  supported={sellerPush.supported}
+                  permission={sellerPush.permission}
+                  subscribed={sellerPush.subscribed}
+                  busy={sellerPush.busy}
+                  error={sellerPush.error}
+                  notice={sellerPush.notice}
+                  needsIosInstall={sellerPush.needsIosInstall}
+                  onEnable={sellerPush.enablePush}
+                  onDisable={sellerPush.disablePush}
+                  onSendTest={sellerPush.sendTestPush}
+                />
+              }
             />
           )}
 
@@ -2177,6 +2220,22 @@ export function SellerPortal() {
               onGoProfile={() => navigate({view: 'profile'})}
               onGoSupport={() => navigate({view: 'support'})}
               onLogout={() => void handleLogout()}
+              pushSlot={
+                <PushAlertControlCard
+                  lang={lang}
+                  role="seller"
+                  supported={sellerPush.supported}
+                  permission={sellerPush.permission}
+                  subscribed={sellerPush.subscribed}
+                  busy={sellerPush.busy}
+                  error={sellerPush.error}
+                  notice={sellerPush.notice}
+                  needsIosInstall={sellerPush.needsIosInstall}
+                  onEnable={sellerPush.enablePush}
+                  onDisable={sellerPush.disablePush}
+                  onSendTest={sellerPush.sendTestPush}
+                />
+              }
             />
           )}
 

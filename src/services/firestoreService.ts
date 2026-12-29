@@ -62,23 +62,11 @@ const REMOVED_BEIGE_HOODIE_IMAGE_URL =
 const LEGACY_WOMENS_SWEATER_LOCAL_IMAGE =
   '/assets/aistudio/image_617cc063_e89310be.jpg';
 
-const USER_UPLOADED_WOMENS_SWEATER: Omit<ClothingItem, 'id'> = {
-  name: 'মেয়েদের ফ্লোরাল নিটেড শীতের গেঞ্জি (Esmara)',
-  sellerName: 'বিসমিল্লাহ স্টোর',
-  shopName: 'বিসমিল্লাহ স্টোর',
-  category: 'মেয়েদের শীতের গেঞ্জি',
-  sizes: ['M', 'L', 'XL'],
-  colors: ['টিল ও গোলাপি'],
-  price: 950,
-  specNote: 'সাইজ: M, L, XL · নরম নিটেড কটন ব্লেন্ড',
-  description:
-    'আকর্ষণীয় টিল ও গোলাপি ফ্লোরাল ডিজাইনের নরম ও আরামদায়ক মেয়েদের নিটেড শীতের গেঞ্জি (Esmara)। হালকা ও মাঝারি শীতের জন্য উপযোগী।',
-  imageUrl:
-    'https://res.cloudinary.com/vgwrkect/image/upload/v1798192125/eqr2dz8paxnppfk2ue56.jpg',
-  availability: 'Available',
-  collectionTag: 'new',
-  createdAt: '2026-12-25T00:00:00.000Z',
-};
+// Esmara sweater removed per owner instruction (never auto-re-seed)
+const REMOVED_ESMARA_SWEATER_NAME =
+  'মেয়েদের ফ্লোরাল নিটেড শীতের গেঞ্জি (Esmara)';
+const REMOVED_ESMARA_SWEATER_IMAGE_URL =
+  'https://res.cloudinary.com/vgwrkect/image/upload/v1798192125/eqr2dz8paxnppfk2ue56.jpg';
 
 function normalizeProductKey(value: string): string {
   return value.trim().toLowerCase().replace(/\s+/g, ' ');
@@ -100,12 +88,13 @@ function isBeigeHoodieRecord(name: string, imageUrl: string): boolean {
 }
 
 function isEsmaraSweaterRecord(name: string, imageUrl: string): boolean {
+  const normName = normalizeProductKey(name);
   const normImg = imageUrl.trim().toLowerCase();
   return (
-    normImg === USER_UPLOADED_WOMENS_SWEATER.imageUrl.toLowerCase() ||
+    normImg === REMOVED_ESMARA_SWEATER_IMAGE_URL.toLowerCase() ||
     normImg === LEGACY_WOMENS_SWEATER_LOCAL_IMAGE.toLowerCase() ||
-    normalizeProductKey(name) ===
-      normalizeProductKey(USER_UPLOADED_WOMENS_SWEATER.name)
+    normName === normalizeProductKey(REMOVED_ESMARA_SWEATER_NAME) ||
+    normName.includes('esmara')
   );
 }
 
@@ -116,7 +105,7 @@ function isRemovableDemoRecord(data: Record<string, unknown>): boolean {
   const imageUrl = typeof data.imageUrl === 'string' ? data.imageUrl : '';
 
   if (isEsmaraSweaterRecord(name, imageUrl)) {
-    return false;
+    return true;
   }
   if (isBeigeHoodieRecord(name, imageUrl)) {
     return true;
@@ -135,9 +124,6 @@ function isRemovableDemoRecord(data: Record<string, unknown>): boolean {
 }
 
 function buildDuplicateGroupKey(item: ClothingItem): string {
-  if (isEsmaraSweaterRecord(item.name, item.imageUrl)) {
-    return '__esmara_sweater__';
-  }
   const sellerScope = item.sellerId ? item.sellerId.trim() : '__noseller__';
   const titleKey = normalizeProductKey(item.name);
   const imgKey = item.imageUrl.trim().toLowerCase();
@@ -454,7 +440,6 @@ export async function fetchCatalogBootstrap(): Promise<CatalogBootstrapResult> {
     const clothingRef = collection(db, CLOTHING_COLLECTION);
     const snapshot = await getDocs(query(clothingRef, limit(200)));
 
-    let womensWinterGenjiSeeded = false;
     let cleanupDone = false;
     let metaData: Record<string, unknown> | undefined;
 
@@ -463,9 +448,6 @@ export async function fetchCatalogBootstrap(): Promise<CatalogBootstrapResult> {
       if (d.id === CATALOG_META_DOC_ID || data.__isMetaConfig === true) {
         if (d.id === CATALOG_META_DOC_ID) {
           metaData = data;
-        }
-        if (data.seededWomensWinterGenjiV1 === true) {
-          womensWinterGenjiSeeded = true;
         }
         if (data.cleanupDemoDuplicatesV1 === true) {
           cleanupDone = true;
@@ -513,7 +495,7 @@ export async function fetchCatalogBootstrap(): Promise<CatalogBootstrapResult> {
 
     const existing = Array.from(dedupeMap.values());
 
-    // Run one-time safe Firestore deletion for demo docs, Beige Hoodie, and duplicates
+    // Run one-time safe Firestore deletion for demo docs, removed products, and duplicates
     if (!cleanupDone && !clothingSeedAttempted) {
       clothingSeedAttempted = true;
       for (const id of removableIds) {
@@ -524,56 +506,6 @@ export async function fetchCatalogBootstrap(): Promise<CatalogBootstrapResult> {
         }
       }
       await markDemoCleared();
-    }
-
-    // Ensure Esmara sweater (বিসমিল্লাহ স্টোর) stays intact with its Cloudinary URL
-    const matchingSweater = existing.find((item) =>
-      isEsmaraSweaterRecord(item.name, item.imageUrl),
-    );
-    if (matchingSweater) {
-      const patch: Record<string, string> = {};
-      if (
-        matchingSweater.sellerName === 'Oriyelle.com স্টুডিও' ||
-        matchingSweater.shopName === 'Oriyelle.com স্টুডিও'
-      ) {
-        matchingSweater.sellerName = 'বিসমিল্লাহ স্টোর';
-        matchingSweater.shopName = 'বিসমিল্লাহ স্টোর';
-        patch.sellerName = 'বিসমিল্লাহ স্টোর';
-        patch.shopName = 'বিসমিল্লাহ স্টোর';
-      }
-      if (matchingSweater.imageUrl === LEGACY_WOMENS_SWEATER_LOCAL_IMAGE) {
-        matchingSweater.imageUrl = USER_UPLOADED_WOMENS_SWEATER.imageUrl;
-        patch.imageUrl = USER_UPLOADED_WOMENS_SWEATER.imageUrl;
-      }
-      if (Object.keys(patch).length > 0) {
-        try {
-          await updateDoc(
-            doc(db, CLOTHING_COLLECTION, matchingSweater.id),
-            patch,
-          );
-        } catch {
-          // Keep updated fields in memory even if write fails
-        }
-      }
-    } else if (!womensWinterGenjiSeeded) {
-      try {
-        const docRef = await addDoc(clothingRef, USER_UPLOADED_WOMENS_SWEATER);
-        existing.push({id: docRef.id, ...USER_UPLOADED_WOMENS_SWEATER});
-        await setDoc(
-          doc(db, CLOTHING_COLLECTION, CATALOG_META_DOC_ID),
-          {
-            __isMetaConfig: true,
-            seededWomensWinterGenjiV1: true,
-            updatedAt: new Date().toISOString(),
-          },
-          {merge: true},
-        );
-      } catch {
-        existing.push({
-          id: 'user-womens-winter-genji-esmara',
-          ...USER_UPLOADED_WOMENS_SWEATER,
-        });
-      }
     }
 
     return {
@@ -595,8 +527,8 @@ export async function fetchClothingWithAutoSeed(): Promise<ClothingItem[]> {
 }
 
 /**
- * Deletes demo clothing products, the removed Beige Hoodie, and duplicate posts
- * while keeping Esmara and every real merchant upload safely untouched in Firestore.
+ * Deletes demo clothing products, removed sample items, and duplicate posts
+ * while keeping every real merchant upload safely untouched in Firestore.
  */
 export async function clearDemoProductsInFirestore(): Promise<{
   deletedClothing: number;

@@ -3532,11 +3532,14 @@ export async function cancelOrderItemAdmin(
 
 const CUSTOMER_FEEDBACK_COLLECTION = 'customer_feedback';
 const ALLOWED_FEEDBACK_TOPICS = new Set([
+  'shoes',
+  'cosmetics',
+  'bags_accessories',
+  'home_living',
+  'gadgets',
   'tailoring',
-  'salon',
   'groceries',
   'home_repair',
-  'shoe_laundry',
 ]);
 
 export interface SiteFeedbackRecord {
@@ -3620,4 +3623,255 @@ export async function listSiteFeedbackAdmin(): Promise<SiteFeedbackRecord[]> {
       (a, b) =>
         (Date.parse(b.submittedAt) || 0) - (Date.parse(a.submittedAt) || 0),
     );
+}
+
+// =========================================================================
+// Custom Photo Order Requests ("Request for an order")
+// =========================================================================
+const ORDER_REQUESTS_COLLECTION = 'order_requests';
+
+export type CustomOrderRequestStatusServer =
+  | 'Pending Review'
+  | 'Price Quoted'
+  | 'Confirmed'
+  | 'Sourcing'
+  | 'Delivered'
+  | 'Cancelled';
+
+const VALID_CUSTOM_ORDER_REQUEST_STATUSES = new Set<CustomOrderRequestStatusServer>([
+  'Pending Review',
+  'Price Quoted',
+  'Confirmed',
+  'Sourcing',
+  'Delivered',
+  'Cancelled',
+]);
+
+export interface CustomOrderRequestRecord {
+  id: string;
+  requestNumber: string;
+  imageUrl: string;
+  customerName: string;
+  phoneNumber: string;
+  fullAddress: string;
+  deliveryArea: string;
+  estimatedDeliveryCharge: number;
+  note?: string;
+  quotedPrice?: number | null;
+  adminNote?: string;
+  status: CustomOrderRequestStatusServer;
+  createdAt: string;
+  updatedAt: string;
+}
+
+function sanitizeCustomOrderPhotoUrl(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    if (
+      parsed.protocol === 'https:' &&
+      (parsed.hostname === 'res.cloudinary.com' ||
+        parsed.hostname.endsWith('.cloudinary.com'))
+    ) {
+      return parsed.toString();
+    }
+  } catch {
+    return '';
+  }
+  return '';
+}
+
+function mapCustomOrderRequestDoc(
+  id: string,
+  data: Record<string, unknown>,
+): CustomOrderRequestRecord {
+  const rawStatus =
+    typeof data.status === 'string' ? data.status.trim() : 'Pending Review';
+  const status: CustomOrderRequestStatusServer =
+    VALID_CUSTOM_ORDER_REQUEST_STATUSES.has(
+      rawStatus as CustomOrderRequestStatusServer,
+    )
+      ? (rawStatus as CustomOrderRequestStatusServer)
+      : 'Pending Review';
+  return {
+    id,
+    requestNumber:
+      typeof data.requestNumber === 'string' && data.requestNumber.trim()
+        ? data.requestNumber.trim()
+        : `REQ-${id.slice(0, 6).toUpperCase()}`,
+    imageUrl: typeof data.imageUrl === 'string' ? data.imageUrl : '',
+    customerName:
+      typeof data.customerName === 'string' ? data.customerName : '',
+    phoneNumber:
+      typeof data.phoneNumber === 'string' ? data.phoneNumber : '',
+    fullAddress:
+      typeof data.fullAddress === 'string' ? data.fullAddress : '',
+    deliveryArea:
+      typeof data.deliveryArea === 'string' ? data.deliveryArea : '',
+    estimatedDeliveryCharge:
+      typeof data.estimatedDeliveryCharge === 'number' &&
+      Number.isFinite(data.estimatedDeliveryCharge)
+        ? Math.max(0, Math.round(data.estimatedDeliveryCharge))
+        : DEFAULT_FALLBACK_DELIVERY_CHARGE,
+    ...(typeof data.note === 'string' && data.note.trim()
+      ? {note: data.note.trim()}
+      : {}),
+    ...(typeof data.quotedPrice === 'number' && Number.isFinite(data.quotedPrice)
+      ? {quotedPrice: Math.max(0, Math.round(data.quotedPrice))}
+      : {quotedPrice: null}),
+    ...(typeof data.adminNote === 'string' && data.adminNote.trim()
+      ? {adminNote: data.adminNote.trim()}
+      : {}),
+    status,
+    createdAt:
+      typeof data.createdAt === 'string'
+        ? data.createdAt
+        : new Date(0).toISOString(),
+    updatedAt:
+      typeof data.updatedAt === 'string'
+        ? data.updatedAt
+        : typeof data.createdAt === 'string'
+          ? data.createdAt
+          : new Date(0).toISOString(),
+  };
+}
+
+export async function createCustomOrderRequestServer(input: {
+  imageUrl?: unknown;
+  customerName?: unknown;
+  phoneNumber?: unknown;
+  fullAddress?: unknown;
+  note?: unknown;
+}): Promise<CustomOrderRequestRecord> {
+  const imageUrl = sanitizeCustomOrderPhotoUrl(input.imageUrl);
+  if (!imageUrl) {
+    throw new Error('পণ্যের একটি স্পষ্ট ছবি আপলোড করুন।');
+  }
+  const customerName =
+    typeof input.customerName === 'string'
+      ? input.customerName.trim().slice(0, 80)
+      : '';
+  if (customerName.length < 2) {
+    throw new Error('আপনার নাম লিখুন।');
+  }
+  const rawPhone =
+    typeof input.phoneNumber === 'string' ? input.phoneNumber.trim() : '';
+  const phoneNumber = normalizeBdPhone(rawPhone);
+  if (!/^01[3-9]\d{8}$/.test(phoneNumber)) {
+    throw new Error('সঠিক ১১ সংখ্যার বাংলাদেশি মোবাইল নম্বর দিন (01XXXXXXXXX)।');
+  }
+  const fullAddress =
+    typeof input.fullAddress === 'string'
+      ? input.fullAddress.trim().slice(0, 300)
+      : '';
+  if (fullAddress.length < 5) {
+    throw new Error('ডেলিভারির সম্পূর্ণ ঠিকানা লিখুন।');
+  }
+  const note =
+    typeof input.note === 'string' ? input.note.trim().slice(0, 500) : '';
+
+  const settings = await getMarketplaceSettings();
+  const matched = resolveDeliveryChargeByAddress({
+    address: fullAddress,
+    rules: settings.deliveryZones || [],
+    defaultCharge:
+      typeof settings.defaultDeliveryCharge === 'number'
+        ? settings.defaultDeliveryCharge
+        : DEFAULT_FALLBACK_DELIVERY_CHARGE,
+  });
+
+  const now = new Date().toISOString();
+  const requestNumber = `REQ-${Date.now().toString().slice(-6)}${Math.floor(
+    10 + Math.random() * 90,
+  )}`;
+  const deliveryArea = matched.matchedRule
+    ? matched.labelBn
+    : 'ডেলিভারি ঠিকানা অনুযায়ী';
+  const estimatedDeliveryCharge = matched.charge;
+
+  const payload: Record<string, unknown> = {
+    requestNumber,
+    imageUrl,
+    customerName,
+    phoneNumber,
+    fullAddress,
+    deliveryArea,
+    estimatedDeliveryCharge,
+    status: 'Pending Review',
+    quotedPrice: null,
+    createdAt: now,
+    updatedAt: now,
+    ...(note ? {note} : {}),
+  };
+
+  const docRef = await addDoc(collection(db, ORDER_REQUESTS_COLLECTION), payload);
+  return mapCustomOrderRequestDoc(docRef.id, payload);
+}
+
+export async function listCustomOrderRequestsAdmin(): Promise<
+  CustomOrderRequestRecord[]
+> {
+  const snap = await getDocsFromServer(
+    query(collection(db, ORDER_REQUESTS_COLLECTION), limit(250)),
+  );
+  return snap.docs
+    .map((d) =>
+      mapCustomOrderRequestDoc(d.id, d.data() as Record<string, unknown>),
+    )
+    .sort(
+      (a, b) =>
+        (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0),
+    );
+}
+
+export async function updateCustomOrderRequestAdmin(
+  requestId: string,
+  patch: {
+    status?: unknown;
+    quotedPrice?: unknown;
+    adminNote?: unknown;
+  },
+): Promise<CustomOrderRequestRecord> {
+  const cleanId = requestId.trim();
+  if (!cleanId) {
+    throw new Error('Request ID পাওয়া যায়নি।');
+  }
+  const ref = doc(db, ORDER_REQUESTS_COLLECTION, cleanId);
+  const existingSnap = await getDocFromServer(ref);
+  if (!existingSnap.exists()) {
+    throw new Error('অর্ডার রিকোয়েস্টটি পাওয়া যায়নি।');
+  }
+  const existing = existingSnap.data() as Record<string, unknown>;
+  const updatePayload: Record<string, unknown> = {
+    updatedAt: new Date().toISOString(),
+  };
+
+  if (typeof patch.status === 'string') {
+    const candidate = patch.status.trim() as CustomOrderRequestStatusServer;
+    if (!VALID_CUSTOM_ORDER_REQUEST_STATUSES.has(candidate)) {
+      throw new Error('অকার্যকর স্ট্যাটাস।');
+    }
+    updatePayload.status = candidate;
+  }
+
+  if (patch.quotedPrice !== undefined) {
+    if (patch.quotedPrice === null || patch.quotedPrice === '') {
+      updatePayload.quotedPrice = null;
+    } else {
+      const parsedPrice = Number(patch.quotedPrice);
+      if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+        throw new Error('সঠিক পণ্যের দাম দিন।');
+      }
+      updatePayload.quotedPrice = Math.round(parsedPrice);
+    }
+  }
+
+  if (typeof patch.adminNote === 'string') {
+    updatePayload.adminNote = patch.adminNote.trim().slice(0, 400);
+  }
+
+  await updateDoc(ref, updatePayload);
+  return mapCustomOrderRequestDoc(cleanId, {...existing, ...updatePayload});
 }

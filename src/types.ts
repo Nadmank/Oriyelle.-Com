@@ -703,20 +703,53 @@ export interface CustomerFeedbackOption {
 }
 
 export const CUSTOMER_FEEDBACK_OPTIONS: CustomerFeedbackOption[] = [
+  {id: 'shoes', labelBn: 'জুতা ও স্যান্ডেল', labelEn: 'Shoes'},
+  {id: 'cosmetics', labelBn: 'কসমেটিক্স ও স্কিনকেয়ার', labelEn: 'Cosmetics'},
+  {id: 'bags_accessories', labelBn: 'ব্যাগ ও অ্যাক্সেসরিজ', labelEn: 'Bags & Accessories'},
+  {id: 'home_living', labelBn: 'ঘরের প্রয়োজনীয় পণ্য', labelEn: 'Home & Living'},
+  {id: 'gadgets', labelBn: 'ইলেকট্রনিক্স ও গ্যাজেট', labelEn: 'Gadgets'},
   {id: 'tailoring', labelBn: 'টেইলারিং', labelEn: 'Tailoring'},
-  {id: 'salon', labelBn: 'সেলুন বুকিং', labelEn: 'Salon'},
   {id: 'groceries', labelBn: 'নিত্যপ্রয়োজনীয় বাজার', labelEn: 'Groceries'},
   {
     id: 'home_repair',
     labelBn: 'প্লাম্বার ও ইলেকট্রিশিয়ান',
     labelEn: 'Home Repair',
   },
-  {
-    id: 'shoe_laundry',
-    labelBn: 'জুতা পালিশ ও লন্ড্রি',
-    labelEn: 'Shoe & Laundry',
-  },
 ];
+
+export type CustomOrderRequestStatus =
+  | 'Pending Review'
+  | 'Price Quoted'
+  | 'Confirmed'
+  | 'Sourcing'
+  | 'Delivered'
+  | 'Cancelled';
+
+export const CUSTOM_ORDER_REQUEST_STATUSES: CustomOrderRequestStatus[] = [
+  'Pending Review',
+  'Price Quoted',
+  'Confirmed',
+  'Sourcing',
+  'Delivered',
+  'Cancelled',
+];
+
+export interface CustomOrderRequest {
+  id: string;
+  requestNumber: string;
+  imageUrl: string;
+  customerName: string;
+  phoneNumber: string;
+  fullAddress: string;
+  deliveryArea: string;
+  estimatedDeliveryCharge: number;
+  note?: string;
+  quotedPrice?: number | null;
+  adminNote?: string;
+  status: CustomOrderRequestStatus;
+  createdAt: string;
+  updatedAt: string;
+}
 
 export interface SiteFeedback {
   id: string;

@@ -6,6 +6,8 @@ import type {
   AdminOverviewData,
   ClothingItem,
   CustomCouponRecord,
+  CustomOrderRequest,
+  CustomOrderRequestStatus,
   DeliveryZoneConfig,
   InventoryLogRecord,
   MarketplaceSettings,
@@ -299,4 +301,32 @@ export async function adminSetPartnerMessageStatusApi(
     method: 'PATCH',
     body: JSON.stringify({status}),
   });
+}
+
+export async function adminFetchOrderRequestsApi(): Promise<
+  CustomOrderRequest[]
+> {
+  const res = await adminRequest<{requests: CustomOrderRequest[]}>(
+    '/api/admin/order-requests',
+    {method: 'GET'},
+  );
+  return res.requests;
+}
+
+export async function adminUpdateOrderRequestApi(
+  requestId: string,
+  patch: {
+    status?: CustomOrderRequestStatus;
+    quotedPrice?: number | null;
+    adminNote?: string;
+  },
+): Promise<CustomOrderRequest> {
+  const res = await adminRequest<{request: CustomOrderRequest}>(
+    `/api/admin/order-requests/${encodeURIComponent(requestId)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    },
+  );
+  return res.request;
 }

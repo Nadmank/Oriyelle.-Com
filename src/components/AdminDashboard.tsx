@@ -1,7 +1,10 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {
   BarChart3,
+  Bell,
+  BellRing,
   Boxes,
+  Camera,
   FileBarChart2,
   Languages,
   LayoutDashboard,
@@ -27,6 +30,7 @@ import type {
   ClothingAvailability,
   ClothingItem,
   CustomCouponRecord,
+  CustomOrderRequest,
   InventoryLogRecord,
   MarketplaceSettings,
   OfferSettings,
@@ -40,6 +44,7 @@ import {
   adminFetchCustomCouponsApi,
   adminFetchCustomersApi,
   adminFetchInventoryLogsApi,
+  adminFetchOrderRequestsApi,
   adminFetchOrdersApi,
   adminFetchOverviewApi,
   adminFetchProductsApi,
@@ -63,6 +68,7 @@ import {
 } from './admin/adminI18n';
 import {AdminOverviewPanel} from './admin/AdminOverviewPanel';
 import {AdminOrdersPanel} from './admin/AdminOrdersPanel';
+import {AdminRequestOrdersPanel} from './admin/AdminRequestOrdersPanel';
 import {AdminProductsPanel} from './admin/AdminProductsPanel';
 import {AdminMerchantsPanel} from './admin/AdminMerchantsPanel';
 import {AdminInventoryPanel} from './admin/AdminInventoryPanel';
@@ -71,7 +77,10 @@ import {AdminPromotionsPanel} from './admin/AdminPromotionsPanel';
 import {AdminFinancePanel} from './admin/AdminFinancePanel';
 import {AdminReportsPanel} from './admin/AdminReportsPanel';
 import {AdminSettingsPanel} from './admin/AdminSettingsPanel';
+import {AdminPWAInstallButton} from './admin/AdminPWAInstallButton';
 import {OfflineIndicator} from './OfflineIndicator';
+import {usePushNotifications} from '../hooks/usePushNotifications';
+import {PushAlertControlCard} from './PushAlertControlCard';
 
 interface AdminDashboardProps {
   clothing: ClothingItem[];
@@ -99,6 +108,7 @@ interface AdminDashboardProps {
 const NAV_ICONS: Record<AdminSectionId, React.ComponentType<{className?: string}>> = {
   overview: LayoutDashboard,
   orders: ShoppingBag,
+  requestOrders: Camera,
   products: Package,
   merchants: Store,
   inventory: Boxes,
@@ -112,8 +122,8 @@ const NAV_ICONS: Record<AdminSectionId, React.ComponentType<{className?: string}
 const MOBILE_PRIMARY_TABS: AdminSectionId[] = [
   'overview',
   'orders',
+  'requestOrders',
   'products',
-  'merchants',
 ];
 
 export function AdminDashboard({
@@ -139,6 +149,7 @@ export function AdminDashboard({
   // Server-sourced Admin data
   const [overview, setOverview] = useState<AdminOverviewData | null>(null);
   const [orders, setOrders] = useState<StoreOrder[]>([]);
+  const [orderRequests, setOrderRequests] = useState<CustomOrderRequest[]>([]);
   const [orderItems, setOrderItems] = useState<SellerOrderItem[]>([]);
   const [products, setProducts] = useState<ClothingItem[]>([]);
   const [sellers, setSellers] = useState<AdminSellerSummary[]>([]);
@@ -151,6 +162,10 @@ export function AdminDashboard({
 
   const [loading, setLoading] = useState(false);
   const [dataError, setDataError] = useState<string | null>(null);
+  const adminPush = usePushNotifications({
+    role: 'admin',
+    enabled: authenticated,
+  });
 
   const toggleLang = () => {
     setLang((prev) => {
@@ -177,6 +192,7 @@ export function AdminDashboard({
           auditRes,
           settingsRes,
           feedbackRes,
+          orderRequestsRes,
         ] = await Promise.all([
           adminFetchOverviewApi(range),
           adminFetchOrdersApi(),
@@ -189,6 +205,7 @@ export function AdminDashboard({
           adminFetchAuditLogsApi(),
           adminFetchSettingsApi(),
           adminFetchSiteFeedbackApi(),
+          adminFetchOrderRequestsApi().catch(() => [] as CustomOrderRequest[]),
         ]);
         setOverview(overviewRes);
         setOrders(ordersRes);
@@ -201,6 +218,7 @@ export function AdminDashboard({
         setAuditLogs(auditRes);
         setSettings(settingsRes);
         setFeedback(feedbackRes);
+        setOrderRequests(orderRequestsRes);
       } catch (err) {
         const e = err as Error & {status?: number};
         if (e.status === 401) {
@@ -272,6 +290,9 @@ export function AdminDashboard({
   };
 
   const badgeCount = (id: AdminSectionId): number => {
+    if (id === 'requestOrders') {
+      return orderRequests.filter((r) => r.status === 'Pending Review').length;
+    }
     if (!overview) return 0;
     if (id === 'orders') return overview.kpis.pendingOrders;
     if (id === 'products') return overview.kpis.pendingProductApprovals;
@@ -351,6 +372,8 @@ export function AdminDashboard({
             </button>
           </form>
 
+          <AdminPWAInstallButton lang={lang} />
+
           <p className="text-[11px] text-slate-400 text-center">
             {t(
               lang,
@@ -415,7 +438,8 @@ export function AdminDashboard({
           })}
         </nav>
 
-        <div className="p-3 border-t border-slate-200 shrink-0">
+        <div className="p-3 border-t border-slate-200 space-y-2 shrink-0">
+          <AdminPWAInstallButton lang={lang} compact />
           <button
             type="button"
             onClick={() => void handleLogout()}
@@ -481,7 +505,8 @@ export function AdminDashboard({
                 );
               })}
             </nav>
-            <div className="p-3 border-t border-slate-200">
+            <div className="p-3 border-t border-slate-200 space-y-2">
+              <AdminPWAInstallButton lang={lang} compact />
               <button
                 type="button"
                 onClick={() => void handleLogout()}
@@ -534,6 +559,26 @@ export function AdminDashboard({
             )}
             <button
               type="button"
+              onClick={() => selectSection('settings')}
+              title={
+                adminPush.subscribed
+                  ? t(lang, 'ফোন নোটিফিকেশন চালু আছে', 'Phone alerts active')
+                  : t(lang, 'ফোন নোটিফিকেশন চালু করুন', 'Enable phone alerts')
+              }
+              className={`p-1.5 rounded-md border cursor-pointer ${
+                adminPush.subscribed
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                  : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
+              }`}
+            >
+              {adminPush.subscribed ? (
+                <BellRing className="w-3.5 h-3.5" />
+              ) : (
+                <Bell className="w-3.5 h-3.5" />
+              )}
+            </button>
+            <button
+              type="button"
               onClick={() => void loadAllAdminData(dateRange)}
               title={t(lang, 'রিফ্রেশ', 'Refresh')}
               className="p-1.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 cursor-pointer"
@@ -559,14 +604,35 @@ export function AdminDashboard({
           )}
 
           {activeSection === 'overview' && (
-            <AdminOverviewPanel
-              lang={lang}
-              data={overview}
-              loading={loading}
-              error={dataError}
-              onRetry={() => void loadAllAdminData(dateRange)}
-              onNavigate={selectSection}
-            />
+            <div className="space-y-4">
+              {!adminPush.subscribed &&
+                (adminPush.supported || adminPush.needsIosInstall) &&
+                adminPush.permission !== 'denied' && (
+                  <PushAlertControlCard
+                    lang={lang}
+                    role="admin"
+                    variant="compact"
+                    supported={adminPush.supported}
+                    permission={adminPush.permission}
+                    subscribed={adminPush.subscribed}
+                    busy={adminPush.busy}
+                    error={adminPush.error}
+                    notice={adminPush.notice}
+                    needsIosInstall={adminPush.needsIosInstall}
+                    onEnable={adminPush.enablePush}
+                    onDisable={adminPush.disablePush}
+                    onSendTest={adminPush.sendTestPush}
+                  />
+                )}
+              <AdminOverviewPanel
+                lang={lang}
+                data={overview}
+                loading={loading}
+                error={dataError}
+                onRetry={() => void loadAllAdminData(dateRange)}
+                onNavigate={selectSection}
+              />
+            </div>
           )}
 
           {activeSection === 'orders' && (
@@ -575,6 +641,15 @@ export function AdminDashboard({
               orders={orders}
               loading={loading}
               onOrdersChanged={() => refreshAfterMutation(false)}
+            />
+          )}
+
+          {activeSection === 'requestOrders' && (
+            <AdminRequestOrdersPanel
+              lang={lang}
+              requests={orderRequests}
+              loading={loading}
+              onChanged={() => refreshAfterMutation(false)}
             />
           )}
 
@@ -655,6 +730,22 @@ export function AdminDashboard({
               onSettingsChanged={() => refreshAfterMutation(false)}
               onOfferSettingsChanged={onOfferSettingsChanged}
               onSellerLocationsChanged={onSellerLocationsChanged}
+              pushControl={
+                <PushAlertControlCard
+                  lang={lang}
+                  role="admin"
+                  supported={adminPush.supported}
+                  permission={adminPush.permission}
+                  subscribed={adminPush.subscribed}
+                  busy={adminPush.busy}
+                  error={adminPush.error}
+                  notice={adminPush.notice}
+                  needsIosInstall={adminPush.needsIosInstall}
+                  onEnable={adminPush.enablePush}
+                  onDisable={adminPush.disablePush}
+                  onSendTest={adminPush.sendTestPush}
+                />
+              }
             />
           )}
         </main>

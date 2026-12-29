@@ -14,6 +14,7 @@ import {
   checkRateLimit,
   clearAdminSessionCookie,
   clearSellerSessionCookie,
+  createCustomOrderRequestServer,
   createMarketplaceOrdersServer,
   createSellerProductServer,
   createSiteFeedbackServer,
@@ -24,6 +25,7 @@ import {
   getSellerProfileById,
   listAllOrderItemsAdmin,
   listAllSellersAdmin,
+  listCustomOrderRequestsAdmin,
   listPublicMerchants,
   listSellerOrderItems,
   listSellerProducts,
@@ -38,6 +40,7 @@ import {
   setAdminSessionCookie,
   setSellerSessionCookie,
   toEnglishDigits,
+  updateCustomOrderRequestAdmin,
   updateMarketplaceSettings,
   updateSellerOrderItemStatus,
   updateSellerProductServer,
@@ -100,6 +103,15 @@ import {
   updateMerchantApprovalAdmin,
   type AdminDateRange,
 } from './server/adminService.ts';
+import {
+  dispatchWebPushServer,
+  getOrCreateVapidKeysServer,
+  getPushSubscriptionStatsServer,
+  removePushSubscriptionServer,
+  savePushSubscriptionServer,
+  validatePushSubscriptionInput,
+  type PushRole,
+} from './server/webPushService.ts';
 
 dotenv.config();
 
@@ -489,6 +501,58 @@ async function startServer() {
         }
       }
 
+      // Real-time background Web Push notifications to Admin + affected Merchants
+      if (created.length > 0) {
+        const totalValue = created.reduce(
+          (sum, ord) =>
+            sum + Math.max(0, Number((ord as Record<string, unknown>).totalAmount || 0)),
+          0,
+        );
+        const orderNums = created
+          .map((ord) => String((ord as Record<string, unknown>).orderNumber || ''))
+          .filter(Boolean)
+          .join(', ');
+        const custName = String(
+          (created[0] as Record<string, unknown>).customerName || 'Customer',
+        );
+
+        void dispatchWebPushServer({
+          role: 'admin',
+          payload: {
+            title: 'নতুন অর্ডার এসেছে!',
+            body: `অর্ডার ${orderNums || ''} · ৳${totalValue} · গ্রাহক: ${custName}`,
+            url: '/admin',
+            tag: `admin-order-${Date.now()}`,
+          },
+        }).catch(() => {});
+
+        const sellerMap = new Map<string, string>();
+        for (const ord of created) {
+          const items = Array.isArray((ord as Record<string, unknown>).items)
+            ? ((ord as Record<string, unknown>).items as Array<Record<string, unknown>>)
+            : [];
+          const ordNum = String((ord as Record<string, unknown>).orderNumber || '');
+          for (const it of items) {
+            const sId = typeof it.sellerId === 'string' ? it.sellerId.trim() : '';
+            if (sId && sId !== 'admin' && !sellerMap.has(sId)) {
+              sellerMap.set(sId, ordNum);
+            }
+          }
+        }
+        for (const [sId, ordNum] of sellerMap.entries()) {
+          void dispatchWebPushServer({
+            role: 'seller',
+            sellerId: sId,
+            payload: {
+              title: 'আপনার শপে নতুন অর্ডার!',
+              body: `অর্ডার ${ordNum} · দ্রুত প্যাকিংয়ের জন্য সেলার অ্যাপ খুলুন।`,
+              url: '/seller',
+              tag: `seller-order-${sId}-${ordNum}`,
+            },
+          }).catch(() => {});
+        }
+      }
+
       res.status(201).json({orders: created});
     } catch (err) {
       const message =
@@ -769,6 +833,15 @@ async function startServer() {
             : undefined,
       });
       setSellerSessionCookie(req, res, profile.sellerId);
+      void dispatchWebPushServer({
+        role: 'admin',
+        payload: {
+          title: 'নতুন মার্চেন্ট আবেদন!',
+          body: `${profile.shopName} (${profile.ownerName}) অনুমোদনের জন্য আবেদন করেছে।`,
+          url: '/admin',
+          tag: `admin-seller-${profile.sellerId}`,
+        },
+      }).catch(() => {});
       res.status(201).json({seller: profile});
     } catch (err) {
       const message =
@@ -983,6 +1056,15 @@ async function startServer() {
               ? req.body.specNoteEn
               : undefined,
         });
+        void dispatchWebPushServer({
+          role: 'admin',
+          payload: {
+            title: 'মার্চেন্ট নতুন পণ্য যোগ করেছে',
+            body: `${product.name} (${req.sellerProfile?.shopName || 'Merchant'}) · ৳${product.price}`,
+            url: '/admin',
+            tag: `admin-product-${product.id}`,
+          },
+        }).catch(() => {});
         res.status(201).json({product});
       } catch (err) {
         const message =
@@ -1383,6 +1465,18 @@ async function startServer() {
             console.error('Referral cancellation trigger error:', refErr);
           }
         }
+        if (order.phoneNumber) {
+          void dispatchWebPushServer({
+            role: 'customer',
+            customerPhone: String(order.phoneNumber),
+            payload: {
+              title: 'অর্ডার আপডেট — Oriyelle.com',
+              body: `অর্ডার #${order.orderNumber} এখন "${status}" ধাপে রয়েছে।`,
+              url: '/account?tab=orders',
+              tag: `order-status-${order.id}`,
+            },
+          }).catch(() => {});
+        }
         res.json({order});
       } catch (err) {
         if (err instanceof Error && err.message === 'NOT_FOUND') {
@@ -1508,6 +1602,25 @@ async function startServer() {
               ? req.body.stockReason
               : undefined,
         });
+        if (
+          product.sellerId &&
+          (req.body?.approvalStatus === 'approved' ||
+            req.body?.approvalStatus === 'rejected')
+        ) {
+          void dispatchWebPushServer({
+            role: 'seller',
+            sellerId: String(product.sellerId),
+            payload: {
+              title:
+                req.body.approvalStatus === 'approved'
+                  ? 'আপনার পণ্য অনুমোদিত হয়েছে!'
+                  : 'পণ্যের স্ট্যাটাস আপডেট হয়েছে',
+              body: `${product.name} — এখন ${req.body.approvalStatus === 'approved' ? 'স্টোরে লাইভ আছে' : 'রিভিউ করা হয়েছে'}।`,
+              url: '/seller',
+              tag: `seller-prod-${product.id}`,
+            },
+          }).catch(() => {});
+        }
         res.json({product});
       } catch (err) {
         if (err instanceof Error && err.message === 'NOT_FOUND') {
@@ -1611,6 +1724,19 @@ async function startServer() {
           approvalStatus: raw,
           note: typeof req.body?.note === 'string' ? req.body.note : undefined,
         });
+        void dispatchWebPushServer({
+          role: 'seller',
+          sellerId: req.params.id,
+          payload: {
+            title:
+              raw === 'approved'
+                ? 'অভিনন্দন! আপনার শপ অনুমোদিত হয়েছে'
+                : 'মার্চেন্ট আবেদন আপডেট',
+            body: `${seller.shopName} — স্ট্যাটাস: ${raw}`,
+            url: '/seller',
+            tag: `seller-approval-${req.params.id}`,
+          },
+        }).catch(() => {});
         res.json({seller});
       } catch (err) {
         if (err instanceof Error && err.message === 'NOT_FOUND') {
@@ -2083,6 +2209,17 @@ async function startServer() {
         note: req.body?.note,
         name: req.body?.name,
       });
+      void dispatchWebPushServer({
+        role: 'admin',
+        payload: {
+          title: 'নতুন কাস্টমার মতামত এসেছে',
+          body: feedback.note
+            ? feedback.note.slice(0, 100)
+            : `${feedback.topics.length} টি বিষয়ে ভোট এসেছে।`,
+          url: '/admin',
+          tag: `admin-feedback-${feedback.id}`,
+        },
+      }).catch(() => {});
       res.status(201).json({feedback});
     } catch (err) {
       const message =
@@ -2100,6 +2237,306 @@ async function startServer() {
       res.status(500).json({error: 'মতামত লোড করা যায়নি।'});
     }
   });
+
+  // =========================================================================
+  // Custom Photo Order Requests ("Request for an order")
+  // =========================================================================
+  app.post('/api/order-requests', requireCsrf, async (req, res) => {
+    const ip = getClientIp(req);
+    if (!checkRateLimit(`order-request:${ip}`, 15, 10 * 60 * 1000)) {
+      res.status(429).json({
+        error: 'অনেকবার রিকোয়েস্ট পাঠানো হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।',
+      });
+      return;
+    }
+    try {
+      const request = await createCustomOrderRequestServer({
+        imageUrl: req.body?.imageUrl,
+        customerName: req.body?.customerName,
+        phoneNumber: req.body?.phoneNumber,
+        fullAddress: req.body?.fullAddress,
+        note: req.body?.note,
+      });
+      void dispatchWebPushServer({
+        role: 'admin',
+        payload: {
+          title: 'নতুন ছবিসহ রিকোয়েস্ট অর্ডার!',
+          body: `${request.requestNumber} · গ্রাহক: ${request.customerName} (${request.phoneNumber})`,
+          url: '/admin',
+          tag: `admin-req-${request.id}`,
+        },
+      }).catch(() => {});
+      res.status(201).json({request});
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : 'অর্ডার রিকোয়েস্ট জমা দেওয়া যায়নি।';
+      res.status(400).json({error: message});
+    }
+  });
+
+  app.get('/api/admin/order-requests', requireAdminAuth, async (_req, res) => {
+    try {
+      const requests = await listCustomOrderRequestsAdmin();
+      res.json({requests});
+    } catch (err) {
+      console.error('Admin order requests list error:', err);
+      res.status(500).json({error: 'রিকোয়েস্ট অর্ডার লোড করা যায়নি।'});
+    }
+  });
+
+  app.patch(
+    '/api/admin/order-requests/:id',
+    requireCsrf,
+    requireAdminAuth,
+    async (req, res) => {
+      try {
+        const request = await updateCustomOrderRequestAdmin(
+          String(req.params.id || ''),
+          {
+            status: req.body?.status,
+            quotedPrice: req.body?.quotedPrice,
+            adminNote: req.body?.adminNote,
+          },
+        );
+        res.json({request});
+      } catch (err) {
+        const message =
+          err instanceof Error
+            ? err.message
+            : 'অর্ডার রিকোয়েস্ট আপডেট করা যায়নি।';
+        res.status(400).json({error: message});
+      }
+    },
+  );
+
+  // =========================================================================
+  // Web Push Notification Subscription & Dispatch Routes
+  // =========================================================================
+  app.get('/api/push/public-key', async (_req, res) => {
+    try {
+      const keys = await getOrCreateVapidKeysServer();
+      res.json({publicKey: keys.publicKey});
+    } catch (err) {
+      console.error('Push VAPID public key error:', err);
+      res.status(500).json({error: 'পুশ নোটিফিকেশন কী লোড করা যায়নি।'});
+    }
+  });
+
+  app.post('/api/push/subscribe', requireCsrf, async (req, res) => {
+    try {
+      const rawRole = String(req.body?.role || 'customer').trim();
+      const role: PushRole =
+        rawRole === 'admin' || rawRole === 'seller' ? rawRole : 'customer';
+
+      let sellerId: string | undefined;
+      let customerId: string | undefined;
+      let customerPhone: string | undefined;
+
+      if (role === 'admin') {
+        if (!readAdminSession(req)) {
+          res.status(401).json({error: 'অ্যাডমিন লগইন প্রয়োজন।'});
+          return;
+        }
+      } else if (role === 'seller') {
+        const sellerSess = readSellerSession(req);
+        if (!sellerSess?.sellerId) {
+          res.status(401).json({error: 'মার্চেন্ট লগইন প্রয়োজন।'});
+          return;
+        }
+        sellerId = sellerSess.sellerId;
+      } else {
+        const custSess = readCustomerSession(req);
+        if (custSess?.customerId) {
+          const prof = await getCustomerProfileById(custSess.customerId).catch(
+            () => null,
+          );
+          if (prof) {
+            customerId = prof.customerId;
+            customerPhone = prof.phone;
+          }
+        }
+      }
+
+      const sub = validatePushSubscriptionInput(req.body?.subscription);
+      const saved = await savePushSubscriptionServer({
+        role,
+        subscription: sub,
+        sellerId,
+        customerId,
+        customerPhone,
+        userAgent: String(req.headers['user-agent'] || ''),
+      });
+      res.status(201).json({subscribed: true, id: saved.id, role: saved.role});
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'নোটিফিকেশন চালু করা যায়নি।';
+      res.status(400).json({error: message});
+    }
+  });
+
+  app.post('/api/push/unsubscribe', requireCsrf, async (req, res) => {
+    try {
+      const rawRole = String(req.body?.role || 'customer').trim();
+      const role: PushRole =
+        rawRole === 'admin' || rawRole === 'seller' ? rawRole : 'customer';
+      const endpoint = String(req.body?.endpoint || '').trim();
+      if (role === 'admin' && !readAdminSession(req)) {
+        res.status(401).json({error: 'অ্যাডমিন লগইন প্রয়োজন।'});
+        return;
+      }
+      if (role === 'seller' && !readSellerSession(req)?.sellerId) {
+        res.status(401).json({error: 'মার্চেন্ট লগইন প্রয়োজন।'});
+        return;
+      }
+      await removePushSubscriptionServer(role, endpoint);
+      res.json({unsubscribed: true});
+    } catch {
+      res.status(400).json({error: 'আনসাবস্ক্রাইব করা যায়নি।'});
+    }
+  });
+
+  app.post('/api/push/test', requireCsrf, async (req, res) => {
+    try {
+      const rawRole = String(req.body?.role || 'customer').trim();
+      const role: PushRole =
+        rawRole === 'admin' || rawRole === 'seller' ? rawRole : 'customer';
+
+      if (role === 'admin') {
+        if (!readAdminSession(req)) {
+          res.status(401).json({error: 'অ্যাডমিন লগইন প্রয়োজন।'});
+          return;
+        }
+        const stats = await dispatchWebPushServer({
+          role: 'admin',
+          payload: {
+            title: 'Oriyelle Admin টেস্ট অ্যালার্ট',
+            body: 'অভিনন্দন! নতুন অর্ডার বা রিকোয়েস্ট এলে ঠিক এভাবেই ফোনে নোটিফিকেশন আসবে।',
+            url: '/admin',
+            tag: `test-admin-${Date.now()}`,
+          },
+        });
+        res.json(stats);
+        return;
+      }
+
+      if (role === 'seller') {
+        const sess = readSellerSession(req);
+        if (!sess?.sellerId) {
+          res.status(401).json({error: 'মার্চেন্ট লগইন প্রয়োজন।'});
+          return;
+        }
+        const stats = await dispatchWebPushServer({
+          role: 'seller',
+          sellerId: sess.sellerId,
+          payload: {
+            title: 'Oriyelle Merchant টেস্ট অ্যালার্ট',
+            body: 'দারুণ! আপনার শপে নতুন অর্ডার এলে ঠিক এভাবেই ফোনে নোটিফিকেশন আসবে।',
+            url: '/seller',
+            tag: `test-seller-${Date.now()}`,
+          },
+        });
+        res.json(stats);
+        return;
+      }
+
+      const custSess = readCustomerSession(req);
+      const stats = await dispatchWebPushServer({
+        role: 'customer',
+        ...(custSess?.customerId
+          ? {
+              customerPhone: (
+                await getCustomerProfileById(custSess.customerId).catch(
+                  () => null,
+                )
+              )?.phone,
+            }
+          : {}),
+        payload: {
+          title: 'Oriyelle.com নোটিফিকেশন চালু আছে',
+          body: 'নতুন কালেকশন, অফার ও অর্ডার আপডেট সাথে সাথেই ফোনে পাবেন।',
+          url: '/',
+          tag: `test-customer-${Date.now()}`,
+        },
+      });
+      res.json(stats);
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'টেস্ট নোটিফিকেশন পাঠানো যায়নি।';
+      res.status(500).json({error: message});
+    }
+  });
+
+  app.get('/api/admin/push/stats', requireAdminAuth, async (_req, res) => {
+    try {
+      const stats = await getPushSubscriptionStatsServer();
+      res.json(stats);
+    } catch {
+      res.status(500).json({error: 'পুশ সাবস্ক্রিপশন তথ্য লোড করা যায়নি।'});
+    }
+  });
+
+  app.post(
+    '/api/admin/push/broadcast',
+    requireCsrf,
+    requireAdminAuth,
+    async (req, res) => {
+      try {
+        const title =
+          typeof req.body?.title === 'string'
+            ? req.body.title.trim().slice(0, 80)
+            : '';
+        const body =
+          typeof req.body?.body === 'string'
+            ? req.body.body.trim().slice(0, 240)
+            : '';
+        const url =
+          typeof req.body?.url === 'string' && req.body.url.trim().startsWith('/')
+            ? req.body.url.trim().slice(0, 120)
+            : '/';
+        const target =
+          req.body?.target === 'seller' || req.body?.target === 'all'
+            ? req.body.target
+            : 'customer';
+
+        if (!title || !body) {
+          res.status(400).json({error: 'শিরোনাম এবং বার্তা লিখুন।'});
+          return;
+        }
+
+        const results = {sent: 0, failed: 0, total: 0};
+        if (target === 'customer' || target === 'all') {
+          const cRes = await dispatchWebPushServer({
+            role: 'customer',
+            payload: {title, body, url, tag: `broadcast-c-${Date.now()}`},
+          });
+          results.sent += cRes.sent;
+          results.failed += cRes.failed;
+          results.total += cRes.total;
+        }
+        if (target === 'seller' || target === 'all') {
+          const sRes = await dispatchWebPushServer({
+            role: 'seller',
+            payload: {
+              title,
+              body,
+              url: target === 'seller' ? '/seller' : url,
+              tag: `broadcast-s-${Date.now()}`,
+            },
+          });
+          results.sent += sRes.sent;
+          results.failed += sRes.failed;
+          results.total += sRes.total;
+        }
+        res.json(results);
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : 'ব্রডকাস্ট পাঠানো যায়নি।';
+        res.status(400).json({error: message});
+      }
+    },
+  );
 
   // Explicit JSON 404 for unknown API endpoints
   app.all('/api/*', (_req, res) => {

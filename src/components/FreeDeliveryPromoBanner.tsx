@@ -25,7 +25,7 @@ export function FreeDeliveryPromoBanner({
               <Gift className="w-3.5 h-3.5 shrink-0" strokeWidth={1.8} />
               <span>
                 {lang === 'bn'
-                  ? 'অরিয়েল রিওয়ার্ড প্রোগ্রাম'
+                  ? 'অরিয়েলে রিওয়ার্ড প্রোগ্রাম'
                   : 'ORIYELLE REWARDS'}
               </span>
             </p>
