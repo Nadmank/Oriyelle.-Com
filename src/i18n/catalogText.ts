@@ -252,16 +252,27 @@ export function localizeShopName(shopName: string, lang: Language): string {
   return SHOP_NAME_EN_MAP[trimmed] ?? applyPhraseReplacements(trimmed);
 }
 
+function normalizeDisplayTitle(text: string): string {
+  return text
+    .replace(/\b(Women|Men)'(\s)/gi, "$1's$2")
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
 export function localizeProductName(
   name: string,
   lang: Language,
   item?: Pick<ClothingItem, 'nameBn' | 'nameEn'>,
 ): string {
-  if (lang === 'en' && item?.nameEn?.trim()) return item.nameEn.trim();
+  if (lang === 'en' && item?.nameEn?.trim()) {
+    return normalizeDisplayTitle(item.nameEn.trim());
+  }
   if (lang === 'bn' && item?.nameBn?.trim()) return item.nameBn.trim();
   if (lang === 'bn') return name;
   const trimmed = name.trim();
-  return PRODUCT_NAME_EN_MAP[trimmed] ?? applyPhraseReplacements(trimmed);
+  return normalizeDisplayTitle(
+    PRODUCT_NAME_EN_MAP[trimmed] ?? applyPhraseReplacements(trimmed),
+  );
 }
 
 export function localizeProductDescription(

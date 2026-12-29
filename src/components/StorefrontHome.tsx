@@ -1,12 +1,18 @@
-import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {useEffect, useMemo, useRef, useState} from 'react';
 import {
+  ArrowRight,
   Check,
-  ChevronLeft,
-  ChevronRight,
+  CheckCircle2,
+  Facebook,
   Headphones,
+  Heart,
+  Lock,
+  Mail,
+  MessageCircle,
   RefreshCcw,
   ShieldCheck,
-  Star,
+  ShoppingBag,
+  Sparkles,
   Truck,
 } from 'lucide-react';
 import type {ClothingItem, ClothingOrderSelection} from '../types';
@@ -16,11 +22,16 @@ import {
   formatDiscountLabel,
   getDiscountPercent,
 } from '../utils/imageUtils';
+import {localizeProductName} from '../i18n/catalogText';
 import {
-  localizeProductName,
-  localizeSpecNote,
-} from '../i18n/catalogText';
+  OFFICIAL_FACEBOOK_URL,
+  ORDER_PHONE,
+  SUPPORT_EMAIL,
+} from '../config/storeConfig';
+import {useCart} from '../context/CartContext';
+import {useWishlist} from '../hooks/useWishlist';
 import {CatalogImage} from './CatalogImage';
+import {FreeDeliveryPromoBanner} from './FreeDeliveryPromoBanner';
 import {HomepageFeedbackSection} from './HomepageFeedbackSection';
 import {ScrollReveal} from './ScrollReveal';
 
@@ -30,12 +41,8 @@ import lookbookMens from '../assets/images/lookbook_mens_1798184276057.webp';
 import lookbookWomens from '../assets/images/lookbook_womens_1798184277505.webp';
 import lookbookWinterFabric from '../assets/images/lookbook_winter_fabric_1798184277643.webp';
 import catWinterImg from '../assets/images/product_winter_hoodie_1798067704347.webp';
-import catMenImg from '../assets/images/product_mens_fullsleeve_tshirt_1798067703824.webp';
-import catOrnaImg from '../assets/images/product_designer_cotton_orna_1798067705686.webp';
 import catFabricImg from '../assets/images/fabric_cotton_yardage_1796779648230.webp';
 import catThreePieceImg from '../assets/images/product_three_piece_emerald_1798046844902.webp';
-import catReadymadeImg from '../assets/images/clothing_modest_borka_orna_1796779649662.webp';
-import catKidsImg from '../assets/images/clothing_kids_cotton_set_1796779650052.webp';
 
 interface StorefrontHomeProps {
   clothing: ClothingItem[];
@@ -46,142 +53,85 @@ interface StorefrontHomeProps {
   onSelectCategory: (category: string) => void;
   onViewAll: () => void;
   onOpenProduct: (selection: ClothingOrderSelection) => void;
+  onOpenFreeDelivery?: () => void;
+  onOpenReferFriend?: () => void;
 }
 
-const CATEGORY_CARDS = [
-  {
-    id: 'winter',
-    value: 'শীতের পোশাক',
-    labelBn: 'শীতের পোশাক',
-    labelEn: 'Winter Collection',
-    subBn: 'জ্যাকেট, হুডি ও উষ্ণ ফ্লিস',
-    subEn: 'Jackets, hoodies & warm fleece',
-    seasonal: true,
-    image: catWinterImg,
-  },
+const EXPLORE_CATEGORY_CARDS = [
   {
     id: 'men',
     value: 'ছেলেদের পোশাক',
-    labelBn: 'ছেলেদের কালেকশন',
-    labelEn: "Men's Wear",
-    subBn: 'শার্ট, প্যান্ট ও ফুল হাতা টি-শার্ট',
-    subEn: 'Shirts, pants & full-sleeve tees',
-    seasonal: false,
-    image: catMenImg,
+    labelBn: 'ছেলেদের ফ্যাশন',
+    labelEn: "Men's Fashion",
+    subBn: 'শার্ট, টি-শার্ট ও প্রতিদিনের স্টাইল',
+    subEn: 'Everyday essentials & refined cuts',
+    image: lookbookMens,
+    objectPos: 'object-top',
   },
   {
-    id: 'orna',
+    id: 'women',
     value: 'মেয়েদের ওড়না',
-    labelBn: 'মেয়েদের ওড়না',
+    labelBn: 'মেয়েদের ফ্যাশন',
     labelEn: "Women's Fashion",
-    subBn: 'সুতি, জর্জেট ও ডিজাইনার ওড়না',
-    subEn: 'Cotton, georgette & designer',
-    seasonal: false,
-    image: catOrnaImg,
+    subBn: 'ওড়না, থ্রি-পিস ও এলিগ্যান্ট কালেকশন',
+    subEn: 'Graceful silhouettes & designer wear',
+    image: lookbookWomens,
+    objectPos: 'object-top',
+  },
+  {
+    id: 'winter',
+    value: 'শীতের পোশাক',
+    labelBn: 'শীতের কালেকশন',
+    labelEn: 'Winter Collection',
+    subBn: 'হুডি, জ্যাকেট ও আরামদায়ক ফ্লিস',
+    subEn: 'Warm layers for cooler days',
+    image: catWinterImg,
+    objectPos: 'object-center',
   },
   {
     id: 'fabric',
     value: 'থান/গজ কাপড়',
-    labelBn: 'গজ কাপড়',
-    labelEn: 'Yardage Fabrics',
-    subBn: 'মানসম্মত আনস্টিচড কাপড়',
-    subEn: 'Quality unstitched fabrics',
-    seasonal: false,
+    labelBn: 'ফ্যাব্রিক ও গজ কাপড়',
+    labelEn: 'Fabric & Yards',
+    subBn: 'মানসম্মত আনস্টিচড ও গজ কাপড়',
+    subEn: 'Quality unstitched yardage cloth',
     image: catFabricImg,
+    objectPos: 'object-center',
   },
 ] as const;
 
-const LOOKBOOK_SHOWCASE = [
-  {
-    id: 'look-men',
-    category: 'ছেলেদের পোশাক',
-    kickerBn: 'মেন্স এডিট',
-    kickerEn: "MEN'S EDIT",
-    titleBn: 'ছেলেদের কালেকশন',
-    titleEn: 'Tailored Everyday Wear',
-    image: lookbookMens,
-  },
-  {
-    id: 'look-women',
-    category: 'মেয়েদের ওড়না',
-    kickerBn: 'উইমেন্স এডিট',
-    kickerEn: "WOMEN'S EDIT",
-    titleBn: 'মেয়েদের ফ্যাশন ও ওড়না',
-    titleEn: "Women's Fashionable Wear",
-    image: lookbookWomens,
-  },
-  {
-    id: 'look-winter-fabric',
-    category: 'থান/গজ কাপড়',
-    kickerBn: 'শীত ও ফ্যাব্রিক',
-    kickerEn: 'WINTER & FABRICS',
-    titleBn: 'শীতের পোশাক ও গজ কাপড়',
-    titleEn: 'Knitwear & Yardage Cloth',
-    image: lookbookWinterFabric,
-  },
-  {
-    id: 'look-winter',
-    category: 'শীতের পোশাক',
-    kickerBn: 'উইন্টার কালেকশন',
-    kickerEn: 'WINTER COLLECTION',
-    titleBn: 'হুডি, জ্যাকেট ও ফ্লিস',
-    titleEn: 'Hoodies, Jackets & Fleece',
-    image: catWinterImg,
-  },
-  {
-    id: 'look-women-winter',
-    category: 'মেয়েদের শীতের গেঞ্জি',
-    kickerBn: 'মেয়েদের শীতের পোশাক',
-    kickerEn: "WOMEN'S WINTER",
-    titleBn: 'শীতের গেঞ্জি ও নিটওয়্যার',
-    titleEn: 'Warm Sweaters & Knits',
-    image:
-      'https://res.cloudinary.com/vgwrkect/image/upload/v1798192125/eqr2dz8paxnppfk2ue56.jpg',
-  },
-  {
-    id: 'look-womens-wear',
-    category: 'মেয়েদের পোশাক',
-    kickerBn: 'উইমেন্স ওয়্যার',
-    kickerEn: "WOMEN'S WEAR",
-    titleBn: 'থ্রি-পিস ও কুর্তি কালেকশন',
-    titleEn: 'Three-Piece & Kurtis',
-    image: catThreePieceImg,
-  },
-  {
-    id: 'look-readymade',
-    category: 'রেডিমেড (থ্রি-পিস, ওড়না, বোরকা)',
-    kickerBn: 'রেডিমেড',
-    kickerEn: 'READYMADE',
-    titleBn: 'থ্রি-পিস, ওড়না ও বোরকা',
-    titleEn: 'Three-Piece, Orna & Borka',
-    image: catReadymadeImg,
-  },
-  {
-    id: 'look-kids',
-    category: 'বাচ্চাদের পোশাক',
-    kickerBn: 'কিডস এডিট',
-    kickerEn: "KIDS' EDIT",
-    titleBn: 'বাচ্চাদের উৎসব ও ক্যাজুয়াল পোশাক',
-    titleEn: 'Festive & Everyday Cotton',
-    image: catKidsImg,
-  },
-] as const;
-
-interface ProductCardProps {
+interface HomeProductCardProps {
   item: ClothingItem;
   badgeText?: string;
-  badgeTone?: 'coral' | 'dark';
   lang: Language;
+  isWishlisted: boolean;
+  onToggleWishlist: (id: string) => void;
+  onAddToCart: (item: ClothingItem) => void;
   onOpenProduct: (selection: ClothingOrderSelection) => void;
+  variant?: 'default' | 'featured' | 'horizontal';
 }
 
-function ProductCard({
+function HomeProductCard({
   item,
   badgeText,
-  badgeTone = 'coral',
   lang,
+  isWishlisted,
+  onToggleWishlist,
+  onAddToCart,
   onOpenProduct,
-}: ProductCardProps) {
+  variant = 'default',
+}: HomeProductCardProps) {
+  const [justAdded, setJustAdded] = useState(false);
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+      }
+    };
+  }, []);
+
   const isAvailable = item.availability === 'Available';
   const isFabric = item.category === 'থান/গজ কাপড়';
   const defaultUnitPrice = isFabric ? Math.round(item.price * 2.5) : item.price;
@@ -193,10 +143,7 @@ function ProductCard({
       ? formatDiscountLabel(discountPercent, lang)
       : badgeText;
 
-  const badgeClass =
-    discountPercent > 0 || badgeTone === 'coral'
-      ? 'bg-[#E05248] text-white'
-      : 'bg-[#1C1E21] text-white';
+  const localizedName = localizeProductName(item.name, lang, item);
 
   const handleOpen = () => {
     onOpenProduct({
@@ -209,119 +156,181 @@ function ProductCard({
     });
   };
 
-  const localizedName = localizeProductName(item.name, lang, item);
-  const localizedSpecNote = localizeSpecNote(item.specNote, lang, item);
-  const specLine =
-    localizedSpecNote ||
-    (isFabric
-      ? `${lang === 'bn' ? 'বহর' : 'Width'}: ${
-          lang === 'bn' ? item.widthInfo || '৪৪ ইঞ্চি' : '44 in'
-        }`
-      : `${lang === 'bn' ? 'সাইজ' : 'Sizes'}: ${item.sizes.slice(0, 4).join(', ')}`);
+  const handleAdd = (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    if (!isAvailable) return;
+    onAddToCart(item);
+    setJustAdded(true);
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+    }
+    timerRef.current = window.setTimeout(() => {
+      setJustAdded(false);
+    }, 1500);
+  };
+
+  const handleWishlist = (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    onToggleWishlist(item.id);
+  };
+
+  const isHorizontal = variant === 'horizontal';
+  const isFeatured = variant === 'featured';
 
   return (
-    <article className="group flex flex-col bg-white">
-      {/* Sharp #F3F4F6 studio square image container */}
-      <button
-        type="button"
-        onClick={handleOpen}
-        className="relative aspect-square w-full bg-[#F3F4F6] overflow-hidden text-left block rounded-none"
+    <article
+      className={`group flex bg-white h-full ${
+        isHorizontal
+          ? 'flex-col lg:flex-row lg:items-stretch lg:border lg:border-[#EEEEEE] lg:p-3 lg:gap-5'
+          : 'flex-col'
+      }`}
+    >
+      {/* Image container */}
+      <div
+        className={`relative overflow-hidden bg-[#F8F8F8] shrink-0 ${
+          isHorizontal
+            ? 'aspect-[4/5] w-full lg:w-44 xl:w-48'
+            : isFeatured
+              ? 'aspect-[4/5] sm:aspect-[16/13] lg:aspect-auto lg:flex-1 lg:min-h-[420px] w-full'
+              : 'aspect-[4/5] w-full'
+        }`}
       >
-        <CatalogImage
-          src={item.imageUrl}
-          alt={localizedName}
-          fallbackTitle={localizedName}
-          className="w-full h-full object-cover card-img-zoom"
-        />
+        <button
+          type="button"
+          onClick={handleOpen}
+          aria-label={localizedName}
+          className="block w-full h-full text-left cursor-pointer"
+        >
+          <CatalogImage
+            src={item.imageUrl}
+            alt={localizedName}
+            fallbackTitle={localizedName}
+            className="w-full h-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-[1.04]"
+          />
+        </button>
+
         {displayBadgeText && (
           <span
-            className={`absolute top-2.5 left-2.5 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-none ${badgeClass}`}
+            className={`absolute top-2.5 left-2.5 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.08em] pointer-events-none ${
+              discountPercent > 0
+                ? 'bg-[#171717] text-white'
+                : 'bg-white/92 text-[#171717] border border-[#E5E5E5]'
+            }`}
           >
             {displayBadgeText}
           </span>
         )}
-      </button>
 
-      {/* Left-aligned Garderobe card metadata */}
-      <div className="pt-3 flex flex-col flex-1 gap-1.5">
-        <div className="flex-1 space-y-1">
-          <div
-            className="flex items-center gap-0.5 text-amber-400"
-            aria-label="5 out of 5 stars"
-          >
-            {[0, 1, 2, 3, 4].map((s) => (
-              <Star key={s} className="w-3 h-3 fill-current" />
-            ))}
-          </div>
+        <button
+          type="button"
+          onClick={handleWishlist}
+          aria-pressed={isWishlisted}
+          aria-label={
+            isWishlisted
+              ? lang === 'bn'
+                ? 'উইশলিস্ট থেকে সরান'
+                : 'Remove from wishlist'
+              : lang === 'bn'
+                ? 'উইশলিস্টে যোগ করুন'
+                : 'Add to wishlist'
+          }
+          className="absolute top-2 right-2 w-9 h-9 rounded-full bg-white/92 hover:bg-white border border-black/5 flex items-center justify-center transition-transform duration-200 active:scale-95 shadow-xs"
+        >
+          <Heart
+            className={`w-4 h-4 transition-colors ${
+              isWishlisted
+                ? 'fill-[#E05248] text-[#E05248]'
+                : 'text-[#222222] hover:text-[#E05248]'
+            }`}
+            strokeWidth={1.7}
+          />
+        </button>
+      </div>
 
+      {/* Product info & action */}
+      <div
+        className={`flex flex-col flex-1 ${
+          isHorizontal
+            ? 'pt-3 lg:pt-1 lg:justify-between gap-2.5'
+            : isFeatured
+              ? 'pt-4 gap-3'
+              : 'pt-3 gap-2.5'
+        }`}
+      >
+        <div className="space-y-1.5 flex-1">
           <button
             type="button"
             onClick={handleOpen}
-            className="text-left w-full"
+            className="text-left w-full cursor-pointer"
           >
-            <h3 className="text-[13px] sm:text-[15px] font-bold text-[#1A1A1A] leading-snug line-clamp-2 group-hover:text-[#E05248] transition-colors">
+            <h3
+              className={`font-medium text-[#222222] leading-snug line-clamp-2 group-hover:text-[#E05248] transition-colors ${
+                isFeatured
+                  ? 'font-display text-lg sm:text-xl font-semibold tracking-tight'
+                  : isHorizontal
+                    ? 'text-[13px] sm:text-[14px] lg:text-[15px]'
+                    : 'text-[13px] sm:text-[14px]'
+              }`}
+            >
               {localizedName}
             </h3>
           </button>
 
-          <p className="text-[11px] sm:text-xs text-[#6B7280] truncate">
-            {specLine}
-          </p>
-
-          {isAvailable &&
-            (item.limitedStock || item.sellerSponsoredFreeDelivery) && (
-              <p className="text-[10px] sm:text-[11px] font-semibold flex flex-wrap items-center gap-x-1.5">
-                {item.limitedStock && (
-                  <span className="text-[#B45309]">
-                    {lang === 'bn' ? 'লিমিটেড স্টক' : 'Limited Stock'}
-                  </span>
-                )}
-                {item.limitedStock && item.sellerSponsoredFreeDelivery && (
-                  <span className="text-[#D1D5DB]" aria-hidden="true">
-                    ·
-                  </span>
-                )}
-                {item.sellerSponsoredFreeDelivery && (
-                  <span className="text-[#059669]">
-                    {lang === 'bn'
-                      ? 'ফ্রি ডেলিভারি'
-                      : 'Free Delivery'}
-                  </span>
-                )}
-              </p>
-            )}
-
-          <p className="font-mono text-sm sm:text-[15px] font-semibold text-[#1A1A1A] tabular-nums pt-0.5 flex flex-wrap items-baseline gap-x-2">
+          <p
+            className={`font-mono font-semibold text-[#171717] tabular-nums flex flex-wrap items-baseline gap-x-2 ${
+              isFeatured ? 'text-base sm:text-lg' : 'text-[13px] sm:text-[14px]'
+            }`}
+          >
             <span>
               {formatBdt(item.price)}
               {isFabric && (
-                <span className="text-[11px] font-sans font-normal text-[#6B7280]">
+                <span className="text-[11px] font-sans font-normal text-[#777777]">
                   {lang === 'bn' ? '/গজ' : '/yd'}
                 </span>
               )}
             </span>
             {discountPercent > 0 && item.originalPrice && (
-              <span className="text-xs font-normal text-[#6B7280] line-through tabular-nums">
+              <span className="text-xs font-normal text-[#777777] line-through tabular-nums">
                 {formatBdt(item.originalPrice)}
               </span>
             )}
           </p>
+
+          {!isAvailable && (
+            <p className="text-[11px] font-medium text-[#777777]">
+              {lang === 'bn' ? 'বর্তমানে স্টক নেই' : 'Currently unavailable'}
+            </p>
+          )}
         </div>
 
-        <div className="pt-1.5">
+        <div className={isFeatured ? 'pt-1 sm:max-w-[240px]' : 'pt-0.5'}>
           {isAvailable ? (
             <button
               type="button"
-              onClick={handleOpen}
-              className="btn-cta-lift inline-flex items-center justify-center min-h-[40px] sm:min-h-[38px] px-4 py-2 text-[11px] sm:text-xs font-bold tracking-wide rounded-[2px] bg-[#E05248] hover:bg-[#C9433A] text-white whitespace-nowrap"
+              onClick={handleAdd}
+              className={`w-full min-h-[40px] px-3.5 py-2 text-[11px] sm:text-xs font-semibold uppercase tracking-[0.07em] border transition-colors duration-200 inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                justAdded
+                  ? 'bg-[#171717] text-white border-[#171717]'
+                  : 'bg-white text-[#171717] border-[#D4D4D4] hover:bg-[#171717] hover:text-white hover:border-[#171717]'
+              }`}
             >
-              {lang === 'bn' ? 'অর্ডার করুন' : 'Order Now'}
+              {justAdded ? (
+                <>
+                  <Check className="w-3.5 h-3.5 shrink-0" strokeWidth={2.5} />
+                  <span>{lang === 'bn' ? 'যোগ হয়েছে' : 'Added'}</span>
+                </>
+              ) : (
+                <>
+                  <ShoppingBag className="w-3.5 h-3.5 shrink-0" strokeWidth={1.7} />
+                  <span>{lang === 'bn' ? 'কার্টে যোগ করুন' : 'Add to Cart'}</span>
+                </>
+              )}
             </button>
           ) : (
             <button
               type="button"
               disabled
-              className="inline-flex items-center justify-center min-h-[40px] sm:min-h-[38px] px-4 py-2 text-[11px] sm:text-xs font-medium rounded-[2px] border border-[#E5E7EB] bg-[#F3F4F6] text-[#6B7280] cursor-not-allowed whitespace-nowrap"
+              className="w-full min-h-[40px] px-3.5 py-2 text-[11px] sm:text-xs font-medium uppercase tracking-[0.06em] border border-[#EEEEEE] bg-[#F8F8F8] text-[#888888] cursor-not-allowed whitespace-nowrap"
             >
               {lang === 'bn' ? 'স্টক শেষ' : 'Sold Out'}
             </button>
@@ -329,6 +338,21 @@ function ProductCard({
         </div>
       </div>
     </article>
+  );
+}
+
+function ProductGridSkeleton({count = 4}: {count?: number}) {
+  return (
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-3.5 gap-y-8 sm:gap-6">
+      {Array.from({length: count}).map((_, idx) => (
+        <div key={idx} className="bg-white animate-pulse space-y-3">
+          <div className="aspect-[4/5] bg-[#F3F4F6]" />
+          <div className="h-3.5 bg-gray-200 w-4/5" />
+          <div className="h-3.5 bg-gray-200 w-1/3" />
+          <div className="h-10 bg-gray-100 w-full" />
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -341,93 +365,121 @@ export function StorefrontHome({
   onSelectCategory,
   onViewAll,
   onOpenProduct,
+  onOpenFreeDelivery,
+  onOpenReferFriend,
 }: StorefrontHomeProps) {
-  // Bottom editorial showcase carousel scroll state
-  const showcaseRef = useRef<HTMLDivElement | null>(null);
-  const [canScrollLeft, setCanScrollLeft] = useState(false);
-  const [canScrollRight, setCanScrollRight] = useState(true);
+  const {addToCart} = useCart();
+  const {isWishlisted, toggleWishlist} = useWishlist();
 
-  const updateShowcaseScrollState = useCallback(() => {
-    const el = showcaseRef.current;
-    if (!el) return;
-    setCanScrollLeft(el.scrollLeft > 4);
-    setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
-  }, []);
-
-  useEffect(() => {
-    updateShowcaseScrollState();
-    const handleResize = () => updateShowcaseScrollState();
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, [updateShowcaseScrollState]);
-
-  const scrollShowcase = (direction: -1 | 1) => {
-    const el = showcaseRef.current;
-    if (!el) return;
-    const distance = Math.max(260, Math.round(el.clientWidth * 0.8));
-    el.scrollBy({left: direction * distance, behavior: 'smooth'});
+  const handleAddToCart = (item: ClothingItem) => {
+    addToCart({item});
   };
 
-  // Homepage category & lookbook images remain strictly fixed so seller uploads never alter them
-  const lookbookCards = LOOKBOOK_SHOWCASE;
+  // Partition unique catalog cleanly into non-overlapping sections:
+  // New Arrivals (4) + Trending Now (4) + Customer Favourites (4) + Curated For You (remaining up to 3)
+  const {newArrivals, trendingNow, customerFavourites, curatedForYou} =
+    useMemo(() => {
+      const normalizeTitle = (name: string) => name.trim().toLowerCase();
+      const normalizeImg = (url: string) => url.trim().toLowerCase();
 
-  // Keep Men's Edit & Women's Edit static (no scroll); Yardage + remaining categories scroll horizontally
-  const featuredEdits = useMemo(() => lookbookCards.slice(0, 2), [lookbookCards]);
-  const yardageAndMoreCards = useMemo(() => lookbookCards.slice(2), [lookbookCards]);
+      const uniqueCatalog: ClothingItem[] = [];
+      const seenIds = new Set<string>();
+      const seenTitles = new Set<string>();
+      const seenImages = new Set<string>();
 
-  // Select strictly distinct products for New Arrivals
-  const newArrivals = useMemo(() => {
-    const normalizeTitle = (name: string) => name.trim().toLowerCase();
-    const normalizeImg = (url: string) => url.trim().toLowerCase();
-
-    const uniqueCatalog: ClothingItem[] = [];
-    const seenIds = new Set<string>();
-    const seenTitles = new Set<string>();
-    const seenImages = new Set<string>();
-
-    for (const item of clothing) {
-      const titleKey = normalizeTitle(item.name);
-      const imgKey = normalizeImg(item.imageUrl);
-      if (
-        seenIds.has(item.id) ||
-        (titleKey && seenTitles.has(titleKey)) ||
-        (imgKey && seenImages.has(imgKey))
-      ) {
-        continue;
+      for (const item of clothing) {
+        const titleKey = normalizeTitle(item.name);
+        const imgKey = normalizeImg(item.imageUrl);
+        if (
+          seenIds.has(item.id) ||
+          (titleKey && seenTitles.has(titleKey)) ||
+          (imgKey && seenImages.has(imgKey))
+        ) {
+          continue;
+        }
+        seenIds.add(item.id);
+        if (titleKey) seenTitles.add(titleKey);
+        if (imgKey) seenImages.add(imgKey);
+        uniqueCatalog.push(item);
       }
-      seenIds.add(item.id);
-      if (titleKey) seenTitles.add(titleKey);
-      if (imgKey) seenImages.add(imgKey);
-      uniqueCatalog.push(item);
-    }
 
-    const taggedNew = uniqueCatalog.filter((i) => i.collectionTag === 'new');
-    const usedIds = new Set<string>();
-    const usedPrices = new Set<number>();
+      const usedIds = new Set<string>();
+      const take = (
+        candidates: ClothingItem[],
+        limit: number,
+        target: ClothingItem[],
+      ) => {
+        for (const item of candidates) {
+          if (target.length >= limit) break;
+          if (usedIds.has(item.id)) continue;
+          target.push(item);
+          usedIds.add(item.id);
+        }
+      };
 
-    const pickInto = (
-      target: ClothingItem[],
-      candidates: ClothingItem[],
-      enforceUniquePrice: boolean,
-    ) => {
-      for (const item of candidates) {
-        if (target.length >= 4) break;
-        if (usedIds.has(item.id)) continue;
-        if (enforceUniquePrice && usedPrices.has(item.price)) continue;
-        target.push(item);
-        usedIds.add(item.id);
-        usedPrices.add(item.price);
-      }
-    };
+      const taggedNew = uniqueCatalog.filter((i) => i.collectionTag === 'new');
+      const taggedBestOrLimited = uniqueCatalog.filter(
+        (i) => i.collectionTag === 'best' || i.collectionTag === 'limited',
+      );
 
-    const newSlice: ClothingItem[] = [];
-    pickInto(newSlice, taggedNew, true);
-    pickInto(newSlice, uniqueCatalog, true);
-    pickInto(newSlice, taggedNew, false);
-    pickInto(newSlice, uniqueCatalog, false);
+      const newSlice: ClothingItem[] = [];
+      take(taggedNew, 4, newSlice);
+      take(uniqueCatalog, 4, newSlice);
 
-    return newSlice;
-  }, [clothing]);
+      const trendingSlice: ClothingItem[] = [];
+      take(taggedBestOrLimited, 4, trendingSlice);
+      take(uniqueCatalog, 4, trendingSlice);
+
+      const favouritesSlice: ClothingItem[] = [];
+      take(uniqueCatalog, 4, favouritesSlice);
+
+      const curatedSlice: ClothingItem[] = [];
+      take(uniqueCatalog, 3, curatedSlice);
+
+      return {
+        newArrivals: newSlice,
+        trendingNow: trendingSlice,
+        customerFavourites: favouritesSlice,
+        curatedForYou: curatedSlice,
+      };
+    }, [clothing]);
+
+  const experienceItems = [
+    {
+      icon: Sparkles,
+      titleBn: 'বাছাইকৃত পণ্যসমূহ',
+      titleEn: 'Carefully Selected Products',
+      subBn: 'মান, কাপড় ও ডিজাইন দেখে প্রতিটি পণ্য নির্বাচন করা হয়।',
+      subEn: 'Every piece is chosen for fabric feel, finish, and lasting style.',
+    },
+    {
+      icon: ShoppingBag,
+      titleBn: 'সহজ শপিং অভিজ্ঞতা',
+      titleEn: 'Convenient Shopping',
+      subBn: 'মোবাইল ও ডেস্কটপ—দুটিতেই ঝামেলাহীন ব্রাউজিং ও অর্ডার।',
+      subEn: 'Effortless browsing and quick cart ordering on mobile and desktop.',
+    },
+    {
+      icon: MessageCircle,
+      titleBn: 'গ্রাহককেন্দ্রিক সাপোর্ট',
+      titleEn: 'Customer-Focused Support',
+      subBn: 'সাইজ বা অর্ডার সংক্রান্ত যেকোনো প্রশ্নে সরাসরি সহায়তা।',
+      subEn: 'Real help over WhatsApp and email whenever you need guidance.',
+    },
+    {
+      icon: Lock,
+      titleBn: 'নিরাপদ ও সহজ অর্ডারিং',
+      titleEn: 'Secure & Easy Ordering',
+      subBn: 'কোনো অগ্রিম ঝামেলা ছাড়াই দ্রুত ও স্বচ্ছ অর্ডার প্রক্রিয়া।',
+      subEn: 'Simple, transparent checkout with clear pricing and zero hidden steps.',
+    },
+  ];
+
+  const whatsappUrl = `https://wa.me/${ORDER_PHONE.replace(/\D/g, '')}?text=${encodeURIComponent(
+    lang === 'bn'
+      ? 'আসসালামু আলাইকুম, Oriyelle.com সম্পর্কে জানতে চাই।'
+      : 'Hello, I would like to learn more about Oriyelle.com.',
+  )}`;
 
   const heroTrustItems = [
     lang === 'bn' ? 'সেরা কালেকশন' : 'Top Collection',
@@ -612,102 +664,19 @@ export function StorefrontHome({
         </div>
       </section>
 
-      {/* 3. Shop by Category ("ক্যাটাগরি অনুযায়ী কিনুন") */}
-      <section
-        id="categories"
-        className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 scroll-mt-20"
-      >
-        <ScrollReveal>
-          <div className="flex items-end justify-between gap-4 mb-7 sm:mb-9">
-            <div className="space-y-1">
-              <p className="text-[11px] sm:text-xs font-medium tracking-wide text-[#6B7280]">
-                {lang === 'bn'
-                  ? 'আমাদের কালেকশন দেখে নিন'
-                  : 'Explore curated collections'}
-              </p>
-              <h2 className="font-display text-xl sm:text-3xl font-extrabold text-[#1A1A1A] tracking-tight">
-                {lang === 'bn' ? 'ক্যাটাগরি অনুযায়ী কিনুন' : 'Shop by Category'}
-              </h2>
-            </div>
-            <button
-              type="button"
-              onClick={onViewAll}
-              className="btn-cta-lift min-h-[40px] px-4 sm:px-5 py-2 text-[11px] sm:text-xs font-bold uppercase tracking-[0.06em] text-[#1A1A1A] bg-white border border-[#1C1E21] hover:bg-[#1C1E21] hover:text-white rounded-[2px] whitespace-nowrap shrink-0"
-            >
-              {lang === 'bn' ? 'সব দেখুন' : 'View All'}
-            </button>
-          </div>
-        </ScrollReveal>
-
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-6">
-          {CATEGORY_CARDS.map((cat, idx) => (
-            <ScrollReveal key={cat.id} delayMs={(idx % 4) * 75} className="flex flex-col">
-              <article className="group flex flex-col flex-1 bg-white">
-                <button
-                  type="button"
-                  onClick={() => onSelectCategory(cat.value)}
-                  className="relative aspect-square w-full overflow-hidden bg-[#F3F4F6] text-left block rounded-none"
-                >
-                  <CatalogImage
-                    src={cat.image}
-                    alt={lang === 'bn' ? cat.labelBn : cat.labelEn}
-                    fallbackTitle={lang === 'bn' ? cat.labelBn : cat.labelEn}
-                    className="w-full h-full object-cover card-img-zoom"
-                  />
-                  {cat.seasonal && (
-                    <span className="absolute top-2.5 left-2.5 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-[#E05248] text-white rounded-none">
-                      {lang === 'bn' ? 'নতুন' : 'NEW'}
-                    </span>
-                  )}
-                </button>
-                <div className="pt-3 flex flex-col flex-1 gap-1.5">
-                  <div className="flex-1 space-y-0.5">
-                    <div
-                      className="flex items-center gap-0.5 text-amber-400"
-                      aria-hidden="true"
-                    >
-                      {[0, 1, 2, 3, 4].map((s) => (
-                        <Star key={s} className="w-3 h-3 fill-current" />
-                      ))}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => onSelectCategory(cat.value)}
-                      className="text-left w-full"
-                    >
-                      <h3 className="text-[13px] sm:text-[15px] font-bold text-[#1A1A1A] group-hover:text-[#E05248] transition-colors">
-                        {lang === 'bn' ? cat.labelBn : cat.labelEn}
-                      </h3>
-                    </button>
-                    <p className="text-[11px] sm:text-xs text-[#6B7280] line-clamp-1">
-                      {lang === 'bn' ? cat.subBn : cat.subEn}
-                    </p>
-                  </div>
-                  <div className="pt-1.5">
-                    <button
-                      type="button"
-                      onClick={() => onSelectCategory(cat.value)}
-                      className="btn-cta-lift inline-flex items-center justify-center min-h-[38px] px-3.5 py-2 text-[11px] sm:text-xs font-bold tracking-wide text-white bg-[#E05248] hover:bg-[#C9433A] rounded-[2px] whitespace-nowrap"
-                    >
-                      {lang === 'bn' ? 'বিস্তারিত দেখুন' : 'Explore'}
-                    </button>
-                  </div>
-                </div>
-              </article>
-            </ScrollReveal>
-          ))}
-        </div>
-      </section>
+      {/* ================================================================
+          REDESIGN BOUNDARY: Everything strictly below the 4-item Trust Strip
+          ================================================================ */}
 
       {/* Error State (non-blocking if Firestore offline) */}
       {error && (
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-8">
-          <div className="bg-red-50 border border-red-200 rounded-[2px] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8">
+          <div className="bg-red-50 border border-red-200 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <p className="text-sm text-red-800">{error}</p>
             <button
               type="button"
               onClick={() => void onRetry()}
-              className="px-4 py-2 min-h-[40px] text-xs font-bold uppercase tracking-wider text-white bg-[#1C1E21] hover:bg-[#E05248] rounded-[2px] self-start sm:self-center whitespace-nowrap"
+              className="px-4 py-2 min-h-[40px] text-xs font-semibold uppercase tracking-wider text-white bg-[#171717] hover:bg-[#333333] self-start sm:self-center whitespace-nowrap cursor-pointer"
             >
               {lang === 'bn' ? 'আবার চেষ্টা করুন' : 'Retry'}
             </button>
@@ -715,175 +684,493 @@ export function StorefrontHome({
         </div>
       )}
 
-      {/* 4. New Arrivals ("নতুন কালেকশন") */}
+      {/* 3. EXPLORE OUR COLLECTION (Shop by Category) */}
       <section
-        id="new-arrivals"
-        className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 border-t border-[#E5E7EB] scroll-mt-20"
+        id="categories"
+        className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-20 scroll-mt-20"
       >
         <ScrollReveal>
-          <div className="flex items-end justify-between gap-4 mb-7 sm:mb-9">
-            <div className="space-y-1">
-              <p className="text-[11px] sm:text-xs font-medium tracking-wide text-[#6B7280]">
-                {lang === 'bn'
-                  ? 'সর্বশেষ যুক্ত হওয়া পণ্যগুলো'
-                  : 'Check out latest products'}
-              </p>
-              <h2 className="font-display text-xl sm:text-3xl font-extrabold text-[#1A1A1A] tracking-tight">
-                {lang === 'bn' ? 'নতুন কালেকশন' : 'New Arrivals'}
-              </h2>
-            </div>
-            <button
-              type="button"
-              onClick={onViewAll}
-              className="btn-cta-lift min-h-[40px] px-4 sm:px-5 py-2 text-[11px] sm:text-xs font-bold uppercase tracking-[0.06em] text-[#1A1A1A] bg-white border border-[#1C1E21] hover:bg-[#1C1E21] hover:text-white rounded-[2px] whitespace-nowrap shrink-0"
-            >
-              {lang === 'bn' ? 'সব দেখুন' : 'View All'}
-            </button>
+          <div className="text-center max-w-xl mx-auto mb-9 sm:mb-12 space-y-2">
+            <h2 className="font-display text-[22px] sm:text-[30px] font-semibold tracking-[0.06em] uppercase text-[#222222]">
+              {lang === 'bn'
+                ? 'আমাদের কালেকশন দেখুন'
+                : 'EXPLORE OUR COLLECTION'}
+            </h2>
+            <p className="text-xs sm:text-sm text-[#777777] leading-relaxed">
+              {lang === 'bn'
+                ? 'প্রতিটি উপলক্ষের জন্য বাছাইকৃত আধুনিক ফ্যাশন স্টাইল।'
+                : 'Discover styles curated for every occasion.'}
+            </p>
           </div>
         </ScrollReveal>
 
-        {loading && clothing.length === 0 ? (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-6">
-            {[0, 1, 2, 3].map((idx) => (
-              <div key={idx} className="bg-white animate-pulse space-y-3">
-                <div className="aspect-square bg-[#F3F4F6]" />
-                <div className="h-3 bg-gray-200 w-1/3" />
-                <div className="h-4 bg-gray-200 w-3/4" />
-                <div className="h-9 bg-gray-200 w-24" />
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-3.5 gap-y-8 sm:gap-6">
-            {newArrivals.map((item, idx) => (
-              <ScrollReveal key={item.id} delayMs={(idx % 4) * 75} className="flex flex-col">
-                <ProductCard
-                  item={item}
-                  badgeText={lang === 'bn' ? 'নতুন' : 'NEW'}
-                  badgeTone="coral"
-                  lang={lang}
-                  onOpenProduct={onOpenProduct}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-5">
+          {EXPLORE_CATEGORY_CARDS.map((cat, idx) => (
+            <ScrollReveal key={cat.id} delayMs={(idx % 4) * 65}>
+              <button
+                type="button"
+                onClick={() => onSelectCategory(cat.value)}
+                className="group relative block w-full aspect-[3/4] overflow-hidden bg-[#F3F4F6] text-left cursor-pointer"
+              >
+                <CatalogImage
+                  src={cat.image}
+                  alt={lang === 'bn' ? cat.labelBn : cat.labelEn}
+                  fallbackTitle={lang === 'bn' ? cat.labelBn : cat.labelEn}
+                  className={`w-full h-full object-cover ${cat.objectPos} transition-transform duration-700 ease-out group-hover:scale-[1.05]`}
                 />
-              </ScrollReveal>
-            ))}
-          </div>
-        )}
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 bg-gradient-to-t from-black/72 via-black/15 to-transparent"
+                />
+                <div className="absolute bottom-0 inset-x-0 p-4 sm:p-5 text-white space-y-1">
+                  <h3 className="font-display text-[15px] sm:text-lg font-semibold leading-tight tracking-tight">
+                    {lang === 'bn' ? cat.labelBn : cat.labelEn}
+                  </h3>
+                  <p className="text-[11px] sm:text-xs text-white/80 line-clamp-1">
+                    {lang === 'bn' ? cat.subBn : cat.subEn}
+                  </p>
+                  <span className="inline-flex items-center gap-1 pt-1 text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.1em] text-white/95 group-hover:gap-2 transition-all">
+                    <span>{lang === 'bn' ? 'দেখুন' : 'Explore'}</span>
+                    <ArrowRight className="w-3 h-3" />
+                  </span>
+                </div>
+              </button>
+            </ScrollReveal>
+          ))}
+        </div>
       </section>
 
-      {/* 5. Bottom Dark Editorial Visual Showcase (#1C1E21): Static Men's & Women's + Scrollable Yardage Row */}
-      <section className="w-full bg-[#1C1E21] py-12 sm:py-16 mt-4">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8 sm:space-y-10">
-          {/* Static Featured Edits: Men's on top, Women's below on mobile; 2-column side-by-side on desktop (NO horizontal scroll) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
-            {featuredEdits.map((card, idx) => (
-              <ScrollReveal key={card.id} delayMs={idx * 110}>
+      {/* Free Delivery & Repeatable Referral Banner (Placed strictly below Explore Our Collection) */}
+      {onOpenFreeDelivery && onOpenReferFriend && (
+        <FreeDeliveryPromoBanner
+          lang={lang}
+          onClaimFreeDelivery={onOpenFreeDelivery}
+          onReferFriend={onOpenReferFriend}
+        />
+      )}
+
+      {/* 4. NEW ARRIVALS (4 Unique Products) */}
+      {(loading || newArrivals.length > 0) && (
+        <section
+          id="new-arrivals"
+          className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 border-t border-[#EEEEEE] scroll-mt-20"
+        >
+          <ScrollReveal>
+            <div className="flex items-end justify-between gap-4 mb-8 sm:mb-10">
+              <div className="space-y-1.5">
+                <h2 className="font-display text-[20px] sm:text-[28px] font-semibold tracking-[0.06em] uppercase text-[#222222]">
+                  {lang === 'bn' ? 'নতুন কালেকশন' : 'NEW ARRIVALS'}
+                </h2>
+                <p className="text-xs sm:text-sm text-[#777777]">
+                  {lang === 'bn'
+                    ? 'আপনার জন্য যত্নে বাছাইকৃত সর্বশেষ স্টাইল।'
+                    : 'Fresh styles, thoughtfully selected for you.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onViewAll}
+                className="min-h-[38px] px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#222222] border border-[#222222] hover:bg-[#171717] hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {lang === 'bn' ? 'সব দেখুন' : 'VIEW ALL'}
+              </button>
+            </div>
+          </ScrollReveal>
+
+          {loading && clothing.length === 0 ? (
+            <ProductGridSkeleton count={4} />
+          ) : (
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-3.5 gap-y-8 sm:gap-6">
+              {newArrivals.map((item, idx) => (
+                <ScrollReveal key={item.id} delayMs={(idx % 4) * 60}>
+                  <HomeProductCard
+                    item={item}
+                    badgeText={lang === 'bn' ? 'নতুন' : 'NEW'}
+                    lang={lang}
+                    isWishlisted={isWishlisted(item.id)}
+                    onToggleWishlist={toggleWishlist}
+                    onAddToCart={handleAddToCart}
+                    onOpenProduct={onOpenProduct}
+                  />
+                </ScrollReveal>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* 5. FULL-WIDTH EDITORIAL CAMPAIGN BANNER */}
+      <section className="w-full py-6 sm:py-10">
+        <ScrollReveal>
+          <div className="relative w-full h-[380px] sm:h-[460px] lg:h-[520px] overflow-hidden bg-[#171717]">
+            <img
+              src={lookbookWinterFabric}
+              alt={
+                lang === 'bn'
+                  ? 'স্টাইলই আপনার পরিচয় — Oriyelle.com কালেকশন'
+                  : 'Style Is A Statement — Oriyelle.com Collection'
+              }
+              loading="lazy"
+              decoding="async"
+              className="w-full h-full object-cover object-center"
+            />
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 bg-gradient-to-r from-black/75 via-black/45 to-black/25"
+            />
+            <div className="absolute inset-0 max-w-7xl mx-auto px-5 sm:px-8 lg:px-12 flex flex-col justify-center items-start text-white">
+              <div className="max-w-lg space-y-3 sm:space-y-4">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-white/80">
+                  {lang === 'bn' ? 'অরিয়েল এডিটোরিয়াল' : 'ORIYELLE EDITORIAL'}
+                </p>
+                <h2 className="font-display text-3xl sm:text-4xl lg:text-5xl font-semibold tracking-[0.03em] leading-[1.1] uppercase">
+                  {lang === 'bn'
+                    ? 'স্টাইলই আপনার পরিচয়'
+                    : 'STYLE IS A STATEMENT'}
+                </h2>
+                <p className="text-xs sm:text-sm md:text-[15px] text-white/85 leading-relaxed max-w-md">
+                  {lang === 'bn'
+                    ? 'আধুনিক ফ্যাশন ও চিরায়ত আভিজাত্যের সমন্বয়ে আপনার প্রতিদিনের ও উৎসবের পোশাক।'
+                    : 'Designed to bring modern fashion and timeless elegance together.'}
+                </p>
                 <button
                   type="button"
-                  onClick={() => onSelectCategory(card.category)}
-                  className="group relative w-full aspect-[3/4] overflow-hidden bg-[#272A2E] text-left block rounded-none"
+                  onClick={onViewAll}
+                  className="mt-2 min-h-[44px] px-7 py-3 bg-white text-[#171717] hover:bg-[#F3F4F6] text-[11px] sm:text-xs font-semibold uppercase tracking-[0.1em] transition-colors inline-flex items-center gap-2 cursor-pointer"
                 >
-                  <CatalogImage
-                    src={card.image}
-                    alt={lang === 'bn' ? card.titleBn : card.titleEn}
-                    fallbackTitle={lang === 'bn' ? card.titleBn : card.titleEn}
-                    className="w-full h-full object-cover object-center card-img-zoom"
-                  />
-                  <div
-                    aria-hidden="true"
-                    className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent"
-                  />
-                  <div className="absolute bottom-0 inset-x-0 p-5 sm:p-6 text-white space-y-1">
-                    <p className="text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.12em] text-[#E05248]">
-                      {lang === 'bn' ? card.kickerBn : card.kickerEn}
-                    </p>
-                    <p className="font-display text-lg sm:text-xl font-bold leading-snug">
-                      {lang === 'bn' ? card.titleBn : card.titleEn}
-                    </p>
-                  </div>
+                  <span>
+                    {lang === 'bn'
+                      ? 'কালেকশন এক্সপ্লোর করুন'
+                      : 'EXPLORE THE COLLECTION'}
+                  </span>
+                  <ArrowRight className="w-3.5 h-3.5" />
                 </button>
-              </ScrollReveal>
-            ))}
+              </div>
+            </div>
           </div>
+        </ScrollReveal>
+      </section>
 
-          {/* Horizontally Scrollable Row: Starts with Yardage Cloth + All Remaining Categories */}
+      {/* 6. TRENDING NOW (Next 4 Unique Products) */}
+      {(loading || trendingNow.length > 0) && (
+        <section
+          id="trending-now"
+          className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-18 scroll-mt-20"
+        >
           <ScrollReveal>
-            <div className="pt-8 border-t border-white/10 space-y-5">
-              <div className="flex items-end justify-between gap-4">
-                <div className="space-y-1">
-                  <p className="text-[11px] sm:text-xs font-medium tracking-wide text-[#9CA3AF]">
-                    {lang === 'bn'
-                      ? `ডানে স্ক্রল করে আরও ${yardageAndMoreCards.length}টি ক্যাটাগরি দেখুন`
-                      : `Scroll right to explore ${yardageAndMoreCards.length} categories`}
-                  </p>
-                  <h2 className="font-display text-xl sm:text-2xl font-extrabold text-white tracking-tight">
-                    {lang === 'bn'
-                      ? 'গজ কাপড় ও আরও ক্যাটাগরি'
-                      : 'Yardage & More Categories'}
-                  </h2>
-                </div>
+            <div className="flex items-end justify-between gap-4 mb-8 sm:mb-10">
+              <div className="space-y-1.5">
+                <h2 className="font-display text-[20px] sm:text-[28px] font-semibold tracking-[0.06em] uppercase text-[#222222]">
+                  {lang === 'bn' ? 'ট্রেন্ডিং নাউ' : 'TRENDING NOW'}
+                </h2>
+                <p className="text-xs sm:text-sm text-[#777777]">
+                  {lang === 'bn'
+                    ? 'এই সিজনের বিশেষ পছন্দের ও আলোচিত স্টাইল।'
+                    : 'Notable silhouettes from the current edit.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onViewAll}
+                className="min-h-[38px] px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#222222] border border-[#222222] hover:bg-[#171717] hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {lang === 'bn' ? 'সব দেখুন' : 'VIEW ALL'}
+              </button>
+            </div>
+          </ScrollReveal>
 
-                <div className="flex items-center gap-2 shrink-0">
+          {loading && clothing.length === 0 ? (
+            <ProductGridSkeleton count={4} />
+          ) : (
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-3.5 gap-y-8 sm:gap-6">
+              {trendingNow.map((item, idx) => (
+                <ScrollReveal key={item.id} delayMs={(idx % 4) * 60}>
+                  <HomeProductCard
+                    item={item}
+                    badgeText={lang === 'bn' ? 'ট্রেন্ডিং' : 'TRENDING'}
+                    lang={lang}
+                    isWishlisted={isWishlisted(item.id)}
+                    onToggleWishlist={toggleWishlist}
+                    onAddToCart={handleAddToCart}
+                    onOpenProduct={onOpenProduct}
+                  />
+                </ScrollReveal>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* 7. BRAND STORYTELLING ("MORE THAN JUST FASHION.") */}
+      <section className="w-full bg-[#F8F8F8] border-y border-[#EEEEEE]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-20">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+            <ScrollReveal className="lg:col-span-6">
+              <div className="relative aspect-[4/4] sm:aspect-[5/4] lg:aspect-[4/4] overflow-hidden bg-[#EDEDED]">
+                <img
+                  src={catThreePieceImg}
+                  alt={
+                    lang === 'bn'
+                      ? 'Oriyelle.com ব্র্যান্ড স্টোরি'
+                      : 'Discover Oriyelle fashion philosophy'
+                  }
+                  loading="lazy"
+                  decoding="async"
+                  className="w-full h-full object-cover object-center"
+                />
+              </div>
+            </ScrollReveal>
+
+            <ScrollReveal delayMs={100} className="lg:col-span-6">
+              <div className="space-y-4 sm:space-y-5 max-w-lg lg:pl-4">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#777777]">
+                  {lang === 'bn' ? 'আমাদের গল্প' : 'OUR PHILOSOPHY'}
+                </p>
+                <h2 className="font-display text-2xl sm:text-4xl font-semibold tracking-[0.02em] leading-[1.15] text-[#222222] uppercase">
+                  {lang === 'bn'
+                    ? 'শুধু ফ্যাশন নয়, একটি জীবনধারা।'
+                    : 'MORE THAN JUST FASHION.'}
+                </h2>
+                <p className="text-sm sm:text-[15px] text-[#555555] leading-relaxed">
+                  {lang === 'bn'
+                    ? 'Oriyelle-এ আমরা বিশ্বাস করি প্রতিটি পোশাক হওয়া উচিত রুচিশীল, আরামদায়ক ও আপনার ব্যক্তিত্বের প্রতিফলন। প্রতিদিনের সাধারণ ব্যবহার থেকে শুরু করে বিশেষ উপলক্ষ—আমাদের প্রতিটি কালেকশন যত্নসহকারে বাছাই করা হয়।'
+                    : 'At Oriyelle, we believe style should feel effortless, confident, and personal. From everyday essentials to statement pieces, every collection is curated with attention to quality, comfort, and modern design.'}
+                </p>
+                <div className="pt-2">
                   <button
                     type="button"
-                    onClick={() => scrollShowcase(-1)}
-                    disabled={!canScrollLeft}
-                    aria-label={lang === 'bn' ? 'আগের ক্যাটাগরি' : 'Previous categories'}
-                    className="min-w-[44px] min-h-[44px] rounded-[2px] border border-white/25 text-white hover:bg-white hover:text-[#1C1E21] hover:border-white inline-flex items-center justify-center transition-colors disabled:opacity-35 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-white disabled:hover:border-white/25"
+                    onClick={onViewAll}
+                    className="min-h-[44px] px-7 py-3 bg-[#171717] hover:bg-[#333333] text-white text-[11px] sm:text-xs font-semibold uppercase tracking-[0.1em] transition-colors inline-flex items-center gap-2 cursor-pointer"
                   >
-                    <ChevronLeft className="w-5 h-5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => scrollShowcase(1)}
-                    disabled={!canScrollRight}
-                    aria-label={lang === 'bn' ? 'আরও ক্যাটাগরি দেখুন' : 'Next categories'}
-                    className="min-w-[44px] min-h-[44px] rounded-[2px] border border-white/25 text-white hover:bg-white hover:text-[#1C1E21] hover:border-white inline-flex items-center justify-center transition-colors disabled:opacity-35 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-white disabled:hover:border-white/25"
-                  >
-                    <ChevronRight className="w-5 h-5" />
+                    <span>
+                      {lang === 'bn' ? 'অরিয়েল ঘুরে দেখুন' : 'DISCOVER ORIYELLE'}
+                    </span>
+                    <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
               </div>
+            </ScrollReveal>
+          </div>
+        </div>
+      </section>
 
-              <div
-                ref={showcaseRef}
-                onScroll={updateShowcaseScrollState}
-                className="flex gap-4 sm:gap-6 overflow-x-auto snap-x snap-mandatory scroll-smooth pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      {/* 8. CUSTOMER FAVOURITES (Next 4 Unique Products — zero fake ratings/stats) */}
+      {(loading || customerFavourites.length > 0) && (
+        <section
+          id="customer-favourites"
+          className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-18 scroll-mt-20"
+        >
+          <ScrollReveal>
+            <div className="flex items-end justify-between gap-4 mb-8 sm:mb-10">
+              <div className="space-y-1.5">
+                <h2 className="font-display text-[20px] sm:text-[28px] font-semibold tracking-[0.06em] uppercase text-[#222222]">
+                  {lang === 'bn'
+                    ? 'কাস্টমার ফেভারিটস'
+                    : 'CUSTOMER FAVOURITES'}
+                </h2>
+                <p className="text-xs sm:text-sm text-[#777777]">
+                  {lang === 'bn'
+                    ? 'প্রতিদিনের ও উৎসবের সাজের জন্য সময়োপযোগী নির্বাচন।'
+                    : 'Timeless pieces crafted for everyday versatility.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onViewAll}
+                className="min-h-[38px] px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#222222] border border-[#222222] hover:bg-[#171717] hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                {yardageAndMoreCards.map((card) => (
-                  <button
-                    key={card.id}
-                    type="button"
-                    onClick={() => onSelectCategory(card.category)}
-                    className="group relative shrink-0 snap-start w-[76%] sm:w-[45%] lg:w-[calc((100%-3rem)/3)] aspect-[3/4] overflow-hidden bg-[#272A2E] text-left block rounded-none"
-                  >
-                    <CatalogImage
-                      src={card.image}
-                      alt={lang === 'bn' ? card.titleBn : card.titleEn}
-                      fallbackTitle={lang === 'bn' ? card.titleBn : card.titleEn}
-                      className="w-full h-full object-cover object-center card-img-zoom"
+                {lang === 'bn' ? 'সব দেখুন' : 'VIEW ALL'}
+              </button>
+            </div>
+          </ScrollReveal>
+
+          {loading && clothing.length === 0 ? (
+            <ProductGridSkeleton count={4} />
+          ) : (
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-3.5 gap-y-8 sm:gap-6">
+              {customerFavourites.map((item, idx) => (
+                <ScrollReveal key={item.id} delayMs={(idx % 4) * 60}>
+                  <HomeProductCard
+                    item={item}
+                    lang={lang}
+                    isWishlisted={isWishlisted(item.id)}
+                    onToggleWishlist={toggleWishlist}
+                    onAddToCart={handleAddToCart}
+                    onOpenProduct={onOpenProduct}
+                  />
+                </ScrollReveal>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* 9. CURATED FOR YOU (Remaining 3 Unique Products — Asymmetric Spotlight) */}
+      {curatedForYou.length > 0 && (
+        <section
+          id="curated-for-you"
+          className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-18 border-t border-[#EEEEEE] scroll-mt-20"
+        >
+          <ScrollReveal>
+            <div className="text-center max-w-xl mx-auto mb-9 sm:mb-12 space-y-2">
+              <h2 className="font-display text-[20px] sm:text-[28px] font-semibold tracking-[0.06em] uppercase text-[#222222]">
+                {lang === 'bn' ? 'আপনার জন্য বিশেষ বাছাই' : 'CURATED FOR YOU'}
+              </h2>
+              <p className="text-xs sm:text-sm text-[#777777]">
+                {lang === 'bn'
+                  ? 'কালেকশন থেকে নির্বাচিত কিছু স্বতন্ত্র স্টাইল।'
+                  : 'A closer look at distinctive pieces from our collection.'}
+              </p>
+            </div>
+          </ScrollReveal>
+
+          {curatedForYou.length === 3 ? (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-stretch">
+              <ScrollReveal className="lg:col-span-6">
+                <HomeProductCard
+                  item={curatedForYou[0]}
+                  badgeText={lang === 'bn' ? 'স্পটলাইট' : 'FEATURED'}
+                  lang={lang}
+                  isWishlisted={isWishlisted(curatedForYou[0].id)}
+                  onToggleWishlist={toggleWishlist}
+                  onAddToCart={handleAddToCart}
+                  onOpenProduct={onOpenProduct}
+                  variant="featured"
+                />
+              </ScrollReveal>
+
+              <div className="lg:col-span-6 grid grid-cols-2 lg:grid-cols-1 gap-3.5 sm:gap-6">
+                {curatedForYou.slice(1).map((item, idx) => (
+                  <ScrollReveal key={item.id} delayMs={(idx + 1) * 70}>
+                    <HomeProductCard
+                      item={item}
+                      lang={lang}
+                      isWishlisted={isWishlisted(item.id)}
+                      onToggleWishlist={toggleWishlist}
+                      onAddToCart={handleAddToCart}
+                      onOpenProduct={onOpenProduct}
+                      variant="horizontal"
                     />
-                    <div
-                      aria-hidden="true"
-                      className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent"
-                    />
-                    <div className="absolute bottom-0 inset-x-0 p-5 sm:p-6 text-white space-y-1">
-                      <p className="text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.12em] text-[#E05248]">
-                        {lang === 'bn' ? card.kickerBn : card.kickerEn}
-                      </p>
-                      <p className="font-display text-lg sm:text-xl font-bold leading-snug">
-                        {lang === 'bn' ? card.titleBn : card.titleEn}
-                      </p>
-                    </div>
-                  </button>
+                  </ScrollReveal>
                 ))}
               </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 lg:grid-cols-3 gap-x-3.5 gap-y-8 sm:gap-6">
+              {curatedForYou.map((item, idx) => (
+                <ScrollReveal key={item.id} delayMs={idx * 60}>
+                  <HomeProductCard
+                    item={item}
+                    lang={lang}
+                    isWishlisted={isWishlisted(item.id)}
+                    onToggleWishlist={toggleWishlist}
+                    onAddToCart={handleAddToCart}
+                    onOpenProduct={onOpenProduct}
+                  />
+                </ScrollReveal>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* 10. THE ORIYELLE EXPERIENCE (4 Distinct Non-Duplicate Pillars) */}
+      <section className="w-full bg-[#F8F8F8] border-t border-[#EEEEEE] py-14 sm:py-18">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <ScrollReveal>
+            <div className="text-center max-w-xl mx-auto mb-10 sm:mb-12 space-y-2">
+              <h2 className="font-display text-[20px] sm:text-[26px] font-semibold tracking-[0.06em] uppercase text-[#222222]">
+                {lang === 'bn'
+                  ? 'অরিয়েল অভিজ্ঞতা'
+                  : 'THE ORIYELLE EXPERIENCE'}
+              </h2>
+              <p className="text-xs sm:text-sm text-[#777777]">
+                {lang === 'bn'
+                  ? 'মান, সরলতা ও যত্নকে ঘিরেই আমাদের প্রতিটি ধাপ।'
+                  : 'Built around thoughtful quality, simplicity, and care.'}
+              </p>
+            </div>
+          </ScrollReveal>
+
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-6 sm:gap-8">
+            {experienceItems.map((pillar, idx) => {
+              const Icon = pillar.icon;
+              return (
+                <ScrollReveal key={pillar.titleEn} delayMs={idx * 60}>
+                  <div className="flex flex-col items-center text-center space-y-2.5 px-1">
+                    <div className="w-11 h-11 rounded-full bg-white border border-[#E5E5E5] flex items-center justify-center text-[#222222]">
+                      <Icon className="w-5 h-5" strokeWidth={1.5} />
+                    </div>
+                    <h3 className="text-[13px] sm:text-[14px] font-semibold text-[#222222] leading-snug">
+                      {lang === 'bn' ? pillar.titleBn : pillar.titleEn}
+                    </h3>
+                    <p className="text-[11px] sm:text-xs text-[#777777] leading-relaxed max-w-[220px]">
+                      {lang === 'bn' ? pillar.subBn : pillar.subEn}
+                    </p>
+                  </div>
+                </ScrollReveal>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* 11. Preserved Homepage Visitor Feedback Section ("মতামত সেকশন") */}
+      <HomepageFeedbackSection lang={lang} />
+
+      {/* 12. STAY CONNECTED WITH ORIYELLE (Real Social Links Only) */}
+      <section className="w-full bg-white border-t border-[#EEEEEE] py-14 sm:py-18">
+        <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-5">
+          <ScrollReveal>
+            <div className="space-y-2">
+              <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#777777]">
+                <CheckCircle2 className="w-3.5 h-3.5 text-[#222222]" strokeWidth={1.8} />
+                <span>{lang === 'bn' ? 'অফিশিয়াল চ্যানেল' : 'OFFICIAL CHANNELS'}</span>
+              </p>
+              <h2 className="font-display text-[20px] sm:text-[26px] font-semibold tracking-[0.06em] uppercase text-[#222222]">
+                {lang === 'bn'
+                  ? 'অরিয়েলের সাথে যুক্ত থাকুন'
+                  : 'STAY CONNECTED WITH ORIYELLE'}
+              </h2>
+              <p className="text-xs sm:text-sm text-[#777777] max-w-md mx-auto leading-relaxed">
+                {lang === 'bn'
+                  ? 'নতুন কালেকশন আপডেট ও সরাসরি সহায়তার জন্য আমাদের অফিশিয়াল পেজ ও সাপোর্টে যোগাযোগ করুন।'
+                  : 'Follow our official page for new arrivals or reach our support team directly.'}
+              </p>
+            </div>
+          </ScrollReveal>
+
+          <ScrollReveal delayMs={80}>
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+              <a
+                href={OFFICIAL_FACEBOOK_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[44px] px-6 py-2.5 bg-[#171717] hover:bg-[#333333] text-white text-[11px] sm:text-xs font-semibold uppercase tracking-[0.08em] inline-flex items-center gap-2 transition-colors"
+              >
+                <Facebook className="w-4 h-4 shrink-0" strokeWidth={1.7} />
+                <span>{lang === 'bn' ? 'ফেসবুক পেজ' : 'Facebook'}</span>
+              </a>
+              <a
+                href={whatsappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[44px] px-6 py-2.5 bg-white hover:bg-[#171717] text-[#171717] hover:text-white border border-[#171717] text-[11px] sm:text-xs font-semibold uppercase tracking-[0.08em] inline-flex items-center gap-2 transition-colors"
+              >
+                <MessageCircle className="w-4 h-4 shrink-0" strokeWidth={1.7} />
+                <span>{lang === 'bn' ? 'হোয়াটসঅ্যাপ' : 'WhatsApp'}</span>
+              </a>
+              <a
+                href={`mailto:${SUPPORT_EMAIL}`}
+                className="min-h-[44px] px-6 py-2.5 bg-white hover:bg-[#F8F8F8] text-[#222222] border border-[#D4D4D4] text-[11px] sm:text-xs font-semibold uppercase tracking-[0.08em] inline-flex items-center gap-2 transition-colors"
+              >
+                <Mail className="w-4 h-4 shrink-0" strokeWidth={1.7} />
+                <span>{SUPPORT_EMAIL}</span>
+              </a>
             </div>
           </ScrollReveal>
         </div>
       </section>
-
-      {/* 9. Homepage Visitor Feedback Section ("মতামত সেকশন") */}
-      <HomepageFeedbackSection lang={lang} />
     </div>
   );
 }

@@ -29,12 +29,12 @@ const firebaseConfig = {
 
 const firebaseApp =
   getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
-const db = getFirestore(firebaseApp);
+export const db = getFirestore(firebaseApp);
 
 const SELLERS_COLLECTION = 'sellers';
 const CLOTHING_COLLECTION = 'clothing';
-const ORDERS_COLLECTION = 'orders';
-const ORDER_ITEMS_COLLECTION = 'orderItems';
+export const ORDERS_COLLECTION = 'orders';
+export const ORDER_ITEMS_COLLECTION = 'orderItems';
 const TRANSACTIONS_COLLECTION = 'transactions';
 const SETTINGS_COLLECTION = 'platformSettings';
 const MARKETPLACE_SETTINGS_DOC = 'marketplace';
@@ -43,7 +43,7 @@ const SESSION_SECRET =
   process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
 const SELLER_COOKIE_NAME = 'oriyelle_seller_session';
 const ADMIN_COOKIE_NAME = 'oriyelle_admin_session';
-const SESSION_MAX_AGE_SEC = 60 * 60 * 24 * 30; // 30 days
+export const SESSION_MAX_AGE_SEC = 60 * 60 * 24 * 30; // 30 days
 
 export const DEFAULT_COMMISSION_RATE = 0.1;
 export const MIN_COMMISSION_RATE = 0.1;
@@ -374,7 +374,7 @@ export async function verifyPassword(
 // Signed HTTP-Only Cookies, CSRF & Rate Limiting
 // =========================================================================
 
-function signToken(payload: object): string {
+export function signToken(payload: object): string {
   const data = Buffer.from(JSON.stringify(payload), 'utf8').toString(
     'base64url',
   );
@@ -385,7 +385,7 @@ function signToken(payload: object): string {
   return `${data}.${sig}`;
 }
 
-function verifyToken<T extends {exp: number}>(token: string): T | null {
+export function verifyToken<T extends {exp: number}>(token: string): T | null {
   if (!token || !token.includes('.')) return null;
   const [data, sig] = token.split('.');
   if (!data || !sig) return null;
@@ -407,7 +407,7 @@ function verifyToken<T extends {exp: number}>(token: string): T | null {
   }
 }
 
-function parseCookies(req: Request): Record<string, string> {
+export function parseCookies(req: Request): Record<string, string> {
   const header = req.headers.cookie;
   const map: Record<string, string> = {};
   if (!header) return map;
@@ -435,7 +435,7 @@ function isHttpsRequest(req: Request): boolean {
   return host.endsWith('.run.app') || host.endsWith('.vercel.app');
 }
 
-function buildCookieHeader(
+export function buildCookieHeader(
   name: string,
   value: string,
   req: Request,
@@ -448,7 +448,7 @@ function buildCookieHeader(
   return `${base}; SameSite=Lax`;
 }
 
-function appendSetCookie(res: Response, cookieValue: string): void {
+export function appendSetCookie(res: Response, cookieValue: string): void {
   const existing = res.getHeader('Set-Cookie');
   if (!existing) {
     res.setHeader('Set-Cookie', [cookieValue]);
@@ -1667,6 +1667,10 @@ export interface CreateMarketplaceOrderInput {
   phoneNumber: string;
   fullAddress: string;
   notes?: string;
+  customerId?: string;
+  appliedRewardId?: string;
+  rewardSource?: 'first_order' | 'referral_earned';
+  deliveryRewardDiscount?: number;
 }
 
 export async function createMarketplaceOrdersServer(
@@ -1804,10 +1808,17 @@ export async function createMarketplaceOrdersServer(
   const allSellerFreeDelivery = resolvedLines.every(
     (l) => l.sellerSponsoredFreeDelivery,
   );
+  const rewardDiscount =
+    input.appliedRewardId && !allSellerFreeDelivery && !input.platformFreeDelivery
+      ? Math.min(
+          clampedBaseDelivery,
+          Math.max(0, roundMoney(Number(input.deliveryRewardDiscount) || clampedBaseDelivery)),
+        )
+      : 0;
   const customerTotalDelivery =
     allSellerFreeDelivery || input.platformFreeDelivery
       ? 0
-      : clampedBaseDelivery;
+      : Math.max(0, clampedBaseDelivery - rewardDiscount);
 
   const createdOrders: Array<Record<string, unknown>> = [];
 
@@ -1829,11 +1840,14 @@ export async function createMarketplaceOrdersServer(
     remainingDiscount -= groupDiscount;
 
     const groupCustomerDelivery = idx === 0 ? customerTotalDelivery : 0;
+    const groupRewardDiscount = idx === 0 ? rewardDiscount : 0;
     const groupSellerDeliverySubsidy =
       idx === 0 && allSellerFreeDelivery ? clampedBaseDelivery : 0;
     const groupPlatformDeliverySubsidy =
-      idx === 0 && !allSellerFreeDelivery && input.platformFreeDelivery
-        ? clampedBaseDelivery
+      idx === 0 && !allSellerFreeDelivery && (input.platformFreeDelivery || groupRewardDiscount > 0)
+        ? groupRewardDiscount > 0
+          ? groupRewardDiscount
+          : clampedBaseDelivery
         : 0;
 
     const orderNumber = isSplit
@@ -1888,6 +1902,16 @@ export async function createMarketplaceOrdersServer(
       deliveryArea: input.deliveryAreaLabel || 'গাজীপুর',
       deliveryCharge: groupCustomerDelivery,
       customerDeliveryCharge: groupCustomerDelivery,
+      originalDeliveryCharge: idx === 0 ? clampedBaseDelivery : 0,
+      ...(groupRewardDiscount > 0
+        ? {
+            deliveryRewardDiscount: groupRewardDiscount,
+            finalDeliveryCharge: groupCustomerDelivery,
+            appliedRewardId: input.appliedRewardId,
+            rewardSource: input.rewardSource,
+          }
+        : {}),
+      ...(input.customerId ? {customerId: input.customerId} : {}),
       sellerDeliverySubsidy: groupSellerDeliverySubsidy,
       platformDeliverySubsidy: groupPlatformDeliverySubsidy,
       subtotalAmount: groupSubtotal,

@@ -3,6 +3,7 @@ import {
   BarChart3,
   Check,
   ClipboardPlus,
+  Gift,
   Lock,
   LogOut,
   Package,
@@ -47,6 +48,7 @@ import {SellerLocationsCard} from './SellerLocationsCard';
 import {PWAInstallButton} from './PWAInstallButton';
 import {OfflineIndicator} from './OfflineIndicator';
 import {AdminMarketplacePanel} from './admin/AdminMarketplacePanel';
+import {AdminReferralsPanel} from './admin/AdminReferralsPanel';
 
 interface AdminDashboardProps {
   clothing: ClothingItem[];
@@ -76,7 +78,8 @@ type OwnerTab =
   | 'catalog'
   | 'create-order'
   | 'customer-insights'
-  | 'sellers';
+  | 'sellers'
+  | 'referrals';
 
 export function AdminDashboard({
   clothing,
@@ -669,6 +672,19 @@ export function AdminDashboard({
         >
           <Tag className="w-4 h-4 shrink-0" />
           সেলার ও কমিশন (10–15%)
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('referrals')}
+          className={`min-h-[40px] shrink-0 inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
+            activeTab === 'referrals'
+              ? 'bg-[#065F46] text-white'
+              : 'bg-white border border-zinc-200 text-[#52525B] hover:text-[#18181B]'
+          }`}
+        >
+          <Gift className="w-4 h-4 shrink-0" />
+          রেফারেল ও রিওয়ার্ড
         </button>
       </div>
 
@@ -1633,6 +1649,7 @@ export function AdminDashboard({
       )}
 
       {activeTab === 'sellers' && <AdminMarketplacePanel />}
+      {activeTab === 'referrals' && <AdminReferralsPanel />}
     </div>
   );
 }

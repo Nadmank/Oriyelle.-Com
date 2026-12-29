@@ -45,6 +45,30 @@ import {
   type FulfillmentStatus,
   type SellerPublicProfile,
 } from './server/marketplaceStore.ts';
+import {
+  CustomerAuthError,
+  adminDisableReferral,
+  adminResolveReferral,
+  authenticateCustomer,
+  changeCustomerPassword,
+  clearCustomerSessionCookie,
+  finalizeRewardOnOrderCreated,
+  getAdminReferralsOverview,
+  getCustomerProfileById,
+  getCustomerReferralSummary,
+  handleOrderCancelledForReferral,
+  handleOrderDeliveredForReferral,
+  listCustomerOrders,
+  pickBestAvailableReward,
+  previewDeliveryEligibility,
+  readCustomerSession,
+  registerCustomerAccount,
+  setCustomerSessionCookie,
+  updateCustomerProfileName,
+  validateReferralCodePublic,
+  withCustomerLock,
+  type CustomerPublicProfile,
+} from './server/referralStore.ts';
 
 dotenv.config();
 
@@ -81,12 +105,54 @@ interface AuthedSellerRequest extends Request {
   sellerProfile?: SellerPublicProfile;
 }
 
+interface AuthedCustomerRequest extends Request {
+  customerProfile?: CustomerPublicProfile;
+}
+
 function requireCsrf(req: Request, res: Response, next: NextFunction): void {
   if (!verifyCsrfRequest(req)) {
     res.status(403).json({error: 'অনুরোধটি নিরাপত্তা যাচাইয়ে ব্যর্থ হয়েছে।'});
     return;
   }
   next();
+}
+
+async function requireCustomerAuth(
+  req: AuthedCustomerRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const session = readCustomerSession(req);
+    if (!session) {
+      res.status(401).json({
+        error: 'প্রথমে আপনার অ্যাকাউন্টে লগইন করুন।',
+        code: 'UNAUTHORIZED',
+      });
+      return;
+    }
+    const profile = await getCustomerProfileById(session.customerId);
+    if (!profile) {
+      clearCustomerSessionCookie(req, res);
+      res.status(401).json({
+        error: 'অ্যাকাউন্ট পাওয়া যায়নি। আবার লগইন করুন।',
+        code: 'UNAUTHORIZED',
+      });
+      return;
+    }
+    if (profile.accountStatus === 'suspended') {
+      clearCustomerSessionCookie(req, res);
+      res.status(403).json({
+        error: 'আপনার অ্যাকাউন্টটি সাময়িকভাবে স্থগিত রয়েছে।',
+        code: 'SUSPENDED',
+      });
+      return;
+    }
+    req.customerProfile = profile;
+    next();
+  } catch {
+    res.status(500).json({error: 'অথেন্টিকেশন যাচাই করা যায়নি।'});
+  }
 }
 
 async function requireSellerAuth(
@@ -171,28 +237,281 @@ async function startServer() {
   // =========================================================================
   app.post('/api/orders', requireCsrf, async (req, res) => {
     try {
-      const created = await createMarketplaceOrdersServer({
-        items: Array.isArray(req.body?.items) ? req.body.items : [],
-        deliveryAreaId: String(req.body?.deliveryAreaId || 'gps_distance'),
-        deliveryAreaLabel: String(req.body?.deliveryAreaLabel || 'গাজীপুর'),
-        baseDeliveryCharge: Number(req.body?.baseDeliveryCharge) || 0,
-        platformFreeDelivery: Boolean(req.body?.platformFreeDelivery),
-        discountAmount: Number(req.body?.discountAmount) || 0,
-        promoCode:
-          typeof req.body?.promoCode === 'string'
-            ? req.body.promoCode
-            : undefined,
-        customerName: String(req.body?.customerName || ''),
-        phoneNumber: String(req.body?.phoneNumber || ''),
-        fullAddress: String(req.body?.fullAddress || ''),
-        notes:
-          typeof req.body?.notes === 'string' ? req.body.notes : undefined,
-      });
+      const customerSession = readCustomerSession(req);
+      const baseDeliveryCharge = Math.min(
+        100,
+        Math.max(0, Math.round(Number(req.body?.baseDeliveryCharge) || 0)),
+      );
+      const platformFreeDelivery = Boolean(req.body?.platformFreeDelivery);
+      const rawPhone = String(req.body?.phoneNumber || '');
+      const phoneNumber = normalizeBdPhone(rawPhone);
+
+      const executeOrder = async (customerProfile: CustomerPublicProfile | null) => {
+        // Server-side FIFO reward selection (1 per order, 0 minimum, never double-spent)
+        let appliedReward = null;
+        if (customerProfile && !platformFreeDelivery && baseDeliveryCharge > 0) {
+          appliedReward = await pickBestAvailableReward(customerProfile.customerId);
+        }
+
+        const created = await createMarketplaceOrdersServer({
+          items: Array.isArray(req.body?.items) ? req.body.items : [],
+          deliveryAreaId: String(req.body?.deliveryAreaId || 'gps_distance'),
+          deliveryAreaLabel: String(req.body?.deliveryAreaLabel || 'গাজীপুর'),
+          baseDeliveryCharge,
+          platformFreeDelivery,
+          discountAmount: Number(req.body?.discountAmount) || 0,
+          promoCode:
+            typeof req.body?.promoCode === 'string'
+              ? req.body.promoCode
+              : undefined,
+          customerName: String(req.body?.customerName || ''),
+          phoneNumber,
+          fullAddress: String(req.body?.fullAddress || ''),
+          notes:
+            typeof req.body?.notes === 'string' ? req.body.notes : undefined,
+          customerId: customerProfile?.customerId,
+          ...(appliedReward
+            ? {
+                appliedRewardId: appliedReward.id,
+                rewardSource: appliedReward.source,
+                deliveryRewardDiscount: baseDeliveryCharge,
+              }
+            : {}),
+        });
+
+        // Finalize reward consumption ONLY if an order actually applied it (not already seller-free)
+        if (customerProfile && created.length > 0) {
+          const primaryOrder = created[0] as Record<string, unknown>;
+          const primaryOrderId = String(primaryOrder.id || '');
+          const actualWaived = Number(primaryOrder.deliveryRewardDiscount || 0);
+          await finalizeRewardOnOrderCreated({
+            customerId: customerProfile.customerId,
+            orderId: primaryOrderId,
+            appliedReward: actualWaived > 0 ? appliedReward : null,
+            waivedAmount: actualWaived,
+          });
+        }
+        return created;
+      };
+
+      const activeCustomer = customerSession
+        ? await getCustomerProfileById(customerSession.customerId)
+        : null;
+      const validCustomer =
+        activeCustomer && activeCustomer.accountStatus === 'active'
+          ? activeCustomer
+          : null;
+
+      const created = validCustomer
+        ? await withCustomerLock(validCustomer.customerId, () =>
+            executeOrder(validCustomer),
+          )
+        : await executeOrder(null);
+
       res.status(201).json({orders: created});
     } catch (err) {
       const message =
         err instanceof Error ? err.message : 'অর্ডার তৈরি করা যায়নি।';
       res.status(400).json({error: message});
+    }
+  });
+
+  // =========================================================================
+  // Customer Authentication, Account, Referral & Checkout Preview Routes
+  // =========================================================================
+  app.get('/api/referrals/validate', async (req, res) => {
+    const ip = getClientIp(req);
+    if (!checkRateLimit(`ref_val:${ip}`, 30, 60 * 1000)) {
+      res.status(429).json({error: 'অনেকবার চেষ্টা করা হয়েছে। একটু পর চেষ্টা করুন।'});
+      return;
+    }
+    try {
+      const code = typeof req.query.code === 'string' ? req.query.code : '';
+      const result = await validateReferralCodePublic(code);
+      res.json(result);
+    } catch {
+      res.status(500).json({valid: false, code: ''});
+    }
+  });
+
+  app.post('/api/customer/register', requireCsrf, async (req, res) => {
+    const ip = getClientIp(req);
+    if (!checkRateLimit(`cust_reg:${ip}`, 10, 15 * 60 * 1000)) {
+      res.status(429).json({
+        error: 'অনেকবার রেজিস্ট্রেশন চেষ্টা করা হয়েছে। ১৫ মিনিট পর আবার চেষ্টা করুন।',
+      });
+      return;
+    }
+    try {
+      const {customer, referralApplied} = await registerCustomerAccount({
+        name: String(req.body?.name || ''),
+        phone: String(req.body?.phone || ''),
+        password: String(req.body?.password || ''),
+        referralCode:
+          typeof req.body?.referralCode === 'string'
+            ? req.body.referralCode
+            : undefined,
+      });
+      setCustomerSessionCookie(req, res, customer.customerId);
+      const summary = await getCustomerReferralSummary(customer.customerId);
+      res.status(201).json({customer, referralApplied, summary});
+    } catch (err) {
+      if (err instanceof CustomerAuthError) {
+        res.status(err.status).json({error: err.message, code: err.code});
+        return;
+      }
+      console.error('Customer register error:', err);
+      res.status(500).json({error: 'অ্যাকাউন্ট তৈরি করা যায়নি। আবার চেষ্টা করুন।'});
+    }
+  });
+
+  app.post('/api/customer/login', requireCsrf, async (req, res) => {
+    const ip = getClientIp(req);
+    const phoneKey = normalizeBdPhone(String(req.body?.phone || ''));
+    if (
+      !checkRateLimit(`cust_login_ip:${ip}`, 20, 15 * 60 * 1000) ||
+      (phoneKey && !checkRateLimit(`cust_login_phone:${phoneKey}`, 10, 15 * 60 * 1000))
+    ) {
+      res.status(429).json({
+        error: 'অনেকবার ভুল চেষ্টা করা হয়েছে। ১৫ মিনিট পর আবার চেষ্টা করুন।',
+      });
+      return;
+    }
+    try {
+      const customer = await authenticateCustomer({
+        phone: String(req.body?.phone || ''),
+        password: String(req.body?.password || ''),
+      });
+      setCustomerSessionCookie(req, res, customer.customerId);
+      const summary = await getCustomerReferralSummary(customer.customerId);
+      res.json({customer, summary});
+    } catch (err) {
+      if (err instanceof CustomerAuthError) {
+        res.status(err.status).json({error: err.message, code: err.code});
+        return;
+      }
+      console.error('Customer login error:', err);
+      res.status(500).json({error: 'লগইন করা যায়নি। আবার চেষ্টা করুন।'});
+    }
+  });
+
+  app.post('/api/customer/logout', requireCsrf, (req, res) => {
+    clearCustomerSessionCookie(req, res);
+    res.json({loggedOut: true});
+  });
+
+  app.get('/api/customer/me', async (req, res) => {
+    try {
+      const session = readCustomerSession(req);
+      if (!session) {
+        res.json({authenticated: false, customer: null, summary: null});
+        return;
+      }
+      const customer = await getCustomerProfileById(session.customerId);
+      if (!customer || customer.accountStatus === 'suspended') {
+        clearCustomerSessionCookie(req, res);
+        res.json({authenticated: false, customer: null, summary: null});
+        return;
+      }
+      const summary = await getCustomerReferralSummary(customer.customerId);
+      res.json({authenticated: true, customer, summary});
+    } catch {
+      res.status(500).json({error: 'অ্যাকাউন্ট তথ্য লোড করা যায়নি।'});
+    }
+  });
+
+  app.patch(
+    '/api/customer/profile',
+    requireCsrf,
+    requireCustomerAuth,
+    async (req: AuthedCustomerRequest, res) => {
+      try {
+        const customer = await updateCustomerProfileName(
+          req.customerProfile!.customerId,
+          String(req.body?.name || ''),
+        );
+        res.json({customer});
+      } catch (err) {
+        if (err instanceof CustomerAuthError) {
+          res.status(err.status).json({error: err.message, code: err.code});
+          return;
+        }
+        res.status(500).json({error: 'প্রোফাইল আপডেট করা যায়নি।'});
+      }
+    },
+  );
+
+  app.post(
+    '/api/customer/password',
+    requireCsrf,
+    requireCustomerAuth,
+    async (req: AuthedCustomerRequest, res) => {
+      try {
+        await changeCustomerPassword(
+          req.customerProfile!.customerId,
+          String(req.body?.currentPassword || ''),
+          String(req.body?.newPassword || ''),
+        );
+        res.json({updated: true});
+      } catch (err) {
+        if (err instanceof CustomerAuthError) {
+          res.status(err.status).json({error: err.message, code: err.code});
+          return;
+        }
+        res.status(500).json({error: 'পাসওয়ার্ড পরিবর্তন করা যায়নি।'});
+      }
+    },
+  );
+
+  app.get(
+    '/api/customer/orders',
+    requireCustomerAuth,
+    async (req: AuthedCustomerRequest, res) => {
+      try {
+        const orders = await listCustomerOrders(
+          req.customerProfile!.customerId,
+          req.customerProfile!.phone,
+        );
+        res.json({orders});
+      } catch (err) {
+        console.error('Customer orders error:', err);
+        res.status(500).json({error: 'অর্ডার তালিকা লোড করা যায়নি।'});
+      }
+    },
+  );
+
+  app.get(
+    '/api/customer/referrals',
+    requireCustomerAuth,
+    async (req: AuthedCustomerRequest, res) => {
+      try {
+        const summary = await getCustomerReferralSummary(
+          req.customerProfile!.customerId,
+        );
+        res.json(summary);
+      } catch (err) {
+        console.error('Customer referrals error:', err);
+        res.status(500).json({error: 'রেফারেল তথ্য লোড করা যায়নি।'});
+      }
+    },
+  );
+
+  app.post('/api/checkout/delivery-preview', requireCsrf, async (req, res) => {
+    try {
+      const session = readCustomerSession(req);
+      const preview = await previewDeliveryEligibility({
+        customerId: session?.customerId,
+        phoneNumber:
+          typeof req.body?.phoneNumber === 'string'
+            ? req.body.phoneNumber
+            : undefined,
+        baseDeliveryCharge: Number(req.body?.baseDeliveryCharge) || 0,
+        alreadyFree: Boolean(req.body?.alreadyFree),
+      });
+      res.json(preview);
+    } catch (err) {
+      console.error('Delivery preview error:', err);
+      res.status(500).json({error: 'ডেলিভারি সুবিধা যাচাই করা যায়নি।'});
     }
   });
 
@@ -652,6 +971,16 @@ async function startServer() {
           req.params.id,
           rawStatus,
         );
+        if (rawStatus === 'Delivered' && updated.orderId) {
+          try {
+            await handleOrderDeliveredForReferral({
+              orderId: updated.orderId,
+              customerPhone: updated.customerPhone,
+            });
+          } catch (refErr) {
+            console.error('Referral delivery trigger error:', refErr);
+          }
+        }
         res.json({orderItem: updated});
       } catch (err) {
         if (err instanceof Error && err.message === 'FORBIDDEN') {
@@ -835,6 +1164,13 @@ async function startServer() {
     async (req, res) => {
       try {
         const orderItem = await cancelOrderItemAdmin(req.params.id);
+        if (orderItem.orderId) {
+          try {
+            await handleOrderCancelledForReferral({orderId: orderItem.orderId});
+          } catch (refErr) {
+            console.error('Referral cancellation hook error:', refErr);
+          }
+        }
         res.json({orderItem});
       } catch (err) {
         if (err instanceof Error && err.message === 'NOT_FOUND') {
@@ -842,6 +1178,55 @@ async function startServer() {
           return;
         }
         res.status(400).json({error: 'অর্ডার বাতিল করা যায়নি।'});
+      }
+    },
+  );
+
+  // Admin Referral Management Routes
+  app.get('/api/admin/referrals', requireAdminAuth, async (_req, res) => {
+    try {
+      const overview = await getAdminReferralsOverview();
+      res.json(overview);
+    } catch (err) {
+      console.error('Admin referrals error:', err);
+      res.status(500).json({error: 'রেফারেল তথ্য লোড করা যায়নি।'});
+    }
+  });
+
+  app.post(
+    '/api/admin/referrals/:id/resolve',
+    requireCsrf,
+    requireAdminAuth,
+    async (req, res) => {
+      try {
+        const note = typeof req.body?.note === 'string' ? req.body.note : '';
+        const referral = await adminResolveReferral(req.params.id, note);
+        res.json({referral});
+      } catch (err) {
+        if (err instanceof CustomerAuthError) {
+          res.status(err.status).json({error: err.message, code: err.code});
+          return;
+        }
+        res.status(400).json({error: 'রেফারেল অনুমোদন করা যায়নি।'});
+      }
+    },
+  );
+
+  app.post(
+    '/api/admin/referrals/:id/disable',
+    requireCsrf,
+    requireAdminAuth,
+    async (req, res) => {
+      try {
+        const note = typeof req.body?.note === 'string' ? req.body.note : '';
+        const referral = await adminDisableReferral(req.params.id, note);
+        res.json({referral});
+      } catch (err) {
+        if (err instanceof CustomerAuthError) {
+          res.status(err.status).json({error: err.message, code: err.code});
+          return;
+        }
+        res.status(400).json({error: 'রেফারেল বন্ধ করা যায়নি।'});
       }
     },
   );

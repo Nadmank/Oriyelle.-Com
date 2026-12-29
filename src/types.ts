@@ -453,6 +453,12 @@ export interface StoreOrder {
   feedbackTopics?: string[];
   feedbackNote?: string;
   feedbackSubmittedAt?: string;
+  customerId?: string;
+  appliedRewardId?: string;
+  rewardSource?: 'first_order' | 'referral_earned';
+  originalDeliveryCharge?: number;
+  deliveryRewardDiscount?: number;
+  finalDeliveryCharge?: number;
 }
 
 export const ORDER_STATUSES: OrderStatus[] = [

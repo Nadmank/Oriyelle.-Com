@@ -1,7 +1,8 @@
-import React, {useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useState} from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
+  Gift,
   MapPin,
   Minus,
   Plus,
@@ -17,6 +18,11 @@ import {
   type ResolvedLocationSelection,
 } from '../config/gazipurLocations';
 import {useCart} from '../context/CartContext';
+import {useCustomer} from '../context/CustomerContext';
+import {
+  previewCheckoutDeliveryApi,
+  type DeliveryPreviewResult,
+} from '../services/customerApi';
 import {createClothingOrderInFirestore} from '../services/firestoreService';
 import {placeOrdersViaServer} from '../services/sellerApi';
 import {TRANSLATIONS, type Language} from '../i18n/translations';
@@ -43,6 +49,7 @@ interface ClothingCheckoutPageProps {
   lang: Language;
   onBackToProduct: () => void;
   onBackToCatalog: () => void;
+  onOpenAccount?: () => void;
 }
 
 export function ClothingCheckoutPage({
@@ -50,9 +57,11 @@ export function ClothingCheckoutPage({
   lang,
   onBackToProduct,
   onBackToCatalog,
+  onOpenAccount,
 }: ClothingCheckoutPageProps) {
   const t = TRANSLATIONS[lang].orderModal;
   const {sellerLocations, offerSettings} = useCart();
+  const {customer, refreshAccount} = useCustomer();
   const {item} = selection;
   const isYardage = item.category === 'থান/গজ কাপড়';
   const isKids = item.category === 'বাচ্চাদের পোশাক';
@@ -66,8 +75,8 @@ export function ClothingCheckoutPage({
     });
   const [isGpsActive, setIsGpsActive] = useState(false);
   const [gpsResult, setGpsResult] = useState<GpsDeliveryResult | null>(null);
-  const [customerName, setCustomerName] = useState('');
-  const [phoneNumber, setPhoneNumber] = useState('');
+  const [customerName, setCustomerName] = useState(() => customer?.name || '');
+  const [phoneNumber, setPhoneNumber] = useState(() => customer?.phone || '');
   const [fullAddress, setFullAddress] = useState('');
   const [notes, setNotes] = useState('');
 
@@ -75,6 +84,15 @@ export function ClothingCheckoutPage({
   const [error, setError] = useState<string | null>(null);
   const [phoneError, setPhoneError] = useState<string | null>(null);
   const [confirmedOrder, setConfirmedOrder] = useState<StoreOrder | null>(null);
+  const [rewardPreview, setRewardPreview] = useState<DeliveryPreviewResult | null>(
+    null,
+  );
+
+  useEffect(() => {
+    if (!customer) return;
+    setCustomerName((prev) => prev || customer.name);
+    setPhoneNumber((prev) => prev || customer.phone);
+  }, [customer]);
 
   const selectedYards = selection.selectedYards ?? 2.5;
   const selectedYardOption =
@@ -109,6 +127,41 @@ export function ClothingCheckoutPage({
     quantity >= offerSettings.minItems;
   const isFreeDelivery = isSellerFreeDelivery || isPlatformFreeDelivery;
   const deliveryCharge = isFreeDelivery ? 0 : rawDeliveryCharge;
+  const rewardEligible = !isFreeDelivery && Boolean(rewardPreview?.eligible);
+  const rewardDiscount = rewardEligible
+    ? Math.min(deliveryCharge, Number(rewardPreview?.rewardDiscount || 0))
+    : 0;
+  const finalDeliveryCharge = Math.max(0, deliveryCharge - rewardDiscount);
+  const effectiveFreeDelivery = isFreeDelivery || (rewardEligible && finalDeliveryCharge === 0);
+
+  useEffect(() => {
+    const validPhone = isValidBdPhone(phoneNumber)
+      ? normalizeBdPhone(phoneNumber)
+      : undefined;
+    if (!customer && !validPhone) {
+      setRewardPreview(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      previewCheckoutDeliveryApi({
+        phoneNumber: validPhone,
+        baseDeliveryCharge: rawDeliveryCharge,
+        alreadyFree: isFreeDelivery,
+      })
+        .then((res) => {
+          if (!cancelled) setRewardPreview(res);
+        })
+        .catch(() => {
+          if (!cancelled) setRewardPreview(null);
+        });
+    }, 220);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [customer, phoneNumber, rawDeliveryCharge, isFreeDelivery]);
+
   const deliveryLabel = gpsActive
     ? lang === 'bn'
       ? `GPS · ~${toBengaliDigits(routeSummary.roadKm.toFixed(1))} কিমি`
@@ -126,7 +179,7 @@ export function ClothingCheckoutPage({
       ? `একই এলাকা (${routeSummary.customerAreaBn})`
       : `${routeSummary.customerAreaBn} (প্রায় ${toBengaliDigits(routeSummary.roadKm.toFixed(1))} কিমি)`;
   const combinedFullAddress = `${fullAddress.trim()}, ${formatLocationLabel(locationSelection, 'bn')}`;
-  const totalAmount = subtotalAmount + deliveryCharge;
+  const totalAmount = subtotalAmount + finalDeliveryCharge;
 
   const localizedItemName = localizeProductName(item.name, lang, item);
   const localizedShopName = localizeShopName(
@@ -233,6 +286,7 @@ export function ClothingCheckoutPage({
         });
       }
       setConfirmedOrder(created);
+      void refreshAccount();
       window.scrollTo({top: 0, behavior: 'smooth'});
     } catch (err) {
       setError(
@@ -310,11 +364,31 @@ export function ClothingCheckoutPage({
             <span className="text-right">
               {confirmedOrder.deliveryArea} (
               <span className="font-mono tabular-nums">
-                {formatBdt(confirmedOrder.deliveryCharge)}
+                {confirmedOrder.deliveryCharge === 0
+                  ? lang === 'bn'
+                    ? 'ফ্রি (৳০)'
+                    : 'FREE (৳0)'
+                  : formatBdt(confirmedOrder.deliveryCharge)}
               </span>
               )
             </span>
           </div>
+          {Number(confirmedOrder.deliveryRewardDiscount || 0) > 0 && (
+            <div className="flex justify-between gap-4 text-xs text-[#065F46] font-semibold">
+              <span>
+                {confirmedOrder.rewardSource === 'referral_earned'
+                  ? lang === 'bn'
+                    ? 'রেফারেল ফ্রি ডেলিভারি রিওয়ার্ড'
+                    : 'Referral Free Delivery Reward'
+                  : lang === 'bn'
+                    ? 'প্রথম অর্ডার ফ্রি ডেলিভারি রিওয়ার্ড'
+                    : 'First Order Free Delivery Reward'}
+              </span>
+              <span className="font-mono tabular-nums">
+                -{formatBdt(Number(confirmedOrder.deliveryRewardDiscount))}
+              </span>
+            </div>
+          )}
           <div className="pt-3 border-t border-[#E5E7EB] flex justify-between gap-4 font-bold text-[#1A1A1A]">
             <span>
               {lang === 'bn'
@@ -559,10 +633,42 @@ export function ClothingCheckoutPage({
             </div>
             {isFreeDelivery && (
               <p className="text-xs text-[#065F46] font-semibold bg-white border border-[#065F46]/30 rounded-[2px] px-2.5 py-1.5">
-                {lang === 'bn'
-                  ? `${offerSettings.minItems}+ পণ্যের অফার প্রযোজ্য — ডেলিভারি চার্জ সম্পূর্ণ ফ্রি!`
-                  : `${offerSettings.minItems}+ item offer applied — Free delivery unlocked!`}
+                {isSellerFreeDelivery
+                  ? lang === 'bn'
+                    ? 'সেলার স্পন্সরড ফ্রি ডেলিভারি প্রযোজ্য!'
+                    : 'Seller-sponsored Free Delivery applied!'
+                  : lang === 'bn'
+                    ? `${offerSettings.minItems}+ পণ্যের অফার প্রযোজ্য — ডেলিভারি চার্জ সম্পূর্ণ ফ্রি!`
+                    : `${offerSettings.minItems}+ item offer applied — Free delivery unlocked!`}
               </p>
+            )}
+            {rewardEligible && (
+              <div className="flex items-start gap-2 text-xs text-[#065F46] font-semibold bg-white border border-[#065F46]/30 rounded-[2px] px-2.5 py-2">
+                <Gift className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                <span>
+                  {rewardPreview?.rewardSource === 'referral_earned'
+                    ? lang === 'bn'
+                      ? 'আপনার রেফারেল ফ্রি ডেলিভারি রিওয়ার্ড স্বয়ংক্রিয়ভাবে যুক্ত হয়েছে!'
+                      : 'Your Referral Free Delivery reward is automatically applied!'
+                    : lang === 'bn'
+                      ? 'প্রথম অর্ডার ফ্রি ডেলিভারি রিওয়ার্ড স্বয়ংক্রিয়ভাবে যুক্ত হয়েছে!'
+                      : 'Your First Order Free Delivery reward is automatically applied!'}
+                </span>
+              </div>
+            )}
+            {!customer && !isFreeDelivery && onOpenAccount && (
+              <button
+                type="button"
+                onClick={onOpenAccount}
+                className="w-full text-left flex items-center gap-2 text-[11px] font-semibold text-[#171717] bg-[#F7F3EC] border border-[#E6DDD0] rounded-[2px] px-2.5 py-2 hover:border-[#171717] transition-colors"
+              >
+                <Gift className="w-3.5 h-3.5 text-[#E05248] shrink-0" />
+                <span>
+                  {lang === 'bn'
+                    ? 'প্রথম অর্ডারে ফ্রি ডেলিভারি পেতে সাইন ইন / রেজিস্ট্রেশন করুন →'
+                    : 'Sign in or register to unlock Free Delivery on your first order →'}
+                </span>
+              </button>
             )}
             <div className="flex justify-between gap-2">
               <span className="text-[#6B7280] min-w-0">
@@ -570,7 +676,7 @@ export function ClothingCheckoutPage({
                   ? `ডেলিভারি চার্জ (${deliveryLabel})`
                   : `Delivery Charge (${deliveryLabel})`}
               </span>
-              {isFreeDelivery ? (
+              {effectiveFreeDelivery ? (
                 <span className="font-mono tabular-nums shrink-0 flex items-baseline gap-1.5">
                   <span className="text-xs line-through text-[#6B7280]">
                     {formatBdt(rawDeliveryCharge)}
@@ -581,10 +687,26 @@ export function ClothingCheckoutPage({
                 </span>
               ) : (
                 <span className="font-mono tabular-nums text-[#1A1A1A] shrink-0">
-                  {formatBdt(deliveryCharge)}
+                  {formatBdt(finalDeliveryCharge)}
                 </span>
               )}
             </div>
+            {rewardEligible && rewardDiscount > 0 && (
+              <div className="flex justify-between gap-2 text-xs font-semibold text-[#065F46]">
+                <span>
+                  {rewardPreview?.rewardSource === 'referral_earned'
+                    ? lang === 'bn'
+                      ? 'ফ্রি ডেলিভারি রিওয়ার্ড (রেফারেল)'
+                      : 'Free Delivery Reward (Referral)'
+                    : lang === 'bn'
+                      ? 'ফ্রি ডেলিভারি রিওয়ার্ড (১ম অর্ডার)'
+                      : 'Free Delivery Reward (1st Order)'}
+                </span>
+                <span className="font-mono tabular-nums">
+                  -{formatBdt(rewardDiscount)}
+                </span>
+              </div>
+            )}
             <div className="pt-2 border-t border-[#E5E7EB] flex justify-between text-base font-bold text-[#1A1A1A]">
               <span>
                 {lang === 'bn'

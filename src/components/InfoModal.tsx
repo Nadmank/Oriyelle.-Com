@@ -7,6 +7,8 @@ export type PolicyModalKind =
   | 'return'
   | 'delivery'
   | 'privacy'
+  | 'about'
+  | 'terms'
   | null;
 
 interface InfoModalProps {
@@ -66,6 +68,40 @@ const POLICY_COPY = {
       body: [
         'We only collect your name, phone number, and delivery address to confirm and fulfill your orders.',
         'Your personal details are never sold or shared with third-party advertisers—only used for shipping and order support.',
+      ],
+    },
+  },
+  about: {
+    bn: {
+      title: 'Oriyelle.com সম্পর্কে',
+      body: [
+        'Oriyelle.com গাজীপুর-ভিত্তিক একটি বাছাইকৃত অনলাইন ফ্যাশন ও ফ্যাব্রিক স্টোর। আমাদের লক্ষ্য হলো সহজ, বিশ্বস্ত ও ঝামেলামুক্ত অভিজ্ঞতায় মানসম্মত পোশাক ও গজ কাপড় পৌঁছে দেওয়া।',
+        'প্রতিটি পণ্য যত্নসহকারে বাছাই করা হয় এবং গাজীপুর জুড়ে ১০০% ক্যাশ অন ডেলিভারি (COD) ও সরাসরি কাস্টমার সাপোর্টের মাধ্যমে সরবরাহ করা হয়।',
+      ],
+    },
+    en: {
+      title: 'About Oriyelle.com',
+      body: [
+        'Oriyelle.com is a curated online fashion and fabric store based in Gazipur, focused on bringing carefully selected everyday apparel and yardage fabrics with transparent pricing.',
+        'Every order is supported with straightforward 100% Cash on Delivery (COD) across Gazipur and direct human assistance via WhatsApp and email.',
+      ],
+    },
+  },
+  terms: {
+    bn: {
+      title: 'শর্তাবলী (Terms & Conditions)',
+      body: [
+        'ওয়েবসাইটে প্রদর্শিত পণ্যের মূল্য, স্টক ও ডেলিভারি চার্জ অর্ডার কনফার্মের সময় অনুযায়ী প্রযোজ্য হবে।',
+        'ডেলিভারির সময় পণ্য হাতে পেয়ে যাচাই করে মূল্য পরিশোধ করার অনুরোধ করা হচ্ছে। কাস্টম কাটা গজ কাপড় ত্রুটি বা ভুল মাপ ছাড়া ফেরতযোগ্য নয়।',
+        'যেকোনো প্রশ্ন বা সহায়তার জন্য সরাসরি আমাদের WhatsApp বা support@oriyelle.com-এ যোগাযোগ করুন।',
+      ],
+    },
+    en: {
+      title: 'Terms & Conditions',
+      body: [
+        'Product prices, stock availability, and distance-based Gazipur delivery fees shown at checkout apply at the time of order confirmation.',
+        'Please inspect your parcel upon delivery before completing Cash on Delivery payment. Custom-cut yardage fabrics are non-returnable except for defects or measurement errors.',
+        'For any questions or order assistance, please contact us on WhatsApp or at support@oriyelle.com.',
       ],
     },
   },

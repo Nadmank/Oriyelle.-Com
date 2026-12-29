@@ -1,24 +1,26 @@
-import {Grid2x2, Home, MessageCircle, ShoppingBag} from 'lucide-react';
+import {Grid2x2, Home, ShoppingBag, User} from 'lucide-react';
 import type {Language} from '../i18n/translations';
 
 interface MobileBottomNavProps {
   lang: Language;
-  activeTab: 'home' | 'catalog' | 'other';
+  activeTab: 'home' | 'catalog' | 'account' | 'other';
   totalItems: number;
-  supportUrl: string;
+  hasReward?: boolean;
   onHome: () => void;
   onCategories: () => void;
   onOpenCart: () => void;
+  onAccount: () => void;
 }
 
 export function MobileBottomNav({
   lang,
   activeTab,
   totalItems,
-  supportUrl,
+  hasReward = false,
   onHome,
   onCategories,
   onOpenCart,
+  onAccount,
 }: MobileBottomNavProps) {
   return (
     <nav
@@ -83,17 +85,31 @@ export function MobileBottomNav({
           </span>
         </button>
 
-        <a
-          href={supportUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex flex-col items-center justify-center h-full min-h-[44px] gap-0.5 text-[#1A1A1A] active:text-[#E05248] transition-colors"
+        <button
+          type="button"
+          onClick={onAccount}
+          className={`relative flex flex-col items-center justify-center h-full min-h-[44px] gap-0.5 transition-colors ${
+            activeTab === 'account'
+              ? 'text-[#E05248]'
+              : 'text-[#6B7280] active:text-[#1A1A1A]'
+          }`}
         >
-          <MessageCircle className="w-5 h-5" strokeWidth={1.8} />
-          <span className="text-[10px] font-semibold tracking-wide leading-none">
-            {lang === 'bn' ? 'সাপোর্ট' : 'Support'}
+          {activeTab === 'account' && (
+            <span className="absolute top-0 inset-x-4 h-[2px] bg-[#E05248]" />
+          )}
+          <span className="relative inline-flex items-center justify-center">
+            <User className="w-5 h-5" strokeWidth={activeTab === 'account' ? 2.2 : 1.7} />
+            {hasReward && (
+              <span
+                aria-hidden="true"
+                className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-[#E05248]"
+              />
+            )}
           </span>
-        </a>
+          <span className="text-[10px] font-semibold tracking-wide leading-none">
+            {lang === 'bn' ? 'অ্যাকাউন্ট' : 'Account'}
+          </span>
+        </button>
       </div>
     </nav>
   );
