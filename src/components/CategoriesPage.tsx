@@ -15,10 +15,10 @@ import {
   matchesWomensCategory,
 } from '../utils/categoryMatching';
 
-import catMensImg from '../assets/images/cat_mens_fashion_1798554135208.jpg';
-import catWomensImg from '../assets/images/cat_womens_fashion_1798554135922.jpg';
-import catWinterImg from '../assets/images/cat_winter_collection_1798554137697.jpg';
-import catFabricImg from '../assets/images/cat_fabric_yards_1798554138362.jpg';
+import catMensImg from '../assets/images/cat_mens_fashion_1798554135208.webp';
+import catWomensImg from '../assets/images/cat_womens_fashion_1798554135922.webp';
+import catWinterImg from '../assets/images/cat_winter_collection_1798554137697.webp';
+import catFabricImg from '../assets/images/cat_fabric_yards_1798554138362.webp';
 
 interface CategoriesPageProps {
   clothing: ClothingItem[];

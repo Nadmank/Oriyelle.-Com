@@ -49,6 +49,7 @@ import {
 } from './server/marketplaceStore.ts';
 import {
   listCouponNotificationsAdmin,
+  markCouponNotificationStatusAdmin,
   recordAndDispatchCouponNotification,
   resolvePartnerCoupon,
   retryCouponNotificationAdmin,
@@ -77,6 +78,28 @@ import {
   withCustomerLock,
   type CustomerPublicProfile,
 } from './server/referralStore.ts';
+import {
+  computeProductRankings,
+  createAdminProductServer,
+  createCustomCouponAdmin,
+  deleteAdminProductServer,
+  deleteCustomCouponAdmin,
+  getAdminDashboardOverview,
+  getMerchantDetailAdmin,
+  listAdminAuditLogs,
+  listAdminCustomers,
+  listAdminOrders,
+  listAdminProducts,
+  listCustomCouponsAdmin,
+  listInventoryLogsAdmin,
+  logAdminAudit,
+  updateAdminOrderStatus,
+  updateAdminProductFields,
+  updateCustomCouponAdmin,
+  updateCustomerAccountStatusAdmin,
+  updateMerchantApprovalAdmin,
+  type AdminDateRange,
+} from './server/adminService.ts';
 
 dotenv.config();
 
@@ -223,20 +246,57 @@ async function startServer() {
   app.set('trust proxy', 1);
   app.use(express.json({limit: '2mb'}));
 
+  // Lightweight 60s in-memory TTL cache for public read-only storefront endpoints
+  const PUBLIC_CACHE_TTL_MS = 60_000;
+  let settingsCache: {payload: Record<string, unknown>; exp: number} | null = null;
+  let rankingsCache: {payload: unknown; exp: number} | null = null;
+  const merchantsCache = new Map<string, {payload: unknown; exp: number}>();
+
   // Public read-only marketplace configuration (categories + active commission rate)
   app.get('/api/marketplace/settings', async (_req, res) => {
     try {
+      const now = Date.now();
+      if (settingsCache && settingsCache.exp > now) {
+        res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+        res.json(settingsCache.payload);
+        return;
+      }
       const settings = await getMarketplaceSettings();
-      res.json({
+      const payload = {
         commissionRate: settings.commissionRate,
         customCategories: settings.customCategories,
+        deliveryZones: settings.deliveryZones,
+        defaultDeliveryCharge: settings.defaultDeliveryCharge,
+        freeDeliveryThreshold: settings.freeDeliveryThreshold,
         categories: Array.from(
           new Set([...BASE_CATEGORIES, ...settings.customCategories]),
         ),
-      });
+      };
+      settingsCache = {payload, exp: now + PUBLIC_CACHE_TTL_MS};
+      res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+      res.json(payload);
     } catch (err) {
       console.error('Marketplace settings error:', err);
       res.status(500).json({error: 'সেটিংস লোড করা যায়নি।'});
+    }
+  });
+
+  // Public storefront ranking signals (New Arrivals / Best Selling / Trending)
+  app.get('/api/catalog/rankings', async (_req, res) => {
+    try {
+      const now = Date.now();
+      if (rankingsCache && rankingsCache.exp > now) {
+        res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+        res.json(rankingsCache.payload);
+        return;
+      }
+      const rankings = await computeProductRankings();
+      rankingsCache = {payload: rankings, exp: now + PUBLIC_CACHE_TTL_MS};
+      res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+      res.json(rankings);
+    } catch (err) {
+      console.error('Catalog rankings error:', err);
+      res.status(500).json({error: 'র‍্যাংকিং লোড করা যায়নি।'});
     }
   });
 
@@ -248,11 +308,22 @@ async function startServer() {
       const rawLimit = Number(req.query.limit);
       const limitNum =
         Number.isFinite(rawLimit) && rawLimit > 0 ? rawLimit : undefined;
+      const cacheKey = `${bestOnly ? '1' : '0'}:${limitNum ?? 'all'}`;
+      const now = Date.now();
+      const cached = merchantsCache.get(cacheKey);
+      if (cached && cached.exp > now) {
+        res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+        res.json(cached.payload);
+        return;
+      }
       const merchants = await listPublicMerchants({
         bestOnly,
         limit: limitNum,
       });
-      res.json({merchants});
+      const payload = {merchants};
+      merchantsCache.set(cacheKey, {payload, exp: now + PUBLIC_CACHE_TTL_MS});
+      res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+      res.json(payload);
     } catch (err) {
       console.error('Public merchants list error:', err);
       res.status(500).json({error: 'মার্চেন্ট তালিকা লোড করা যায়নি।'});
@@ -266,7 +337,7 @@ async function startServer() {
     try {
       const customerSession = readCustomerSession(req);
       const baseDeliveryCharge = Math.min(
-        100,
+        2000,
         Math.max(0, Math.round(Number(req.body?.baseDeliveryCharge) || 0)),
       );
       const platformFreeDelivery = Boolean(req.body?.platformFreeDelivery);
@@ -282,8 +353,8 @@ async function startServer() {
 
         const created = await createMarketplaceOrdersServer({
           items: Array.isArray(req.body?.items) ? req.body.items : [],
-          deliveryAreaId: String(req.body?.deliveryAreaId || 'gps_distance'),
-          deliveryAreaLabel: String(req.body?.deliveryAreaLabel || 'গাজীপুর'),
+          deliveryAreaId: String(req.body?.deliveryAreaId || 'custom_address'),
+          deliveryAreaLabel: String(req.body?.deliveryAreaLabel || 'কাস্টম ঠিকানা'),
           baseDeliveryCharge,
           platformFreeDelivery,
           discountAmount: Number(req.body?.discountAmount) || 0,
@@ -301,6 +372,10 @@ async function startServer() {
           notes:
             typeof req.body?.notes === 'string' ? req.body.notes : undefined,
           customerId: customerProfile?.customerId,
+          idempotencyKey:
+            typeof req.body?.idempotencyKey === 'string'
+              ? req.body.idempotencyKey
+              : undefined,
           ...(appliedReward
             ? {
                 appliedRewardId: appliedReward.id,
@@ -1220,6 +1295,24 @@ async function startServer() {
             typeof req.body?.removeCategory === 'string'
               ? req.body.removeCategory
               : undefined,
+          deliveryZones: Array.isArray(req.body?.deliveryZones)
+            ? req.body.deliveryZones
+            : undefined,
+          defaultDeliveryCharge:
+            req.body?.defaultDeliveryCharge !== undefined
+              ? Number(req.body.defaultDeliveryCharge)
+              : undefined,
+          freeDeliveryThreshold:
+            req.body?.freeDeliveryThreshold !== undefined
+              ? Number(req.body.freeDeliveryThreshold)
+              : undefined,
+        });
+        settingsCache = null;
+        await logAdminAudit({
+          action: 'settings_updated',
+          targetType: 'settings',
+          targetId: 'marketplace',
+          summary: `Updated marketplace settings (commission ${Math.round(updated.commissionRate * 1000) / 10}%)`,
         });
         res.json({
           ...updated,
@@ -1235,6 +1328,217 @@ async function startServer() {
     },
   );
 
+  app.get('/api/admin/overview', requireAdminAuth, async (req, res) => {
+    try {
+      const rawRange = String(req.query.range || '30d');
+      const range: AdminDateRange =
+        rawRange === 'today' || rawRange === '7d' || rawRange === 'all'
+          ? rawRange
+          : '30d';
+      const overview = await getAdminDashboardOverview(range);
+      res.json(overview);
+    } catch (err) {
+      console.error('Admin overview error:', err);
+      res.status(500).json({error: 'ড্যাশবোর্ড তথ্য লোড করা যায়নি।'});
+    }
+  });
+
+  app.get('/api/admin/orders', requireAdminAuth, async (_req, res) => {
+    try {
+      const orders = await listAdminOrders();
+      res.json({orders});
+    } catch (err) {
+      console.error('Admin orders error:', err);
+      res.status(500).json({error: 'অর্ডার তালিকা লোড করা যায়নি।'});
+    }
+  });
+
+  app.patch(
+    '/api/admin/orders/:id/status',
+    requireCsrf,
+    requireAdminAuth,
+    async (req, res) => {
+      try {
+        const status = String(req.body?.status || '');
+        const reason =
+          typeof req.body?.reason === 'string' ? req.body.reason : undefined;
+        const order = await updateAdminOrderStatus({
+          orderId: req.params.id,
+          status,
+          reason,
+        });
+        if (status === 'Delivered') {
+          try {
+            await handleOrderDeliveredForReferral({
+              orderId: req.params.id,
+              customerPhone: String(order.phoneNumber || ''),
+            });
+          } catch (refErr) {
+            console.error('Referral delivery trigger error:', refErr);
+          }
+        } else if (status === 'Cancelled') {
+          try {
+            await handleOrderCancelledForReferral({orderId: req.params.id});
+          } catch (refErr) {
+            console.error('Referral cancellation trigger error:', refErr);
+          }
+        }
+        res.json({order});
+      } catch (err) {
+        if (err instanceof Error && err.message === 'NOT_FOUND') {
+          res.status(404).json({error: 'অর্ডার পাওয়া যায়নি।'});
+          return;
+        }
+        const message =
+          err instanceof Error ? err.message : 'অর্ডার স্ট্যাটাস আপডেট করা যায়নি।';
+        res.status(400).json({error: message});
+      }
+    },
+  );
+
+  app.get('/api/admin/products', requireAdminAuth, async (_req, res) => {
+    try {
+      const products = await listAdminProducts();
+      res.json({products});
+    } catch (err) {
+      console.error('Admin products error:', err);
+      res.status(500).json({error: 'পণ্য তালিকা লোড করা যায়নি।'});
+    }
+  });
+
+  app.post(
+    '/api/admin/products',
+    requireCsrf,
+    requireAdminAuth,
+    async (req, res) => {
+      try {
+        const product = await createAdminProductServer({
+          name: String(req.body?.name || ''),
+          sellerName:
+            typeof req.body?.sellerName === 'string'
+              ? req.body.sellerName
+              : undefined,
+          category: String(req.body?.category || ''),
+          price: Number(req.body?.price),
+          originalPrice:
+            req.body?.originalPrice !== undefined
+              ? Number(req.body.originalPrice)
+              : undefined,
+          description:
+            typeof req.body?.description === 'string'
+              ? req.body.description
+              : undefined,
+          imageUrl: String(req.body?.imageUrl || ''),
+          sizes: Array.isArray(req.body?.sizes) ? req.body.sizes : undefined,
+          colors: Array.isArray(req.body?.colors) ? req.body.colors : undefined,
+          specNote:
+            typeof req.body?.specNote === 'string'
+              ? req.body.specNote
+              : undefined,
+          inStock: req.body?.inStock !== false,
+          limitedStock: Boolean(req.body?.limitedStock),
+          stockQuantity:
+            req.body?.stockQuantity === null
+              ? null
+              : req.body?.stockQuantity !== undefined &&
+                  req.body?.stockQuantity !== ''
+                ? Number(req.body.stockQuantity)
+                : undefined,
+        });
+        res.status(201).json({product});
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : 'পণ্য যোগ করা যায়নি।';
+        res.status(400).json({error: message});
+      }
+    },
+  );
+
+  app.patch(
+    '/api/admin/products/:id',
+    requireCsrf,
+    requireAdminAuth,
+    async (req, res) => {
+      try {
+        const product = await updateAdminProductFields(req.params.id, {
+          price:
+            req.body?.price !== undefined ? Number(req.body.price) : undefined,
+          originalPrice:
+            req.body?.originalPrice !== undefined
+              ? Number(req.body.originalPrice)
+              : undefined,
+          availability:
+            req.body?.availability === 'Available' ||
+            req.body?.availability === 'Out of Stock'
+              ? req.body.availability
+              : undefined,
+          limitedStock:
+            typeof req.body?.limitedStock === 'boolean'
+              ? req.body.limitedStock
+              : undefined,
+          approvalStatus:
+            req.body?.approvalStatus === 'pending' ||
+            req.body?.approvalStatus === 'approved' ||
+            req.body?.approvalStatus === 'rejected'
+              ? req.body.approvalStatus
+              : undefined,
+          publicationStatus:
+            req.body?.publicationStatus === 'active' ||
+            req.body?.publicationStatus === 'archived'
+              ? req.body.publicationStatus
+              : undefined,
+          reviewNote:
+            typeof req.body?.reviewNote === 'string'
+              ? req.body.reviewNote
+              : undefined,
+          category:
+            typeof req.body?.category === 'string'
+              ? req.body.category
+              : undefined,
+          stockQuantity:
+            req.body?.stockQuantity === null
+              ? null
+              : req.body?.stockQuantity !== undefined &&
+                  req.body?.stockQuantity !== ''
+                ? Number(req.body.stockQuantity)
+                : undefined,
+          stockReason:
+            req.body?.stockReason === 'restock' ||
+            req.body?.stockReason === 'manual_adjust'
+              ? req.body.stockReason
+              : undefined,
+        });
+        res.json({product});
+      } catch (err) {
+        if (err instanceof Error && err.message === 'NOT_FOUND') {
+          res.status(404).json({error: 'পণ্যটি পাওয়া যায়নি।'});
+          return;
+        }
+        const message =
+          err instanceof Error ? err.message : 'পণ্য আপডেট করা যায়নি।';
+        res.status(400).json({error: message});
+      }
+    },
+  );
+
+  app.delete(
+    '/api/admin/products/:id',
+    requireCsrf,
+    requireAdminAuth,
+    async (req, res) => {
+      try {
+        await deleteAdminProductServer(req.params.id);
+        res.json({deleted: true});
+      } catch (err) {
+        if (err instanceof Error && err.message === 'NOT_FOUND') {
+          res.status(404).json({error: 'পণ্যটি পাওয়া যায়নি।'});
+          return;
+        }
+        res.status(500).json({error: 'পণ্য মুছে ফেলা যায়নি।'});
+      }
+    },
+  );
+
   app.get('/api/admin/sellers', requireAdminAuth, async (_req, res) => {
     try {
       const sellers = await listAllSellersAdmin();
@@ -1245,6 +1549,23 @@ async function startServer() {
     }
   });
 
+  app.get(
+    '/api/admin/sellers/:id/detail',
+    requireAdminAuth,
+    async (req, res) => {
+      try {
+        const detail = await getMerchantDetailAdmin(req.params.id);
+        res.json(detail);
+      } catch (err) {
+        if (err instanceof Error && err.message === 'NOT_FOUND') {
+          res.status(404).json({error: 'মার্চেন্ট পাওয়া যায়নি।'});
+          return;
+        }
+        res.status(500).json({error: 'মার্চেন্ট তথ্য লোড করা যায়নি।'});
+      }
+    },
+  );
+
   app.patch(
     '/api/admin/sellers/:id/status',
     requireCsrf,
@@ -1254,6 +1575,15 @@ async function startServer() {
         const nextStatus =
           req.body?.accountStatus === 'suspended' ? 'suspended' : 'active';
         const seller = await updateSellerStatusAdmin(req.params.id, nextStatus);
+        await logAdminAudit({
+          action:
+            nextStatus === 'suspended'
+              ? 'merchant_suspended'
+              : 'merchant_reactivated',
+          targetType: 'merchant',
+          targetId: req.params.id,
+          summary: `Merchant "${seller.shopName}" → ${nextStatus}`,
+        });
         res.json({seller});
       } catch (err) {
         if (err instanceof Error && err.message === 'NOT_FOUND') {
@@ -1264,6 +1594,192 @@ async function startServer() {
       }
     },
   );
+
+  app.patch(
+    '/api/admin/sellers/:id/approval',
+    requireCsrf,
+    requireAdminAuth,
+    async (req, res) => {
+      try {
+        const raw = String(req.body?.approvalStatus || '');
+        if (raw !== 'approved' && raw !== 'rejected' && raw !== 'pending') {
+          res.status(400).json({error: 'অবৈধ অনুমোদন স্ট্যাটাস।'});
+          return;
+        }
+        const seller = await updateMerchantApprovalAdmin({
+          sellerId: req.params.id,
+          approvalStatus: raw,
+          note: typeof req.body?.note === 'string' ? req.body.note : undefined,
+        });
+        res.json({seller});
+      } catch (err) {
+        if (err instanceof Error && err.message === 'NOT_FOUND') {
+          res.status(404).json({error: 'মার্চেন্ট পাওয়া যায়নি।'});
+          return;
+        }
+        res.status(400).json({error: 'অনুমোদন আপডেট করা যায়নি।'});
+      }
+    },
+  );
+
+  app.get('/api/admin/inventory-logs', requireAdminAuth, async (_req, res) => {
+    try {
+      const logs = await listInventoryLogsAdmin();
+      res.json({logs});
+    } catch (err) {
+      console.error('Admin inventory logs error:', err);
+      res.status(500).json({error: 'ইনভেন্টরি লগ লোড করা যায়নি।'});
+    }
+  });
+
+  app.get('/api/admin/custom-coupons', requireAdminAuth, async (_req, res) => {
+    try {
+      const coupons = await listCustomCouponsAdmin();
+      res.json({coupons});
+    } catch (err) {
+      console.error('Admin custom coupons error:', err);
+      res.status(500).json({error: 'কাস্টম কুপন লোড করা যায়নি।'});
+    }
+  });
+
+  app.post(
+    '/api/admin/custom-coupons',
+    requireCsrf,
+    requireAdminAuth,
+    async (req, res) => {
+      try {
+        const coupon = await createCustomCouponAdmin({
+          code: String(req.body?.code || ''),
+          type: req.body?.type === 'fixed' ? 'fixed' : 'percent',
+          value: Number(req.body?.value),
+          minOrderAmount:
+            req.body?.minOrderAmount !== undefined
+              ? Number(req.body.minOrderAmount)
+              : undefined,
+          maxDiscountAmount:
+            req.body?.maxDiscountAmount !== undefined
+              ? Number(req.body.maxDiscountAmount)
+              : undefined,
+          usageLimit:
+            req.body?.usageLimit !== undefined
+              ? Number(req.body.usageLimit)
+              : undefined,
+          perCustomerLimit:
+            req.body?.perCustomerLimit !== undefined
+              ? Number(req.body.perCustomerLimit)
+              : undefined,
+          startsAt:
+            typeof req.body?.startsAt === 'string'
+              ? req.body.startsAt
+              : undefined,
+          expiresAt:
+            typeof req.body?.expiresAt === 'string'
+              ? req.body.expiresAt
+              : undefined,
+          note:
+            typeof req.body?.note === 'string' ? req.body.note : undefined,
+          active: req.body?.active !== false,
+        });
+        res.status(201).json({coupon});
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : 'কুপন তৈরি করা যায়নি।';
+        res.status(400).json({error: message});
+      }
+    },
+  );
+
+  app.patch(
+    '/api/admin/custom-coupons/:id',
+    requireCsrf,
+    requireAdminAuth,
+    async (req, res) => {
+      try {
+        const coupon = await updateCustomCouponAdmin(req.params.id, {
+          active:
+            typeof req.body?.active === 'boolean' ? req.body.active : undefined,
+          expiresAt:
+            req.body?.expiresAt === null || typeof req.body?.expiresAt === 'string'
+              ? req.body.expiresAt
+              : undefined,
+          usageLimit:
+            req.body?.usageLimit === null || req.body?.usageLimit !== undefined
+              ? req.body.usageLimit === null
+                ? null
+                : Number(req.body.usageLimit)
+              : undefined,
+        });
+        res.json({coupon});
+      } catch (err) {
+        if (err instanceof Error && err.message === 'NOT_FOUND') {
+          res.status(404).json({error: 'কুপন পাওয়া যায়নি।'});
+          return;
+        }
+        res.status(400).json({error: 'কুপন আপডেট করা যায়নি।'});
+      }
+    },
+  );
+
+  app.delete(
+    '/api/admin/custom-coupons/:id',
+    requireCsrf,
+    requireAdminAuth,
+    async (req, res) => {
+      try {
+        await deleteCustomCouponAdmin(req.params.id);
+        res.json({deleted: true});
+      } catch (err) {
+        if (err instanceof Error && err.message === 'NOT_FOUND') {
+          res.status(404).json({error: 'কুপন পাওয়া যায়নি।'});
+          return;
+        }
+        res.status(500).json({error: 'কুপন মুছে ফেলা যায়নি।'});
+      }
+    },
+  );
+
+  app.get('/api/admin/customers', requireAdminAuth, async (_req, res) => {
+    try {
+      const customers = await listAdminCustomers();
+      res.json({customers});
+    } catch (err) {
+      console.error('Admin customers error:', err);
+      res.status(500).json({error: 'কাস্টমার তালিকা লোড করা যায়নি।'});
+    }
+  });
+
+  app.patch(
+    '/api/admin/customers/:id/status',
+    requireCsrf,
+    requireAdminAuth,
+    async (req, res) => {
+      try {
+        const nextStatus =
+          req.body?.accountStatus === 'suspended' ? 'suspended' : 'active';
+        const result = await updateCustomerAccountStatusAdmin(
+          req.params.id,
+          nextStatus,
+        );
+        res.json(result);
+      } catch (err) {
+        if (err instanceof Error && err.message === 'NOT_FOUND') {
+          res.status(404).json({error: 'কাস্টমার পাওয়া যায়নি।'});
+          return;
+        }
+        res.status(400).json({error: 'কাস্টমার স্ট্যাটাস আপডেট করা যায়নি।'});
+      }
+    },
+  );
+
+  app.get('/api/admin/audit-logs', requireAdminAuth, async (_req, res) => {
+    try {
+      const logs = await listAdminAuditLogs(120);
+      res.json({logs});
+    } catch (err) {
+      console.error('Admin audit logs error:', err);
+      res.status(500).json({error: 'অডিট লগ লোড করা যায়নি।'});
+    }
+  });
 
   app.get('/api/admin/order-items', requireAdminAuth, async (_req, res) => {
     try {
@@ -1385,6 +1901,12 @@ async function startServer() {
     async (req, res) => {
       try {
         const record = await retryCouponNotificationAdmin(req.params.id);
+        await logAdminAudit({
+          action: 'partner_msg_sent',
+          targetType: 'coupon',
+          targetId: req.params.id,
+          summary: `Marked partner message sent for ${record.couponOwner} (${record.orderNumber})`,
+        });
         res.json({record});
       } catch (err) {
         if (err instanceof Error && err.message === 'NOT_FOUND') {
@@ -1395,8 +1917,39 @@ async function startServer() {
           error:
             err instanceof Error
               ? err.message
-              : 'WhatsApp নোটিফিকেশন পুনরায় পাঠানো যায়নি।',
+              : 'স্ট্যাটাস আপডেট করা যায়নি।',
         });
+      }
+    },
+  );
+
+  app.patch(
+    '/api/admin/coupons/:id/status',
+    requireCsrf,
+    requireAdminAuth,
+    async (req, res) => {
+      try {
+        const nextStatus = req.body?.status === 'pending' ? 'pending' : 'sent';
+        const record = await markCouponNotificationStatusAdmin(
+          req.params.id,
+          nextStatus,
+        );
+        await logAdminAudit({
+          action:
+            nextStatus === 'sent'
+              ? 'partner_msg_sent'
+              : 'partner_msg_pending',
+          targetType: 'coupon',
+          targetId: req.params.id,
+          summary: `Partner commission alert for ${record.couponOwner} (${record.orderNumber}) → ${nextStatus}`,
+        });
+        res.json({record});
+      } catch (err) {
+        if (err instanceof Error && err.message === 'NOT_FOUND') {
+          res.status(404).json({error: 'মেসেজ রেকর্ডটি পাওয়া যায়নি।'});
+          return;
+        }
+        res.status(400).json({error: 'স্ট্যাটাস আপডেট করা যায়নি।'});
       }
     },
   );
@@ -1597,8 +2150,16 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir));
+    app.use(
+      '/assets',
+      express.static(path.join(distDir, 'assets'), {
+        maxAge: '1y',
+        immutable: true,
+      }),
+    );
+    app.use(express.static(distDir, {maxAge: '1h'}));
     app.get('*', (_req, res) => {
+      res.set('Cache-Control', 'no-cache');
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }

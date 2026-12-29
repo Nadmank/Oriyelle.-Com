@@ -14,6 +14,7 @@ import {
   initializeFirestore,
   limit,
   query,
+  runTransaction,
   setDoc,
   updateDoc,
   where,
@@ -25,6 +26,10 @@ import {
   type CouponOwnerName,
   type CouponPricingBreakdown,
 } from './couponService.ts';
+import {
+  DEFAULT_FALLBACK_DELIVERY_CHARGE,
+  resolveDeliveryChargeByAddress,
+} from '../src/utils/deliveryRuleMatcher.ts';
 
 const firebaseConfig = {
   apiKey:
@@ -147,13 +152,16 @@ export async function getDocSafe(
   }
 }
 
-const SELLERS_COLLECTION = 'sellers';
-const CLOTHING_COLLECTION = 'clothing';
+export const SELLERS_COLLECTION = 'sellers';
+export const CLOTHING_COLLECTION = 'clothing';
 export const ORDERS_COLLECTION = 'orders';
 export const ORDER_ITEMS_COLLECTION = 'orderItems';
-const TRANSACTIONS_COLLECTION = 'transactions';
-const SETTINGS_COLLECTION = 'platformSettings';
-const MARKETPLACE_SETTINGS_DOC = 'marketplace';
+export const TRANSACTIONS_COLLECTION = 'transactions';
+export const SETTINGS_COLLECTION = 'platformSettings';
+export const MARKETPLACE_SETTINGS_DOC = 'marketplace';
+export const COUPONS_COLLECTION = 'coupons';
+export const INVENTORY_LOGS_COLLECTION = 'inventoryLogs';
+export const ADMIN_AUDIT_LOGS_COLLECTION = 'adminAuditLogs';
 
 const SESSION_SECRET =
   process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
@@ -185,6 +193,58 @@ export type FulfillmentStatus =
   | 'Cancelled';
 
 export type SellerAccountStatus = 'active' | 'suspended';
+export type SellerApprovalStatus = 'pending' | 'approved' | 'rejected';
+export type ProductApprovalStatus = 'pending' | 'approved' | 'rejected';
+
+export interface DeliveryZoneSetting {
+  id: string;
+  labelBn: string;
+  labelEn: string;
+  keywords?: string;
+  charge: number;
+  etaBn: string;
+  etaEn: string;
+  active: boolean;
+}
+
+export const DEFAULT_DELIVERY_ZONES: DeliveryZoneSetting[] = [
+  {
+    id: 'joydebpur_0_3',
+    labelBn: 'জয়দেবপুর / শিববাড়ী / রাজবাড়ী (০–৩ কিমি)',
+    labelEn: 'Joydebpur / Shib Bari (0–3 km)',
+    charge: 40,
+    etaBn: 'একই দিনে / ২৪ ঘন্টা',
+    etaEn: 'Same day / 24h',
+    active: true,
+  },
+  {
+    id: 'chowrasta_3_8',
+    labelBn: 'গাজীপুর চৌরাস্তা / বোর্ডবাজার / সালনা (৩–৮ কিমি)',
+    labelEn: 'Chowrasta / Boardbazar (3–8 km)',
+    charge: 60,
+    etaBn: '২৪–৪৮ ঘন্টা',
+    etaEn: '24–48h',
+    active: true,
+  },
+  {
+    id: 'tongi_8_15',
+    labelBn: 'টঙ্গী / কোনাবাড়ী / কাশিমপুর (৮–১৫ কিমি)',
+    labelEn: 'Tongi / Konabari (8–15 km)',
+    charge: 80,
+    etaBn: '২৪–৪৮ ঘন্টা',
+    etaEn: '24–48h',
+    active: true,
+  },
+  {
+    id: 'sreepur_15_plus',
+    labelBn: 'শ্রীপুর / কালিয়াকৈর / কাপাসিয়া / কালীগঞ্জ (১৫+ কিমি)',
+    labelEn: 'Sreepur / Kaliakoir / Outside (15+ km)',
+    charge: 100,
+    etaBn: '২–৩ দিন',
+    etaEn: '2–3 days',
+    active: true,
+  },
+];
 
 export interface StatusHistoryEntry {
   status: FulfillmentStatus;
@@ -212,6 +272,9 @@ export interface SellerPublicProfile {
   pickupCoords?: GeoCoords;
   pickupLocationSelection?: LocationSelection;
   accountStatus: SellerAccountStatus;
+  approvalStatus: SellerApprovalStatus;
+  reviewNote?: string;
+  reviewedAt?: string;
   createdAt: string;
   updatedAt?: string;
 }
@@ -232,6 +295,9 @@ export interface AdminSessionPayload {
 export interface MarketplaceSettings {
   commissionRate: number;
   customCategories: string[];
+  deliveryZones: DeliveryZoneSetting[];
+  defaultDeliveryCharge: number;
+  freeDeliveryThreshold: number;
   updatedAt: string;
 }
 
@@ -261,6 +327,11 @@ export interface SellerProductRecord {
   availability: 'Available' | 'Out of Stock';
   stockStatus: 'Available' | 'Sold Out';
   publicationStatus: 'active' | 'archived';
+  approvalStatus: ProductApprovalStatus;
+  stockQuantity: number | null;
+  soldCount?: number;
+  reviewNote?: string;
+  reviewedAt?: string;
   sellerSponsoredFreeDelivery: boolean;
   limitedStock: boolean;
   customSizeNote?: string;
@@ -686,6 +757,9 @@ export async function getMarketplaceSettings(): Promise<MarketplaceSettings> {
       return {
         commissionRate: DEFAULT_COMMISSION_RATE,
         customCategories: [],
+        deliveryZones: DEFAULT_DELIVERY_ZONES,
+        defaultDeliveryCharge: DEFAULT_FALLBACK_DELIVERY_CHARGE,
+        freeDeliveryThreshold: 0,
         updatedAt: new Date().toISOString(),
       };
     }
@@ -704,15 +778,47 @@ export async function getMarketplaceSettings(): Promise<MarketplaceSettings> {
           ),
         )
       : [];
+    const deliveryZones = Array.isArray(data.deliveryZones)
+      ? data.deliveryZones
+          .filter((z): z is Record<string, unknown> => Boolean(z && typeof z === 'object'))
+          .map((z, idx) => ({
+            id: typeof z.id === 'string' && z.id.trim() ? z.id.trim() : `zone_${idx + 1}`,
+            labelBn: typeof z.labelBn === 'string' ? z.labelBn.trim() : 'এলাকা',
+            labelEn: typeof z.labelEn === 'string' ? z.labelEn.trim() : 'Zone',
+            ...(typeof z.keywords === 'string' && z.keywords.trim()
+              ? {keywords: z.keywords.trim().slice(0, 300)}
+              : {}),
+            charge: Math.max(0, Math.min(2000, roundMoney(Number(z.charge) || 0))),
+            etaBn: typeof z.etaBn === 'string' ? z.etaBn.trim() : '২৪–৪৮ ঘন্টা',
+            etaEn: typeof z.etaEn === 'string' ? z.etaEn.trim() : '24–48h',
+            active: z.active !== false,
+          }))
+      : DEFAULT_DELIVERY_ZONES;
+    const rawDefaultCharge = Number(data.defaultDeliveryCharge);
+    const defaultDeliveryCharge =
+      Number.isFinite(rawDefaultCharge) && rawDefaultCharge >= 0
+        ? Math.min(2000, roundMoney(rawDefaultCharge))
+        : DEFAULT_FALLBACK_DELIVERY_CHARGE;
+    const rawThreshold = Number(data.freeDeliveryThreshold);
+    const freeDeliveryThreshold =
+      Number.isFinite(rawThreshold) && rawThreshold > 0
+        ? roundMoney(rawThreshold)
+        : 0;
     return {
       commissionRate: Math.round(commissionRate * 1000) / 1000,
       customCategories,
+      deliveryZones,
+      defaultDeliveryCharge,
+      freeDeliveryThreshold,
       updatedAt: toIso(data.updatedAt),
     };
   } catch {
     return {
       commissionRate: DEFAULT_COMMISSION_RATE,
       customCategories: [],
+      deliveryZones: DEFAULT_DELIVERY_ZONES,
+      defaultDeliveryCharge: DEFAULT_FALLBACK_DELIVERY_CHARGE,
+      freeDeliveryThreshold: 0,
       updatedAt: new Date().toISOString(),
     };
   }
@@ -722,6 +828,9 @@ export async function updateMarketplaceSettings(input: {
   commissionRate?: number;
   addCategory?: string;
   removeCategory?: string;
+  deliveryZones?: DeliveryZoneSetting[];
+  defaultDeliveryCharge?: number;
+  freeDeliveryThreshold?: number;
 }): Promise<MarketplaceSettings> {
   const current = await getMarketplaceSettings();
   let nextRate = current.commissionRate;
@@ -757,12 +866,66 @@ export async function updateMarketplaceSettings(input: {
     nextCategories = nextCategories.filter((c) => c !== target);
   }
 
+  let nextDeliveryZones = current.deliveryZones;
+  if (Array.isArray(input.deliveryZones)) {
+    nextDeliveryZones = input.deliveryZones.slice(0, 100).map((z, idx) => {
+      const labelBn =
+        typeof z.labelBn === 'string' && z.labelBn.trim()
+          ? z.labelBn.trim().slice(0, 160)
+          : `এলাকা ${idx + 1}`;
+      const labelEn =
+        typeof z.labelEn === 'string' && z.labelEn.trim()
+          ? z.labelEn.trim().slice(0, 160)
+          : labelBn;
+      const keywords =
+        typeof z.keywords === 'string' && z.keywords.trim()
+          ? z.keywords.trim().slice(0, 300)
+          : undefined;
+      return {
+        id:
+          typeof z.id === 'string' && z.id.trim()
+            ? z.id.trim().slice(0, 60)
+            : `rule_${Date.now()}_${idx + 1}`,
+        labelBn,
+        labelEn,
+        ...(keywords ? {keywords} : {}),
+        charge: Math.max(0, Math.min(2000, roundMoney(Number(z.charge) || 0))),
+        etaBn:
+          typeof z.etaBn === 'string'
+            ? z.etaBn.trim().slice(0, 60)
+            : '',
+        etaEn:
+          typeof z.etaEn === 'string'
+            ? z.etaEn.trim().slice(0, 60)
+            : '',
+        active: z.active !== false,
+      };
+    });
+  }
+
+  const nextDefaultCharge =
+    typeof input.defaultDeliveryCharge === 'number' &&
+    Number.isFinite(input.defaultDeliveryCharge) &&
+    input.defaultDeliveryCharge >= 0
+      ? Math.min(2000, roundMoney(input.defaultDeliveryCharge))
+      : current.defaultDeliveryCharge;
+
+  const nextThreshold =
+    typeof input.freeDeliveryThreshold === 'number' &&
+    Number.isFinite(input.freeDeliveryThreshold) &&
+    input.freeDeliveryThreshold >= 0
+      ? roundMoney(input.freeDeliveryThreshold)
+      : current.freeDeliveryThreshold;
+
   const updatedAt = new Date().toISOString();
   await setDoc(
     doc(db, SETTINGS_COLLECTION, MARKETPLACE_SETTINGS_DOC),
     {
       commissionRate: nextRate,
       customCategories: nextCategories,
+      deliveryZones: nextDeliveryZones,
+      defaultDeliveryCharge: nextDefaultCharge,
+      freeDeliveryThreshold: nextThreshold,
       updatedAt,
     },
     {merge: true},
@@ -770,6 +933,9 @@ export async function updateMarketplaceSettings(input: {
   return {
     commissionRate: nextRate,
     customCategories: nextCategories,
+    deliveryZones: nextDeliveryZones,
+    defaultDeliveryCharge: nextDefaultCharge,
+    freeDeliveryThreshold: nextThreshold,
     updatedAt,
   };
 }
@@ -826,6 +992,14 @@ function mapSellerDoc(
     pickupLocationSelection,
     accountStatus:
       data.accountStatus === 'suspended' ? 'suspended' : 'active',
+    approvalStatus:
+      data.approvalStatus === 'pending' || data.approvalStatus === 'rejected'
+        ? data.approvalStatus
+        : 'approved',
+    ...(typeof data.reviewNote === 'string' && data.reviewNote.trim()
+      ? {reviewNote: data.reviewNote.trim()}
+      : {}),
+    ...(data.reviewedAt ? {reviewedAt: toIso(data.reviewedAt)} : {}),
     createdAt: toIso(data.createdAt),
     updatedAt: data.updatedAt ? toIso(data.updatedAt) : undefined,
   };
@@ -901,6 +1075,7 @@ export async function registerSellerAccount(input: {
     pickupLocationLabel,
     passwordHash,
     accountStatus: 'active',
+    approvalStatus: 'pending',
     createdAt: now,
     updatedAt: now,
   };
@@ -1263,6 +1438,24 @@ function mapProductDoc(
     stockStatus: availability === 'Available' ? 'Available' : 'Sold Out',
     publicationStatus:
       data.publicationStatus === 'archived' ? 'archived' : 'active',
+    approvalStatus:
+      data.approvalStatus === 'pending' || data.approvalStatus === 'rejected'
+        ? data.approvalStatus
+        : 'approved',
+    stockQuantity:
+      typeof data.stockQuantity === 'number' &&
+      Number.isFinite(data.stockQuantity) &&
+      data.stockQuantity >= 0
+        ? Math.round(data.stockQuantity)
+        : null,
+    soldCount:
+      typeof data.soldCount === 'number' && Number.isFinite(data.soldCount)
+        ? Math.max(0, Math.round(data.soldCount))
+        : undefined,
+    ...(typeof data.reviewNote === 'string' && data.reviewNote.trim()
+      ? {reviewNote: data.reviewNote.trim()}
+      : {}),
+    ...(data.reviewedAt ? {reviewedAt: toIso(data.reviewedAt)} : {}),
     sellerSponsoredFreeDelivery: data.sellerSponsoredFreeDelivery === true,
     limitedStock: data.limitedStock === true,
     videoUrl:
@@ -1379,6 +1572,21 @@ export async function createSellerProductServer(
   seller: SellerPublicProfile,
   input: UpsertSellerProductInput,
 ): Promise<SellerProductRecord> {
+  if (seller.accountStatus === 'suspended') {
+    throw new Error(
+      'আপনার মার্চেন্ট অ্যাকাউন্ট স্থগিত করা হয়েছে। নতুন পণ্য যোগ করা যাবে না। / Your account is suspended.',
+    );
+  }
+  if (seller.approvalStatus === 'pending') {
+    throw new Error(
+      'আপনার মার্চেন্ট অ্যাকাউন্টটি অ্যাডমিন অনুমোদনের অপেক্ষায় আছে। অনুমোদনের পর পণ্য পাবলিশ করতে পারবেন। / Your merchant account is pending admin approval.',
+    );
+  }
+  if (seller.approvalStatus === 'rejected') {
+    throw new Error(
+      'আপনার মার্চেন্ট আবেদনটি অনুমোদিত হয়নি। অ্যাডমিনের সাথে যোগাযোগ করুন। / Your merchant application was rejected.',
+    );
+  }
   const name = input.name.trim().slice(0, 120);
   const price = roundMoney(Number(input.price));
   const category = input.category.trim().slice(0, 60) || 'ছেলেদের পোশাক';
@@ -1453,6 +1661,7 @@ export async function createSellerProductServer(
     availability,
     stockStatus,
     publicationStatus: 'active',
+    approvalStatus: 'pending',
     sellerSponsoredFreeDelivery: Boolean(input.sellerSponsoredFreeDelivery),
     limitedStock: Boolean(input.limitedStock),
     ...(input.videoUrl && input.videoUrl.trim()
@@ -1788,6 +1997,7 @@ export interface CreateMarketplaceOrderInput {
   appliedRewardId?: string;
   rewardSource?: 'first_order' | 'referral_earned';
   deliveryRewardDiscount?: number;
+  idempotencyKey?: string;
 }
 
 const CATALOG_META_DOC_ID = '__meta_catalog_settings__';
@@ -1950,13 +2160,117 @@ export async function createMarketplaceOrdersServer(
   const rate = settings.commissionRate;
   const now = new Date().toISOString();
 
+  // Order idempotency check (prevents duplicate orders on double-tap / slow network retry)
+  const cleanIdempotencyKey =
+    typeof input.idempotencyKey === 'string'
+      ? input.idempotencyKey.trim().slice(0, 80)
+      : '';
+  if (cleanIdempotencyKey) {
+    try {
+      const existingByKey = await getDocs(
+        query(
+          collection(db, ORDERS_COLLECTION),
+          where('idempotencyKey', '==', cleanIdempotencyKey),
+          limit(10),
+        ),
+      );
+      if (!existingByKey.empty) {
+        return existingByKey.docs.map((d) => ({id: d.id, ...d.data()}));
+      }
+    } catch {
+      // Proceed safely if query fails on unindexed field
+    }
+  }
+
   const rawCouponInput =
     typeof input.couponCode === 'string' ? input.couponCode.trim() : '';
   const resolvedCoupon = rawCouponInput
     ? resolvePartnerCoupon(rawCouponInput)
     : null;
+  let customCoupon: {
+    id: string;
+    code: string;
+    type: 'fixed' | 'percent';
+    value: number;
+    minOrderAmount: number;
+    maxDiscountAmount?: number;
+    usageLimit?: number;
+    perCustomerLimit?: number;
+    usedCount: number;
+  } | null = null;
+
   if (rawCouponInput && (!resolvedCoupon || !resolvedCoupon.valid)) {
-    throw new Error('অবৈধ কুপন কোড। অনুগ্রহ করে সঠিক কুপন কোড ব্যবহার করুন।');
+    const normalizedUpper = rawCouponInput.toUpperCase();
+    const couponSnap = await getDocs(
+      query(
+        collection(db, COUPONS_COLLECTION),
+        where('code', '==', normalizedUpper),
+        limit(1),
+      ),
+    );
+    if (couponSnap.empty) {
+      throw new Error('অবৈধ কুপন কোড। অনুগ্রহ করে সঠিক কুপন কোড ব্যবহার করুন।');
+    }
+    const cDoc = couponSnap.docs[0];
+    const cData = cDoc.data() as Record<string, unknown>;
+    if (cData.active === false) {
+      throw new Error('এই কুপন কোডটি বর্তমানে বন্ধ রয়েছে।');
+    }
+    const startsAt = typeof cData.startsAt === 'string' ? Date.parse(cData.startsAt) : NaN;
+    const expiresAt = typeof cData.expiresAt === 'string' ? Date.parse(cData.expiresAt) : NaN;
+    const nowMs = Date.now();
+    if (Number.isFinite(startsAt) && nowMs < startsAt) {
+      throw new Error('এই কুপন কোডটি এখনো চালু হয়নি।');
+    }
+    if (Number.isFinite(expiresAt) && nowMs > expiresAt) {
+      throw new Error('এই কুপন কোডটির মেয়াদ শেষ হয়ে গেছে।');
+    }
+    const usageLimit = Number(cData.usageLimit);
+    const usedCount = Math.max(0, Number(cData.usedCount) || 0);
+    if (Number.isFinite(usageLimit) && usageLimit > 0 && usedCount >= usageLimit) {
+      throw new Error('এই কুপন কোডটির ব্যবহারের সীমা শেষ হয়ে গেছে।');
+    }
+    const perCustomerLimit = Number(cData.perCustomerLimit);
+    if (Number.isFinite(perCustomerLimit) && perCustomerLimit > 0) {
+      try {
+        const custOrders = await getDocs(
+          query(
+            collection(db, ORDERS_COLLECTION),
+            where('phoneNumber', '==', phoneNumber),
+            limit(50),
+          ),
+        );
+        const usedByCustomer = custOrders.docs.filter((d) => {
+          const od = d.data() as Record<string, unknown>;
+          return (
+            String(od.couponCodeApplied || '').toUpperCase() === normalizedUpper &&
+            od.status !== 'Cancelled'
+          );
+        }).length;
+        if (usedByCustomer >= perCustomerLimit) {
+          throw new Error('আপনি এই কুপন কোডটি সর্বোচ্চ যতবার ব্যবহার করা যায় ততবার ব্যবহার করেছেন।');
+        }
+      } catch (e) {
+        if (e instanceof Error && e.message.includes('সর্বোচ্চ')) throw e;
+      }
+    }
+    customCoupon = {
+      id: cDoc.id,
+      code: normalizedUpper,
+      type: cData.type === 'fixed' ? 'fixed' : 'percent',
+      value: Math.max(0, Number(cData.value) || 0),
+      minOrderAmount: Math.max(0, Number(cData.minOrderAmount) || 0),
+      maxDiscountAmount:
+        Number.isFinite(Number(cData.maxDiscountAmount)) && Number(cData.maxDiscountAmount) > 0
+          ? Number(cData.maxDiscountAmount)
+          : undefined,
+      usageLimit: Number.isFinite(usageLimit) && usageLimit > 0 ? usageLimit : undefined,
+      perCustomerLimit:
+        Number.isFinite(perCustomerLimit) && perCustomerLimit > 0
+          ? perCustomerLimit
+          : undefined,
+      usedCount,
+    };
   }
 
   // Resolve authoritative product data from Firestore (never trust client price/sellerId/freeDelivery flag)
@@ -1974,6 +2288,7 @@ export async function createMarketplaceOrdersServer(
     selectedYards?: number;
     grossAmount: number;
     sellerSponsoredFreeDelivery: boolean;
+    hasNumericStock: boolean;
   }> = [];
 
   for (const line of input.items) {
@@ -1988,11 +2303,22 @@ export async function createMarketplaceOrdersServer(
     const pData = productSnap.data() as Record<string, unknown>;
     if (
       pData.publicationStatus === 'archived' ||
+      pData.approvalStatus === 'pending' ||
+      pData.approvalStatus === 'rejected' ||
       pData.availability === 'Out of Stock' ||
       pData.stockStatus === 'Sold Out'
     ) {
       throw new Error(
-        `"${String(pData.name || 'পণ্য')}" বর্তমানে স্টক আউট।`,
+        `"${String(pData.name || 'পণ্য')}" বর্তমানে অর্ডারের জন্য উপলব্ধ নয়।`,
+      );
+    }
+    const numericStock =
+      typeof pData.stockQuantity === 'number' && Number.isFinite(pData.stockQuantity)
+        ? Math.max(0, Math.round(pData.stockQuantity))
+        : null;
+    if (numericStock !== null && numericStock < qty) {
+      throw new Error(
+        `"${String(pData.name || 'পণ্য')}" এর পর্যাপ্ত স্টক নেই (অবশিষ্ট: ${numericStock})।`,
       );
     }
     const shopName =
@@ -2040,6 +2366,7 @@ export async function createMarketplaceOrdersServer(
       selectedYards: yards,
       grossAmount: unitPrice * qty,
       sellerSponsoredFreeDelivery: pData.sellerSponsoredFreeDelivery === true,
+      hasNumericStock: numericStock !== null,
     });
   }
 
@@ -2065,17 +2392,29 @@ export async function createMarketplaceOrdersServer(
   const isSplit = groups.length > 1;
   const batchSuffix = String(Date.now()).slice(-4);
   const orderGroupId = isSplit ? `GRP-${batchSuffix}` : undefined;
-  const clampedBaseDelivery = Math.min(
-    100,
-    Math.max(0, roundMoney(Number(input.baseDeliveryCharge) || 0)),
-  );
+  const resolvedAddressDelivery = resolveDeliveryChargeByAddress({
+    address: input.fullAddress || '',
+    rules: settings.deliveryZones,
+    defaultCharge: settings.defaultDeliveryCharge,
+  });
+  const serverZoneCharge = resolvedAddressDelivery.charge;
+  const resolvedOrderAreaId = resolvedAddressDelivery.matchedRule
+    ? resolvedAddressDelivery.matchedRule.id
+    : input.deliveryAreaId || 'custom_address';
+  const resolvedOrderAreaLabel = resolvedAddressDelivery.matchedRule
+    ? resolvedAddressDelivery.matchedRule.labelBn
+    : input.deliveryAreaLabel || 'কাস্টম ঠিকানা';
   const totalCartRawSubtotal = resolvedLines.reduce(
     (s, l) => s + l.grossAmount,
     0,
   );
   const totalCartQty = resolvedLines.reduce((s, l) => s + l.quantity, 0);
+  const meetsFreeThreshold =
+    settings.freeDeliveryThreshold > 0 &&
+    totalCartRawSubtotal >= settings.freeDeliveryThreshold;
+  const clampedBaseDelivery = meetsFreeThreshold ? 0 : serverZoneCharge;
 
-  // Authoritative Winter Offer + Partner 2% Coupon Discount Calculation
+  // Authoritative Winter Offer + Partner 2% Coupon or Custom Admin Coupon Discount Calculation
   const offerSettings = await getAuthoritativeOfferSettings();
   let authoritativeOfferDiscount = 0;
   if (
@@ -2094,7 +2433,26 @@ export async function createMarketplaceOrdersServer(
     }
   }
 
-  const couponBreakdown = computeAuthoritativeCouponBreakdown({
+  let customCouponDiscount = 0;
+  if (customCoupon) {
+    if (totalCartRawSubtotal < customCoupon.minOrderAmount) {
+      throw new Error(
+        `এই কুপন ব্যবহার করতে ন্যূনতম ৳${customCoupon.minOrderAmount} টাকার অর্ডার করতে হবে।`,
+      );
+    }
+    const baseNet = Math.max(0, totalCartRawSubtotal - authoritativeOfferDiscount);
+    if (customCoupon.type === 'fixed') {
+      customCouponDiscount = Math.min(baseNet, roundMoney(customCoupon.value));
+    } else {
+      const pct = Math.min(90, Math.max(0, customCoupon.value));
+      const rawPctDiscount = Math.round((baseNet * pct) / 100);
+      customCouponDiscount = customCoupon.maxDiscountAmount
+        ? Math.min(baseNet, rawPctDiscount, roundMoney(customCoupon.maxDiscountAmount))
+        : Math.min(baseNet, rawPctDiscount);
+    }
+  }
+
+  const baseBreakdown = computeAuthoritativeCouponBreakdown({
     lines: resolvedLines.map((l) => ({
       originalUnitPrice: l.originalUnitPrice,
       sellingUnitPrice: l.unitPrice,
@@ -2103,6 +2461,21 @@ export async function createMarketplaceOrdersServer(
     existingOfferDiscount: authoritativeOfferDiscount,
     couponApplied: Boolean(resolvedCoupon?.valid),
   });
+  const couponBreakdown = customCoupon
+    ? {
+        ...baseBreakdown,
+        couponDiscountPercent: customCoupon.type === 'percent' ? customCoupon.value : 0,
+        couponDiscountAmount: customCouponDiscount,
+        totalDiscountAmount:
+          baseBreakdown.existingDiscountAmount + customCouponDiscount,
+        finalProductPayable: Math.max(
+          0,
+          baseBreakdown.sellingProductTotal -
+            authoritativeOfferDiscount -
+            customCouponDiscount,
+        ),
+      }
+    : baseBreakdown;
 
   const totalSellingDeduction =
     authoritativeOfferDiscount + couponBreakdown.couponDiscountAmount;
@@ -2247,8 +2620,8 @@ export async function createMarketplaceOrdersServer(
         ...(l.selectedColor ? {selectedColor: l.selectedColor} : {}),
         ...(l.selectedYards ? {selectedYards: l.selectedYards} : {}),
       })),
-      deliveryAreaId: input.deliveryAreaId || 'gps_distance',
-      deliveryArea: input.deliveryAreaLabel || 'গাজীপুর',
+      deliveryAreaId: resolvedOrderAreaId,
+      deliveryArea: resolvedOrderAreaLabel,
       deliveryCharge: groupCustomerDelivery,
       customerDeliveryCharge: groupCustomerDelivery,
       originalDeliveryCharge: idx === 0 ? clampedBaseDelivery : 0,
@@ -2281,7 +2654,21 @@ export async function createMarketplaceOrdersServer(
             totalDiscountAmount: groupTotalDiscount,
             totalDiscountPercent: groupTotalDiscountPct,
           }
-        : {}),
+        : customCoupon
+          ? {
+              couponCodeApplied: customCoupon.code,
+              couponInputRaw: rawCouponInput,
+              couponType: 'custom',
+              couponDiscountPercent:
+                customCoupon.type === 'percent' ? customCoupon.value : 0,
+              couponDiscountAmount: groupCouponDiscount,
+              existingDiscountAmount: groupExistingDiscount,
+              existingDiscountPercent: groupExistingDiscountPct,
+              totalDiscountAmount: groupTotalDiscount,
+              totalDiscountPercent: groupTotalDiscountPct,
+            }
+          : {}),
+      ...(cleanIdempotencyKey ? {idempotencyKey: cleanIdempotencyKey} : {}),
       totalAmount,
       paymentMethod: 'cod',
       advanceAmount: 0,
@@ -2396,6 +2783,73 @@ export async function createMarketplaceOrdersServer(
           createdAt: now,
         });
       }
+
+      // Atomic stock decrement & soldCount tracking
+      try {
+        const prodRef = doc(db, CLOTHING_COLLECTION, line.productId);
+        let prevQty: number | null = null;
+        let nextQty: number | null = null;
+        await runTransaction(db, async (tx) => {
+          const pSnap = await tx.get(prodRef);
+          if (!pSnap.exists()) return;
+          const pData = pSnap.data() as Record<string, unknown>;
+          const prevSold = Math.max(0, Number(pData.soldCount) || 0);
+          const updatePatch: Record<string, unknown> = {
+            soldCount: prevSold + line.quantity,
+            updatedAt: now,
+          };
+          if (
+            typeof pData.stockQuantity === 'number' &&
+            Number.isFinite(pData.stockQuantity)
+          ) {
+            prevQty = Math.max(0, Math.round(pData.stockQuantity));
+            if (prevQty < line.quantity) {
+              throw new Error(
+                `"${line.name}" এর পর্যাপ্ত স্টক নেই (অবশিষ্ট: ${prevQty})।`,
+              );
+            }
+            nextQty = prevQty - line.quantity;
+            updatePatch.stockQuantity = nextQty;
+            if (nextQty <= 0) {
+              updatePatch.availability = 'Out of Stock';
+              updatePatch.stockStatus = 'Sold Out';
+            }
+          }
+          tx.update(prodRef, updatePatch);
+        });
+        if (prevQty !== null && nextQty !== null) {
+          await addDoc(collection(db, INVENTORY_LOGS_COLLECTION), {
+            productId: line.productId,
+            productName: line.name,
+            delta: -line.quantity,
+            previousQty: prevQty,
+            nextQty,
+            reason: 'order_placed',
+            orderId: orderRef.id,
+            orderNumber,
+            actor: 'system',
+            note: `Order placed (${orderNumber})`,
+            createdAt: now,
+          });
+        }
+      } catch (stockErr) {
+        console.error('Stock decrement warning:', stockErr);
+      }
+    }
+  }
+
+  // Increment custom coupon usage atomically
+  if (customCoupon) {
+    try {
+      const couponRef = doc(db, COUPONS_COLLECTION, customCoupon.id);
+      await runTransaction(db, async (tx) => {
+        const cSnap = await tx.get(couponRef);
+        if (!cSnap.exists()) return;
+        const currUsed = Math.max(0, Number(cSnap.data()?.usedCount) || 0);
+        tx.update(couponRef, {usedCount: currUsed + 1, updatedAt: now});
+      });
+    } catch (cErr) {
+      console.error('Custom coupon usage increment warning:', cErr);
     }
   }
 
@@ -2727,6 +3181,7 @@ export async function listPublicMerchants(options?: {
     if (d.id.startsWith('__')) continue;
     const raw = d.data() as Record<string, unknown>;
     if (raw.publicationStatus === 'archived') continue;
+    if (raw.approvalStatus === 'pending' || raw.approvalStatus === 'rejected') continue;
     const isAvailable =
       raw.availability !== 'Out of Stock' && raw.stockStatus !== 'Sold Out';
     const sid = typeof raw.sellerId === 'string' ? raw.sellerId.trim() : '';
@@ -2796,6 +3251,7 @@ export async function listPublicMerchants(options?: {
   for (const d of sellersSnap.docs) {
     const raw = d.data() as Record<string, unknown>;
     if (raw.accountStatus === 'suspended') continue;
+    if (raw.approvalStatus === 'pending' || raw.approvalStatus === 'rejected') continue;
     const shopName =
       typeof raw.shopName === 'string' && raw.shopName.trim()
         ? raw.shopName.trim()
@@ -3009,9 +3465,59 @@ export async function cancelOrderItemAdmin(
     try {
       await updateDoc(doc(db, ORDERS_COLLECTION, existing.orderId), {
         status: 'Cancelled',
+        updatedAt: now,
       });
     } catch {
       // Ignore if legacy doc missing
+    }
+  }
+
+  // Restore numeric stock & decrement soldCount on cancellation
+  if (existing.productId) {
+    try {
+      const prodRef = doc(db, CLOTHING_COLLECTION, existing.productId);
+      let prevQty: number | null = null;
+      let nextQty: number | null = null;
+      await runTransaction(db, async (tx) => {
+        const pSnap = await tx.get(prodRef);
+        if (!pSnap.exists()) return;
+        const pData = pSnap.data() as Record<string, unknown>;
+        const prevSold = Math.max(0, Number(pData.soldCount) || 0);
+        const patch: Record<string, unknown> = {
+          soldCount: Math.max(0, prevSold - existing.quantity),
+          updatedAt: now,
+        };
+        if (
+          typeof pData.stockQuantity === 'number' &&
+          Number.isFinite(pData.stockQuantity)
+        ) {
+          prevQty = Math.max(0, Math.round(pData.stockQuantity));
+          nextQty = prevQty + existing.quantity;
+          patch.stockQuantity = nextQty;
+          if (nextQty > 0 && pData.availability === 'Out of Stock') {
+            patch.availability = 'Available';
+            patch.stockStatus = 'Available';
+          }
+        }
+        tx.update(prodRef, patch);
+      });
+      if (prevQty !== null && nextQty !== null) {
+        await addDoc(collection(db, INVENTORY_LOGS_COLLECTION), {
+          productId: existing.productId,
+          productName: existing.productName,
+          delta: existing.quantity,
+          previousQty: prevQty,
+          nextQty,
+          reason: 'order_cancelled',
+          orderId: existing.orderId,
+          orderNumber: existing.orderNumber,
+          actor: 'admin',
+          note: `Restored on order cancellation (${existing.orderNumber})`,
+          createdAt: now,
+        });
+      }
+    } catch (stockErr) {
+      console.error('Stock restore warning:', stockErr);
     }
   }
 

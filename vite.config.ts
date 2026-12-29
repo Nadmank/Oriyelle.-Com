@@ -29,7 +29,13 @@ export default defineConfig(() => {
         workbox: {
           maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,svg,woff,woff2}'],
-          globIgnores: ['assets/aistudio/**', 'src/assets/**'],
+          globIgnores: [
+            'assets/aistudio/**',
+            'src/assets/**',
+            'assets/AdminDashboard-*.js',
+            'assets/SellerPortal-*.js',
+            'assets/CustomerAccountPage-*.js',
+          ],
           navigateFallbackDenylist: [/^\/api\//],
           runtimeCaching: [
             {
@@ -63,7 +69,7 @@ export default defineConfig(() => {
           ],
         },
         devOptions: {
-          enabled: true,
+          enabled: false,
           type: 'module',
         },
       }),

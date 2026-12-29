@@ -475,6 +475,12 @@ export async function fetchCatalogBootstrap(): Promise<CatalogBootstrapResult> {
       if (data.publicationStatus === 'archived') {
         return false;
       }
+      if (
+        data.approvalStatus === 'pending' ||
+        data.approvalStatus === 'rejected'
+      ) {
+        return false;
+      }
       return true;
     });
 
@@ -1157,6 +1163,7 @@ export async function fetchOrdersFromFirestore(): Promise<StoreOrder[]> {
         'outside_gazipur',
         'gps_distance',
         'inside_gazipur',
+        'custom_address',
       ]);
       const deliveryAreaId: DeliveryAreaId =
         typeof data.deliveryAreaId === 'string' &&

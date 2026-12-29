@@ -49,9 +49,9 @@ import {
 
 // Static ES imports guarantee Vite bundles & hashes local studio imagery cleanly
 import heroMensWomensClean from '../assets/images/hero_mens_womens_clean_1798195631461.webp';
-import catMensImg from '../assets/images/cat_mens_fashion_1798554135208.jpg';
-import catWomensImg from '../assets/images/cat_womens_fashion_1798554135922.jpg';
-import catWinterImg from '../assets/images/cat_winter_collection_1798554137697.jpg';
+import catMensImg from '../assets/images/cat_mens_fashion_1798554135208.webp';
+import catWomensImg from '../assets/images/cat_womens_fashion_1798554135922.webp';
+import catWinterImg from '../assets/images/cat_winter_collection_1798554137697.webp';
 
 interface StorefrontHomeProps {
   clothing: ClothingItem[];

@@ -1,10 +1,10 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useMemo, useState} from 'react';
 import {CheckCircle2, Gift, MessageCircle, ShieldCheck, X} from 'lucide-react';
-import {ORDER_PHONE, type StoreOrder} from '../types';
 import {
-  formatLocationLabel,
-  type ResolvedLocationSelection,
-} from '../config/gazipurLocations';
+  ORDER_PHONE,
+  type DeliveryAreaId,
+  type StoreOrder,
+} from '../types';
 import {useCart, WINTER_OFFER_CODE} from '../context/CartContext';
 import {useCustomer} from '../context/CustomerContext';
 import {
@@ -16,11 +16,7 @@ import {
   placeOrdersViaServer,
   validateCouponApi,
 } from '../services/sellerApi';
-import {
-  calculateCartRouteDelivery,
-  toBengaliDigits,
-  type GpsDeliveryResult,
-} from '../utils/deliveryCalculator';
+import {resolveDeliveryChargeByAddress} from '../utils/deliveryRuleMatcher';
 import {formatBdt} from '../utils/imageUtils';
 import {isValidBdPhone, normalizeBdPhone} from '../utils/phoneValidation';
 import type {Language} from '../i18n/translations';
@@ -50,7 +46,9 @@ export function CodCheckoutModal({
     items,
     subtotal,
     offerSettings,
-    sellerLocations,
+    deliveryZones,
+    defaultDeliveryCharge,
+    freeDeliveryThreshold,
     offerQualified,
     offerIsManual,
     discountAmount,
@@ -60,14 +58,6 @@ export function CodCheckoutModal({
 
   const [customerName, setCustomerName] = useState(() => customer?.name || '');
   const [phoneNumber, setPhoneNumber] = useState(() => customer?.phone || '');
-  const [locationSelection, setLocationSelection] =
-    useState<ResolvedLocationSelection>({
-      districtId: '',
-      thanaId: '',
-      unionId: '',
-    });
-  const [isGpsActive, setIsGpsActive] = useState(false);
-  const [gpsResult, setGpsResult] = useState<GpsDeliveryResult | null>(null);
   const [fullAddress, setFullAddress] = useState('');
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -100,23 +90,28 @@ export function CodCheckoutModal({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isOpen, onClose]);
 
-  const gpsActive = isGpsActive && gpsResult !== null;
-  const cartSellerNames = items.map((line) => line.item.sellerName);
-  const routeSummary = calculateCartRouteDelivery({
-    sellerNames: cartSellerNames,
-    sellerLocations,
-    customerLocation: locationSelection,
-    customerGps: gpsActive
-      ? {lat: gpsResult.lat, lng: gpsResult.lng}
-      : null,
-  });
-  const deliveryAreaId = routeSummary.deliveryAreaId;
-  const rawDeliveryCharge = routeSummary.charge;
+  const addressDelivery = useMemo(
+    () =>
+      resolveDeliveryChargeByAddress({
+        address: fullAddress,
+        rules: deliveryZones,
+        defaultCharge: defaultDeliveryCharge,
+      }),
+    [fullAddress, deliveryZones, defaultDeliveryCharge],
+  );
+  const deliveryAreaId: DeliveryAreaId = (addressDelivery.matchedRule?.id ||
+    'custom_address') as DeliveryAreaId;
+  const rawDeliveryCharge = addressDelivery.charge;
   const allSellerFreeDelivery =
     items.length > 0 &&
     items.every((line) => Boolean(line.item.sellerSponsoredFreeDelivery));
+  const isThresholdFreeDelivery =
+    !allSellerFreeDelivery &&
+    freeDeliveryThreshold > 0 &&
+    subtotal >= freeDeliveryThreshold;
   const isPlatformFreeDelivery =
-    !allSellerFreeDelivery && offerQualified && offerIsManual;
+    !allSellerFreeDelivery &&
+    (isThresholdFreeDelivery || (offerQualified && offerIsManual));
   const isFreeDelivery = allSellerFreeDelivery || isPlatformFreeDelivery;
 
   useEffect(() => {
@@ -236,29 +231,22 @@ export function CodCheckoutModal({
     : 0;
   const finalDeliveryCharge = Math.max(0, deliveryCharge - rewardDiscount);
   const effectiveFreeDelivery = isFreeDelivery || (rewardEligible && finalDeliveryCharge === 0);
-  const deliveryLabel = gpsActive
-    ? lang === 'bn'
-      ? `GPS · ~${toBengaliDigits(routeSummary.roadKm.toFixed(1))} কিমি`
-      : `GPS · ~${routeSummary.roadKm.toFixed(1)} km`
-    : lang === 'bn'
-      ? routeSummary.isSameArea
-        ? 'একই এলাকা'
-        : routeSummary.customerAreaBn
-      : routeSummary.isSameArea
-        ? 'Same area'
-        : routeSummary.customerAreaEn;
-  const deliveryLabelBnForOrder = gpsActive
-    ? `GPS দূরত্ব (প্রায় ${toBengaliDigits(routeSummary.roadKm.toFixed(1))} কিমি)`
-    : routeSummary.isSameArea
-      ? `একই এলাকা (${routeSummary.customerAreaBn})`
-      : `${routeSummary.customerAreaBn} (প্রায় ${toBengaliDigits(routeSummary.roadKm.toFixed(1))} কিমি)`;
-  const combinedFullAddress = `${fullAddress.trim()}, ${formatLocationLabel(locationSelection, 'bn')}`;
+  const deliveryLabel =
+    lang === 'bn'
+      ? addressDelivery.isFallback
+        ? 'সাধারণ চার্জ'
+        : addressDelivery.labelBn
+      : addressDelivery.isFallback
+        ? 'Standard'
+        : addressDelivery.labelEn;
+  const deliveryLabelBnForOrder = addressDelivery.isFallback
+    ? 'কাস্টম ঠিকানা'
+    : addressDelivery.labelBn;
+  const combinedFullAddress = fullAddress.trim();
   const finalProductPayable = appliedCoupon
     ? appliedCoupon.breakdown.finalProductPayable
     : Math.max(0, subtotal - discountAmount);
   const totalAmount = Math.max(0, finalProductPayable + finalDeliveryCharge);
-
-  const primarySellerName = routeSummary.usedSellerName || items[0]?.item.sellerName;
 
   const cleanPhone = ORDER_PHONE.replace(/[^0-9]/g, '');
   const whatsappPhone = cleanPhone.startsWith('880')
@@ -315,18 +303,6 @@ export function CodCheckoutModal({
         lang === 'bn'
           ? 'অনুগ্রহ করে নাম, মোবাইল নম্বর এবং বিস্তারিত ঠিকানা লিখুন।'
           : 'Please enter your name, phone number, and full delivery address.',
-      );
-      return;
-    }
-    if (
-      !locationSelection.districtId ||
-      !locationSelection.thanaId ||
-      !locationSelection.unionId
-    ) {
-      setError(
-        lang === 'bn'
-          ? 'অনুগ্রহ করে জেলা, থানা ও ইউনিয়ন/এলাকা বেছে নিন।'
-          : 'Please select your district, thana, and union/area.',
       );
       return;
     }
@@ -425,13 +401,6 @@ export function CodCheckoutModal({
     setConfirmedOrders([]);
     setCustomerName('');
     setPhoneNumber('');
-    setLocationSelection({
-      districtId: '',
-      thanaId: '',
-      unionId: '',
-    });
-    setIsGpsActive(false);
-    setGpsResult(null);
     setFullAddress('');
     setNotes('');
     setError(null);
@@ -742,25 +711,11 @@ export function CodCheckoutModal({
               </div>
             </div>
 
-            {/* Free GPS + 3 Compact Gazipur Dropdowns + House Address */}
+            {/* Free-Text Delivery Address (Area, Road, Lane) */}
             <DeliveryLocationSelector
               lang={lang}
-              sellerName={primarySellerName}
-              sellerLocations={sellerLocations}
-              routeSummary={routeSummary}
-              locationSelection={locationSelection}
-              isGpsActive={gpsActive}
-              gpsResult={gpsResult}
               fullAddress={fullAddress}
-              onLocationChange={(nextLocation) => {
-                setLocationSelection(nextLocation);
-                setIsGpsActive(false);
-                setGpsResult(null);
-              }}
-              onGpsResolved={(result) => {
-                setGpsResult(result);
-                setIsGpsActive(true);
-              }}
+              addressDelivery={addressDelivery}
               onAddressChange={setFullAddress}
             />
 

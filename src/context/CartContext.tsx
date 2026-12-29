@@ -10,9 +10,12 @@ import {
   DEFAULT_OFFER_SETTINGS,
   type CartLineItem,
   type ClothingItem,
+  type DeliveryZoneConfig,
   type OfferSettings,
 } from '../types';
 import type {SellerLocationsMap} from '../config/gazipurLocations';
+import {fetchMarketplaceSettings} from '../services/sellerApi';
+import {DEFAULT_FALLBACK_DELIVERY_CHARGE} from '../utils/deliveryRuleMatcher';
 
 const CART_STORAGE_KEY = 'oriyelle_cart_v1';
 export const WINTER_OFFER_CODE = 'WINTER-OFFER';
@@ -31,6 +34,9 @@ interface CartContextValue {
   isOpen: boolean;
   offerSettings: OfferSettings;
   sellerLocations: SellerLocationsMap;
+  deliveryZones: DeliveryZoneConfig[];
+  defaultDeliveryCharge: number;
+  freeDeliveryThreshold: number;
   offerQualified: boolean;
   offerIsManual: boolean;
   discountAmount: number;
@@ -74,12 +80,46 @@ export function CartProvider({
   const [offerSettings, setOfferSettings] =
     useState<OfferSettings>(initialOfferSettings);
   const [sellerLocations, setSellerLocations] = useState<SellerLocationsMap>({});
+  const [deliveryZones, setDeliveryZones] = useState<DeliveryZoneConfig[]>([]);
+  const [defaultDeliveryCharge, setDefaultDeliveryCharge] = useState<number>(
+    DEFAULT_FALLBACK_DELIVERY_CHARGE,
+  );
+  const [freeDeliveryThreshold, setFreeDeliveryThreshold] = useState<number>(0);
   const [isOpen, setIsOpen] = useState(false);
   const [toastText, setToastText] = useState<string | null>(null);
 
   useEffect(() => {
     setOfferSettings(initialOfferSettings);
   }, [initialOfferSettings]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchMarketplaceSettings()
+      .then((res) => {
+        if (cancelled) return;
+        if (Array.isArray(res.deliveryZones)) {
+          setDeliveryZones(res.deliveryZones);
+        }
+        if (
+          typeof res.defaultDeliveryCharge === 'number' &&
+          Number.isFinite(res.defaultDeliveryCharge)
+        ) {
+          setDefaultDeliveryCharge(Math.max(0, Math.round(res.defaultDeliveryCharge)));
+        }
+        if (
+          typeof res.freeDeliveryThreshold === 'number' &&
+          Number.isFinite(res.freeDeliveryThreshold)
+        ) {
+          setFreeDeliveryThreshold(Math.max(0, Math.round(res.freeDeliveryThreshold)));
+        }
+      })
+      .catch(() => {
+        // Keep defaults if settings endpoint is temporarily unavailable
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -191,6 +231,9 @@ export function CartProvider({
       isOpen,
       offerSettings,
       sellerLocations,
+      deliveryZones,
+      defaultDeliveryCharge,
+      freeDeliveryThreshold,
       offerQualified,
       offerIsManual,
       discountAmount,
@@ -212,6 +255,9 @@ export function CartProvider({
       isOpen,
       offerSettings,
       sellerLocations,
+      deliveryZones,
+      defaultDeliveryCharge,
+      freeDeliveryThreshold,
       offerQualified,
       offerIsManual,
       discountAmount,

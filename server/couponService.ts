@@ -518,9 +518,7 @@ export async function recordAndDispatchCouponNotification(input: {
 
   await setDoc(ref, baseRecord);
 
-  // Trigger non-blocking background delivery + bounded retries (never duplicates)
-  void dispatchNotificationWithRetry(docId, [0, 3000, 10000]);
-
+  // Saved directly to Admin Panel inbox for manual WhatsApp / personal messaging (no WhatsApp API required).
   return baseRecord;
 }
 
@@ -655,6 +653,14 @@ async function dispatchNotificationWithRetry(
 export async function retryCouponNotificationAdmin(
   docId: string,
 ): Promise<CouponNotificationRecord> {
+  return markCouponNotificationStatusAdmin(docId, 'sent');
+}
+
+export async function markCouponNotificationStatusAdmin(
+  docId: string,
+  nextStatus: 'sent' | 'pending',
+): Promise<CouponNotificationRecord> {
+  const ref = doc(db, COUPON_NOTIFICATIONS_COLLECTION, docId);
   const snap = await getDocSafe(COUPON_NOTIFICATIONS_COLLECTION, docId);
   if (!snap || !snap.exists()) {
     throw new Error('NOT_FOUND');
@@ -663,11 +669,25 @@ export async function retryCouponNotificationAdmin(
     snap.id,
     snap.data() as Record<string, unknown>,
   );
-  if (existing.status === 'sent') {
-    return existing;
-  }
-  const {record} = await attemptSingleDelivery(docId);
-  return record;
+  const now = new Date().toISOString();
+  const patch: Record<string, unknown> = {
+    status: nextStatus,
+    updatedAt: now,
+    lastError: '',
+    ...(nextStatus === 'sent'
+      ? {sentAt: now, deliveryMode: 'text', attempts: Math.max(1, existing.attempts)}
+      : {sentAt: ''}),
+  };
+  await updateDoc(ref, patch);
+  return {
+    ...existing,
+    status: nextStatus,
+    updatedAt: now,
+    lastError: '',
+    ...(nextStatus === 'sent'
+      ? {sentAt: now, deliveryMode: 'text', attempts: Math.max(1, existing.attempts)}
+      : {sentAt: undefined}),
+  };
 }
 
 function mapCouponNotificationDoc(

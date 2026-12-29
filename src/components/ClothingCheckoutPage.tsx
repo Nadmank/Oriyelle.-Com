@@ -11,12 +11,9 @@ import {
 import {
   YARD_OPTIONS,
   type ClothingOrderSelection,
+  type DeliveryAreaId,
   type StoreOrder,
 } from '../types';
-import {
-  formatLocationLabel,
-  type ResolvedLocationSelection,
-} from '../config/gazipurLocations';
 import {useCart} from '../context/CartContext';
 import {useCustomer} from '../context/CustomerContext';
 import {
@@ -36,11 +33,7 @@ import {
   localizeSize,
 } from '../i18n/catalogText';
 import {StorefrontInstallButton} from './StorefrontInstallButton';
-import {
-  calculateCartRouteDelivery,
-  toBengaliDigits,
-  type GpsDeliveryResult,
-} from '../utils/deliveryCalculator';
+import {resolveDeliveryChargeByAddress} from '../utils/deliveryRuleMatcher';
 import {formatBdt} from '../utils/imageUtils';
 import {isValidBdPhone, normalizeBdPhone} from '../utils/phoneValidation';
 import {CatalogImage} from './CatalogImage';
@@ -67,21 +60,18 @@ export function ClothingCheckoutPage({
   onOpenAccount,
 }: ClothingCheckoutPageProps) {
   const t = TRANSLATIONS[lang].orderModal;
-  const {sellerLocations, offerSettings} = useCart();
+  const {
+    offerSettings,
+    deliveryZones,
+    defaultDeliveryCharge,
+    freeDeliveryThreshold,
+  } = useCart();
   const {customer, refreshAccount} = useCustomer();
   const {item} = selection;
   const isYardage = item.category === 'থান/গজ কাপড়';
   const isKids = item.category === 'বাচ্চাদের পোশাক';
 
   const [quantity, setQuantity] = useState<number>(selection.quantity ?? 1);
-  const [locationSelection, setLocationSelection] =
-    useState<ResolvedLocationSelection>({
-      districtId: '',
-      thanaId: '',
-      unionId: '',
-    });
-  const [isGpsActive, setIsGpsActive] = useState(false);
-  const [gpsResult, setGpsResult] = useState<GpsDeliveryResult | null>(null);
   const [customerName, setCustomerName] = useState(() => customer?.name || '');
   const [phoneNumber, setPhoneNumber] = useState(() => customer?.phone || '');
   const [fullAddress, setFullAddress] = useState('');
@@ -120,16 +110,17 @@ export function ClothingCheckoutPage({
     return item.price;
   }, [isYardage, item.price, selectedYards]);
 
-  const gpsActive = isGpsActive && gpsResult !== null;
-  const routeSummary = calculateCartRouteDelivery({
-    sellerNames: [item.sellerName],
-    sellerLocations,
-    customerLocation: locationSelection,
-    customerGps: gpsActive
-      ? {lat: gpsResult.lat, lng: gpsResult.lng}
-      : null,
-  });
-  const deliveryAreaId = routeSummary.deliveryAreaId;
+  const addressDelivery = useMemo(
+    () =>
+      resolveDeliveryChargeByAddress({
+        address: fullAddress,
+        rules: deliveryZones,
+        defaultCharge: defaultDeliveryCharge,
+      }),
+    [fullAddress, deliveryZones, defaultDeliveryCharge],
+  );
+  const deliveryAreaId: DeliveryAreaId = (addressDelivery.matchedRule?.id ||
+    'custom_address') as DeliveryAreaId;
   const subtotalAmount = unitPrice * quantity;
   const originalUnitPrice = useMemo(() => {
     const baseOrig =
@@ -222,13 +213,18 @@ export function ClothingCheckoutPage({
     setCouponRemovedNotice(true);
   };
 
-  const rawDeliveryCharge = routeSummary.charge;
+  const rawDeliveryCharge = addressDelivery.charge;
   const isSellerFreeDelivery = Boolean(item.sellerSponsoredFreeDelivery);
+  const isThresholdFreeDelivery =
+    !isSellerFreeDelivery &&
+    freeDeliveryThreshold > 0 &&
+    subtotalAmount >= freeDeliveryThreshold;
   const isPlatformFreeDelivery =
     !isSellerFreeDelivery &&
-    offerSettings.enabled &&
-    offerSettings.mode === 'manual' &&
-    quantity >= offerSettings.minItems;
+    (isThresholdFreeDelivery ||
+      (offerSettings.enabled &&
+        offerSettings.mode === 'manual' &&
+        quantity >= offerSettings.minItems));
   const isFreeDelivery = isSellerFreeDelivery || isPlatformFreeDelivery;
   const deliveryCharge = isFreeDelivery ? 0 : rawDeliveryCharge;
   const rewardEligible = !isFreeDelivery && Boolean(rewardPreview?.eligible);
@@ -266,23 +262,18 @@ export function ClothingCheckoutPage({
     };
   }, [customer, phoneNumber, rawDeliveryCharge, isFreeDelivery]);
 
-  const deliveryLabel = gpsActive
-    ? lang === 'bn'
-      ? `GPS · ~${toBengaliDigits(routeSummary.roadKm.toFixed(1))} কিমি`
-      : `GPS · ~${routeSummary.roadKm.toFixed(1)} km`
-    : lang === 'bn'
-      ? routeSummary.isSameArea
-        ? 'একই এলাকা'
-        : routeSummary.customerAreaBn
-      : routeSummary.isSameArea
-        ? 'Same area'
-        : routeSummary.customerAreaEn;
-  const deliveryLabelBnForOrder = gpsActive
-    ? `GPS দূরত্ব (প্রায় ${toBengaliDigits(routeSummary.roadKm.toFixed(1))} কিমি)`
-    : routeSummary.isSameArea
-      ? `একই এলাকা (${routeSummary.customerAreaBn})`
-      : `${routeSummary.customerAreaBn} (প্রায় ${toBengaliDigits(routeSummary.roadKm.toFixed(1))} কিমি)`;
-  const combinedFullAddress = `${fullAddress.trim()}, ${formatLocationLabel(locationSelection, 'bn')}`;
+  const deliveryLabel =
+    lang === 'bn'
+      ? addressDelivery.isFallback
+        ? 'সাধারণ চার্জ'
+        : addressDelivery.labelBn
+      : addressDelivery.isFallback
+        ? 'Standard'
+        : addressDelivery.labelEn;
+  const deliveryLabelBnForOrder = addressDelivery.isFallback
+    ? 'কাস্টম ঠিকানা'
+    : addressDelivery.labelBn;
+  const combinedFullAddress = fullAddress.trim();
   const displayOriginalTotal = appliedCoupon
     ? appliedCoupon.breakdown.originalProductTotal
     : baseOriginalTotal;
@@ -337,19 +328,6 @@ export function ClothingCheckoutPage({
         lang === 'bn'
           ? 'গ্রাহকের নাম, মোবাইল নম্বর এবং বিস্তারিত ঠিকানা দিন।'
           : 'Please enter your name, phone number, and full address.',
-      );
-      return;
-    }
-
-    if (
-      !locationSelection.districtId ||
-      !locationSelection.thanaId ||
-      !locationSelection.unionId
-    ) {
-      setError(
-        lang === 'bn'
-          ? 'অনুগ্রহ করে জেলা, থানা ও ইউনিয়ন/এলাকা বেছে নিন।'
-          : 'Please select your district, thana, and union/area.',
       );
       return;
     }
@@ -683,22 +661,8 @@ export function ClothingCheckoutPage({
 
             <DeliveryLocationSelector
               lang={lang}
-              sellerName={item.sellerName}
-              sellerLocations={sellerLocations}
-              routeSummary={routeSummary}
-              locationSelection={locationSelection}
-              isGpsActive={gpsActive}
-              gpsResult={gpsResult}
               fullAddress={fullAddress}
-              onLocationChange={(nextLocation) => {
-                setLocationSelection(nextLocation);
-                setIsGpsActive(false);
-                setGpsResult(null);
-              }}
-              onGpsResolved={(result) => {
-                setGpsResult(result);
-                setIsGpsActive(true);
-              }}
+              addressDelivery={addressDelivery}
               onAddressChange={setFullAddress}
             />
 

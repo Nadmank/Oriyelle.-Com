@@ -18,10 +18,11 @@ export type DeliveryAreaId =
   | 'sreepur_15_plus'
   | 'outside_gazipur'
   | 'gps_distance'
-  | 'inside_gazipur';
+  | 'inside_gazipur'
+  | 'custom_address';
 
 export interface DeliveryAreaOption {
-  id: Exclude<DeliveryAreaId, 'gps_distance' | 'inside_gazipur'>;
+  id: Exclude<DeliveryAreaId, 'gps_distance' | 'inside_gazipur' | 'custom_address'>;
   labelEn: string;
   labelBn: string;
   shortEn: string;
@@ -222,6 +223,11 @@ export interface ClothingItem {
   availability: ClothingAvailability;
   stockStatus?: 'Available' | 'Sold Out';
   publicationStatus?: 'active' | 'archived';
+  approvalStatus?: ProductApprovalStatus;
+  stockQuantity?: number | null;
+  soldCount?: number;
+  reviewNote?: string;
+  reviewedAt?: string;
   sellerSponsoredFreeDelivery?: boolean;
   limitedStock?: boolean;
   customSizeNote?: string;
@@ -256,6 +262,19 @@ export interface PublicMerchant {
 }
 
 export type SellerAccountStatus = 'active' | 'suspended';
+export type SellerApprovalStatus = 'pending' | 'approved' | 'rejected';
+export type ProductApprovalStatus = 'pending' | 'approved' | 'rejected';
+
+export interface DeliveryZoneConfig {
+  id: string;
+  labelBn: string;
+  labelEn: string;
+  keywords?: string;
+  charge: number;
+  etaBn: string;
+  etaEn: string;
+  active: boolean;
+}
 
 export type FulfillmentStatus =
   | 'Pending'
@@ -283,6 +302,9 @@ export interface SellerProfile {
     unionId: string;
   };
   accountStatus: SellerAccountStatus;
+  approvalStatus?: SellerApprovalStatus;
+  reviewNote?: string;
+  reviewedAt?: string;
   createdAt: string;
   updatedAt?: string;
 }
@@ -386,7 +408,128 @@ export interface MarketplaceSettings {
   commissionRate: number;
   customCategories: string[];
   categories: string[];
+  deliveryZones?: DeliveryZoneConfig[];
+  defaultDeliveryCharge?: number;
+  freeDeliveryThreshold?: number;
   updatedAt?: string;
+}
+
+export type AdminDateRange = 'today' | '7d' | '30d' | 'all';
+
+export interface CustomCouponRecord {
+  id: string;
+  code: string;
+  type: 'fixed' | 'percent';
+  value: number;
+  minOrderAmount: number;
+  maxDiscountAmount?: number;
+  usageLimit?: number;
+  perCustomerLimit?: number;
+  usedCount: number;
+  startsAt?: string;
+  expiresAt?: string;
+  active: boolean;
+  note?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface InventoryLogRecord {
+  id: string;
+  productId: string;
+  productName: string;
+  delta: number;
+  previousQty: number | null;
+  nextQty: number | null;
+  reason: 'order_placed' | 'order_cancelled' | 'manual_adjust' | 'restock';
+  orderId?: string;
+  orderNumber?: string;
+  note?: string;
+  actor: 'admin' | 'seller' | 'system';
+  createdAt: string;
+}
+
+export interface AdminAuditLogRecord {
+  id: string;
+  action: string;
+  targetType:
+    | 'merchant'
+    | 'product'
+    | 'order'
+    | 'inventory'
+    | 'coupon'
+    | 'customer'
+    | 'settings';
+  targetId: string;
+  summary: string;
+  createdAt: string;
+}
+
+export interface AdminCustomerSummary {
+  customerId?: string;
+  key: string;
+  name: string;
+  phone: string;
+  isRegistered: boolean;
+  accountStatus: 'active' | 'suspended';
+  ordersCount: number;
+  deliveredCount: number;
+  cancelledCount: number;
+  totalSpent: number;
+  lastOrderAt?: string;
+  createdAt?: string;
+}
+
+export interface AdminOverviewData {
+  range: AdminDateRange;
+  kpis: {
+    totalOrders: number;
+    pendingOrders: number;
+    confirmedOrders: number;
+    deliveredOrders: number;
+    cancelledOrders: number;
+    gmvOrderValue: number;
+    grossSales: number;
+    totalDiscounts: number;
+    deliveryChargesCollected: number;
+    platformRevenue: number;
+    partnerCommissionTotal: number;
+    merchantNetPayable: number;
+    pendingSettlements: number;
+    paidSettlements: number;
+    totalRefunds: number;
+    totalProducts: number;
+    activeProducts: number;
+    pendingProductApprovals: number;
+    lowStockCount: number;
+    outOfStockCount: number;
+    totalMerchants: number;
+    activeMerchants: number;
+    pendingMerchants: number;
+    suspendedMerchants: number;
+    totalCustomers: number;
+    failedWhatsappAlerts: number;
+  };
+  salesSeries: Array<{
+    date: string;
+    orders: number;
+    sales: number;
+    revenue: number;
+  }>;
+  recentOrders: StoreOrder[];
+}
+
+export interface AdminMerchantDetail {
+  seller: AdminSellerSummary;
+  products: ClothingItem[];
+  orderItems: SellerOrderItem[];
+}
+
+export interface ProductRankingResult {
+  newArrivals: string[];
+  bestSelling: string[];
+  trending: string[];
+  soldCountById: Record<string, number>;
 }
 
 export interface ClothingOrderSelection {
