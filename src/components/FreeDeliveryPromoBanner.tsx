@@ -1,4 +1,4 @@
-import {ArrowRight, Gift, Truck} from 'lucide-react';
+import {ArrowRight, Gift} from 'lucide-react';
 import type {Language} from '../i18n/translations';
 import {ScrollReveal} from './ScrollReveal';
 
@@ -16,92 +16,57 @@ export function FreeDeliveryPromoBanner({
   return (
     <section
       id="free-delivery-referral"
-      className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-12 sm:pb-16"
+      className="w-full bg-[#F7F3EC] border-y border-[#E6DDD0]"
     >
       <ScrollReveal>
-        <div className="relative overflow-hidden bg-[#F7F3EC] border border-[#E6DDD0] px-5 py-8 sm:px-10 sm:py-11 lg:px-14 lg:py-12">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-10 items-center">
-            {/* Editorial Copy & CTAs */}
-            <div className="lg:col-span-8 space-y-4 text-center lg:text-left">
-              <div className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#E05248]">
-                <Gift className="w-3.5 h-3.5 shrink-0" strokeWidth={1.8} />
-                <span>
-                  {lang === 'bn'
-                    ? 'অরিয়েল রিওয়ার্ড প্রোগ্রাম'
-                    : 'ORIYELLE REWARDS'}
-                </span>
-              </div>
-
-              <h2 className="font-display text-[22px] sm:text-[30px] lg:text-[34px] font-semibold tracking-[0.02em] leading-[1.15] text-[#222222] uppercase">
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 text-center space-y-3 sm:space-y-4">
+          <div className="space-y-1.5">
+            <p className="inline-flex items-center justify-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#E05344]">
+              <Gift className="w-3.5 h-3.5 shrink-0" strokeWidth={1.8} />
+              <span>
                 {lang === 'bn'
-                  ? 'ফ্রি ডেলিভারি তো কেবল শুরু!'
-                  : 'FREE DELIVERY IS JUST THE BEGINNING!'}
-              </h2>
+                  ? 'অরিয়েল রিওয়ার্ড প্রোগ্রাম'
+                  : 'ORIYELLE REWARDS'}
+              </span>
+            </p>
 
-              <p className="text-xs sm:text-sm md:text-[15px] text-[#555555] leading-relaxed max-w-2xl mx-auto lg:mx-0">
+            <h2 className="font-display text-[20px] sm:text-[26px] lg:text-[28px] font-bold tracking-[0.02em] leading-snug text-[#18181B] uppercase text-balance">
+              {lang === 'bn'
+                ? 'ফ্রি ডেলিভারি তো কেবল শুরু!'
+                : 'FREE DELIVERY IS JUST THE BEGINNING!'}
+            </h2>
+
+            <p className="text-xs sm:text-[13.5px] text-[#52525B] leading-relaxed max-w-xl mx-auto">
+              {lang === 'bn'
+                ? 'প্রথম অর্ডারে ফ্রি ডেলিভারি। বন্ধুকে রেফার করলে ও বন্ধু প্রথম অর্ডার করলে দুজনেই আবার ফ্রি ডেলিভারি পাবেন।'
+                : 'First order ships FREE. Refer a friend — when they complete their first order, you both unlock FREE delivery again.'}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3 pt-1">
+            <button
+              type="button"
+              onClick={onClaimFreeDelivery}
+              className="min-h-[40px] px-5 py-2.5 bg-[#111111] hover:bg-[#27272A] text-white text-[11px] font-semibold uppercase tracking-[0.08em] rounded-md transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+            >
+              <span>
                 {lang === 'bn'
-                  ? 'আপনার প্রথম অর্ডারে পাচ্ছেন সম্পূর্ণ ফ্রি ডেলিভারি। বন্ধুকে রেফার করুন — বন্ধু প্রথম অর্ডার সম্পন্ন করলে দুজনেই পাবেন ফ্রি ডেলিভারি! যত খুশি ততবার।'
-                  : 'Shop your first order with FREE DELIVERY. Refer a friend — when they complete their first order, you BOTH unlock FREE DELIVERY again! Repeat with every new friend.'}
-              </p>
+                  ? 'ফ্রি ডেলিভারি নিন'
+                  : 'CLAIM FREE DELIVERY'}
+              </span>
+              <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+            </button>
 
-              <div className="pt-1 flex flex-col sm:flex-row items-stretch sm:items-center justify-center lg:justify-start gap-3">
-                <button
-                  type="button"
-                  onClick={onClaimFreeDelivery}
-                  className="min-h-[44px] px-6 py-3 bg-[#171717] hover:bg-[#333333] text-white text-[11px] sm:text-xs font-semibold uppercase tracking-[0.09em] transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <span>
-                    {lang === 'bn'
-                      ? 'ফ্রি ডেলিভারি নিন'
-                      : 'CLAIM FREE DELIVERY'}
-                  </span>
-                  <ArrowRight className="w-3.5 h-3.5 shrink-0" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={onReferFriend}
-                  className="min-h-[44px] px-6 py-3 bg-white hover:bg-[#FAF8F5] text-[#171717] border border-[#171717] text-[11px] sm:text-xs font-semibold uppercase tracking-[0.09em] transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <Gift className="w-3.5 h-3.5 shrink-0 text-[#E05248]" />
-                  <span>
-                    {lang === 'bn' ? 'বন্ধুকে রেফার করুন' : 'REFER A FRIEND'}
-                  </span>
-                </button>
-              </div>
-            </div>
-
-            {/* Minimal Visual Emblem */}
-            <div className="lg:col-span-4 flex flex-col items-center justify-center">
-              <div className="w-full max-w-[290px] bg-[#FAF8F5] border border-[#E6DDD0] p-5 sm:p-6 text-center space-y-3">
-                <div className="mx-auto w-14 h-14 rounded-full bg-white border border-[#E6DDD0] flex items-center justify-center text-[#222222]">
-                  <Truck className="w-6 h-6" strokeWidth={1.5} />
-                </div>
-                <div className="space-y-1">
-                  <p className="font-mono text-lg sm:text-xl font-bold tracking-tight text-[#171717] tabular-nums">
-                    {lang === 'bn' ? '৳০ ডেলিভারি' : '৳0 DELIVERY'}
-                  </p>
-                  <p className="text-[11px] sm:text-xs text-[#666666] leading-snug">
-                    {lang === 'bn'
-                      ? 'কোনো ন্যূনতম অর্ডার নেই · ৩০ দিন মেয়াদ'
-                      : 'No minimum order · 30-day reward validity'}
-                  </p>
-                </div>
-                <div className="pt-2 border-t border-[#EAE3D8] flex items-center justify-center gap-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#555555]">
-                  <span>{lang === 'bn' ? '১ম অর্ডার' : '1st Order'}</span>
-                  <span aria-hidden="true" className="text-[#C8BEB0]">
-                    →
-                  </span>
-                  <span className="text-[#E05248]">
-                    {lang === 'bn' ? 'রেফার করুন' : 'Refer'}
-                  </span>
-                  <span aria-hidden="true" className="text-[#C8BEB0]">
-                    →
-                  </span>
-                  <span>{lang === 'bn' ? 'দুজনেই ফ্রি' : 'Both Free'}</span>
-                </div>
-              </div>
-            </div>
+            <button
+              type="button"
+              onClick={onReferFriend}
+              className="min-h-[40px] px-5 py-2.5 bg-white hover:bg-[#FAF8F5] text-[#111111] border border-[#111111]/80 text-[11px] font-semibold uppercase tracking-[0.08em] rounded-md transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+            >
+              <Gift className="w-3.5 h-3.5 shrink-0 text-[#E05344]" />
+              <span>
+                {lang === 'bn' ? 'বন্ধুকে রেফার করুন' : 'REFER A FRIEND'}
+              </span>
+            </button>
           </div>
         </div>
       </ScrollReveal>

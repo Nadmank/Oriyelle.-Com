@@ -65,27 +65,26 @@ export function HomepageFeedbackSection({lang}: HomepageFeedbackSectionProps) {
       id="feedback"
       className="w-full bg-white border-t border-[#E5E7EB] scroll-mt-20"
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
-        <div className="grid grid-cols-1 lg:grid-cols-[1fr_1.15fr] gap-8 lg:gap-12 items-start">
-          {/* Left Editorial Intro */}
-          <div className="space-y-3 max-w-lg">
-            <p className="text-[11px] sm:text-xs font-medium tracking-wide text-[#6B7280]">
-              {isBn ? 'আপনার মতামত' : 'Share Your Feedback'}
-            </p>
-            <h2 className="font-display text-xl sm:text-3xl font-extrabold text-[#1A1A1A] tracking-tight text-balance">
-              {isBn
-                ? 'Oriyelle.com-এ আপনি আর কী দেখতে চান?'
-                : 'What would you like to see next on Oriyelle.com?'}
-            </h2>
-            <p className="text-sm text-[#4B5563] leading-relaxed">
-              {isBn
-                ? 'আমাদের সেবা, পণ্যের মান বা নতুন কোন ক্যাটাগরি যোগ করলে আপনার ভালো হবে—নিজের ভাষায় লিখে পাঠান।'
-                : 'Tell us how we can improve, or suggest products and services you want added next.'}
-            </p>
-          </div>
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 space-y-6 sm:space-y-8">
+        {/* Editorial Intro */}
+        <div className="space-y-2.5 max-w-xl">
+          <p className="text-[11px] sm:text-xs font-medium tracking-wide text-[#6B7280]">
+            {isBn ? 'আপনার মতামত' : 'Share Your Feedback'}
+          </p>
+          <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-[#1A1A1A] tracking-tight text-balance">
+            {isBn
+              ? 'Oriyelle.com-এ আপনি আর কী দেখতে চান?'
+              : 'What would you like to see next on Oriyelle.com?'}
+          </h2>
+          <p className="text-sm text-[#4B5563] leading-relaxed">
+            {isBn
+              ? 'আমাদের সেবা, পণ্যের মান বা নতুন কোন ক্যাটাগরি যোগ করলে আপনার ভালো হবে—নিজের ভাষায় লিখে পাঠান।'
+              : 'Tell us how we can improve, or suggest products and services you want added next.'}
+          </p>
+        </div>
 
-          {/* Right Clean Flat Form */}
-          <div className="bg-[#F3F4F6] border border-[#E5E7EB] rounded-[2px] p-5 sm:p-7">
+        {/* Clean Flat Form */}
+        <div className="bg-[#F3F4F6] border border-[#E5E7EB] rounded-[2px] p-5 sm:p-7">
             {submitted ? (
               <div className="py-6 text-center space-y-3">
                 <div className="w-10 h-10 rounded-[2px] bg-[#E05248] text-white flex items-center justify-center mx-auto">
@@ -213,7 +212,6 @@ export function HomepageFeedbackSection({lang}: HomepageFeedbackSectionProps) {
                 </div>
               </form>
             )}
-          </div>
         </div>
       </div>
     </section>

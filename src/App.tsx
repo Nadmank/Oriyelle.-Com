@@ -32,7 +32,6 @@ import {FloatingWhatsAppButton} from './components/FloatingWhatsAppButton';
 import {MobileBottomNav} from './components/MobileBottomNav';
 import type {AccountSectionTab} from './components/CustomerAccountPage';
 import type {PolicyModalKind} from './components/InfoModal';
-import {ScrollReveal} from './components/ScrollReveal';
 import {StorefrontInstallButton} from './components/StorefrontInstallButton';
 
 const ClothingCatalog = lazy(() =>
@@ -86,10 +85,22 @@ const CustomerAccountPage = lazy(() =>
     default: m.CustomerAccountPage,
   })),
 );
+const MerchantsDirectoryPage = lazy(() =>
+  import('./components/MerchantsDirectoryPage').then((m) => ({
+    default: m.MerchantsDirectoryPage,
+  })),
+);
+const CategoriesPage = lazy(() =>
+  import('./components/CategoriesPage').then((m) => ({
+    default: m.CategoriesPage,
+  })),
+);
 
 type AppRoute =
   | 'home'
+  | 'categories'
   | 'catalog'
+  | 'merchants'
   | 'product-detail'
   | 'checkout'
   | 'free-delivery'
@@ -173,6 +184,22 @@ function resolveRoute(
       productId: null,
       category: null,
       accountTab,
+    };
+  }
+  if (normalized === '/merchants' || normalized.startsWith('/merchants/')) {
+    return {
+      route: 'merchants',
+      productId: null,
+      category: null,
+      accountTab: 'benefits',
+    };
+  }
+  if (normalized === '/categories' || normalized.startsWith('/categories/')) {
+    return {
+      route: 'categories',
+      productId: null,
+      category: null,
+      accountTab: 'benefits',
     };
   }
   if (normalized === '/catalog') {
@@ -344,13 +371,25 @@ function OriyelleAppShell() {
   }, []);
 
   const navigateTo = useCallback(
-    (nextRoute: AppRoute, productId?: string, nextTab?: AccountSectionTab) => {
+    (
+      nextRoute: AppRoute,
+      productId?: string,
+      nextTab?: AccountSectionTab,
+      nextCategory?: string,
+    ) => {
       const currentParams = new URLSearchParams(window.location.search);
       const refParam = currentParams.get('ref');
-      const buildPath = (basePath: string, extraTab?: AccountSectionTab) => {
+      const buildPath = (
+        basePath: string,
+        extraTab?: AccountSectionTab,
+        extraCategory?: string,
+      ) => {
         const nextParams = new URLSearchParams();
         if (extraTab && extraTab !== 'benefits') {
           nextParams.set('tab', extraTab);
+        }
+        if (extraCategory && extraCategory !== 'সব') {
+          nextParams.set('category', extraCategory);
         }
         if (refParam) {
           nextParams.set('ref', refParam);
@@ -368,13 +407,17 @@ function OriyelleAppShell() {
               ? buildPath('/free-delivery')
               : nextRoute === 'account'
                 ? buildPath('/account', nextTab)
-                : nextRoute === 'catalog'
-                  ? buildPath('/catalog')
-                  : nextRoute === 'checkout'
-                    ? buildPath('/checkout')
-                    : nextRoute === 'product-detail' && productId
-                      ? buildPath(`/product/${encodeURIComponent(productId)}`)
-                      : buildPath('/');
+                : nextRoute === 'merchants'
+                  ? buildPath('/merchants')
+                  : nextRoute === 'categories'
+                    ? buildPath('/categories')
+                    : nextRoute === 'catalog'
+                      ? buildPath('/catalog', undefined, nextCategory)
+                      : nextRoute === 'checkout'
+                        ? buildPath('/checkout')
+                        : nextRoute === 'product-detail' && productId
+                          ? buildPath(`/product/${encodeURIComponent(productId)}`)
+                          : buildPath('/');
       if (window.location.pathname + window.location.search !== targetPath) {
         window.history.pushState({}, '', targetPath);
       }
@@ -416,6 +459,9 @@ function OriyelleAppShell() {
       );
       setRoute(resolved.route);
       setAccountTab(resolved.accountTab);
+      if (resolved.route === 'catalog') {
+        setSelectedCategory(resolved.category || 'সব');
+      }
       if (resolved.productId) {
         setActiveProductId(resolved.productId);
       }
@@ -454,6 +500,15 @@ function OriyelleAppShell() {
 
   const handleOpenCategory = (category: string) => {
     setSelectedCategory(category);
+    setSearchOpen(false);
+    setMobileMenuOpen(false);
+    setHelpMenuOpen(false);
+    navigateTo('catalog', undefined, undefined, category);
+  };
+
+  const handleOpenMerchant = (shopName: string) => {
+    setSelectedCategory('সব');
+    setSearchQuery(shopName);
     setSearchOpen(false);
     setMobileMenuOpen(false);
     setHelpMenuOpen(false);
@@ -1015,11 +1070,57 @@ function OriyelleAppShell() {
             lang={lang}
             onRetry={() => loadCatalogs(true)}
             onSelectCategory={handleOpenCategory}
+            onOpenCategories={() => navigateTo('categories')}
             onViewAll={() => handleOpenCategory('সব')}
             onOpenProduct={handleOpenClothingProduct}
             onOpenFreeDelivery={navigateToFreeDelivery}
             onOpenReferFriend={() => navigateToAccount('referral')}
+            onSelectMerchant={handleOpenMerchant}
+            onVisitMerchants={() => navigateTo('merchants')}
           />
+        )}
+
+        {route === 'categories' && (
+          <div key="categories-view" className="animate-fade-up-fast">
+            <Suspense
+              fallback={
+                <div className="bg-white border border-[#E5E7EB] rounded-[2px] p-10 text-center text-sm text-[#6B7280]">
+                  {lang === 'bn'
+                    ? 'ক্যাটাগরি লোড হচ্ছে...'
+                    : 'Loading categories...'}
+                </div>
+              }
+            >
+              <CategoriesPage
+                clothing={clothing}
+                loading={loading}
+                lang={lang}
+                onBackHome={() => navigateTo('home')}
+                onSelectCategory={handleOpenCategory}
+                onViewAllProducts={() => handleOpenCategory('সব')}
+              />
+            </Suspense>
+          </div>
+        )}
+
+        {route === 'merchants' && (
+          <div key="merchants-view" className="animate-fade-up-fast">
+            <Suspense
+              fallback={
+                <div className="bg-white border border-[#E5E7EB] rounded-[2px] p-10 text-center text-sm text-[#6B7280]">
+                  {lang === 'bn'
+                    ? 'মার্চেন্ট তালিকা লোড হচ্ছে...'
+                    : 'Loading merchants...'}
+                </div>
+              }
+            >
+              <MerchantsDirectoryPage
+                lang={lang}
+                onBackHome={() => navigateTo('home')}
+                onSelectMerchant={handleOpenMerchant}
+              />
+            </Suspense>
+          </div>
         )}
 
         {route === 'free-delivery' && (
@@ -1229,34 +1330,34 @@ function OriyelleAppShell() {
         )}
       </main>
 
-      {/* Premium 4-Column Storefront Footer */}
+      {/* 4-Column Storefront Footer */}
       {isStorefront && (
         <footer className="border-t border-[#EEEEEE] bg-[#FAFAFA] pb-24 md:pb-12">
-          <ScrollReveal>
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-8 sm:gap-10">
-                {/* Column 1: Brand summary & social links */}
-                <div className="col-span-2 md:col-span-1 space-y-4">
-                  <button
-                    type="button"
-                    onClick={() => jumpToHomeSection()}
-                    className="inline-flex items-center gap-2.5 group cursor-pointer"
-                  >
-                    <img
-                      src={OFFICIAL_LOGO_URL}
-                      alt="Oriyelle.com logo"
-                      className="w-8 h-8 object-contain mix-blend-multiply shrink-0 transition-transform duration-200 group-hover:scale-105"
-                    />
-                    <span className="font-display text-lg font-bold tracking-tight text-[#222222]">
-                      Oriyelle.com
-                    </span>
-                  </button>
-                  <p className="text-xs sm:text-[13px] text-[#777777] leading-relaxed max-w-xs">
-                    {lang === 'bn'
-                      ? 'প্রতিদিনের আধুনিক ও রুচিশীল ফ্যাশনের বিশ্বস্ত অনলাইন ঠিকানা।'
-                      : 'Your destination for modern, thoughtful fashion and everyday essentials.'}
-                  </p>
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[11px] font-semibold uppercase tracking-[0.08em]">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-8 sm:gap-10">
+              {/* Column 1: Brand summary & social links */}
+              <div className="col-span-2 md:col-span-1 space-y-4">
+                <button
+                  type="button"
+                  onClick={() => jumpToHomeSection()}
+                  className="inline-flex items-center gap-2.5 group cursor-pointer"
+                >
+                  <img
+                    src={OFFICIAL_LOGO_URL}
+                    alt="Oriyelle.com logo"
+                    className="w-8 h-8 object-contain mix-blend-multiply shrink-0 transition-transform duration-200 group-hover:scale-105"
+                  />
+                  <span className="font-display text-lg font-bold tracking-tight text-[#222222]">
+                    Oriyelle.com
+                  </span>
+                </button>
+                <p className="text-xs sm:text-[13px] text-[#777777] leading-relaxed max-w-xs">
+                  {lang === 'bn'
+                    ? 'প্রতিদিনের আধুনিক ও রুচিশীল ফ্যাশনের বিশ্বস্ত অনলাইন ঠিকানা।'
+                    : 'Your destination for modern, thoughtful fashion and everyday essentials.'}
+                </p>
+                <div className="space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] font-semibold uppercase tracking-[0.08em]">
                     <a
                       href={OFFICIAL_FACEBOOK_URL}
                       target="_blank"
@@ -1276,187 +1377,184 @@ function OriyelleAppShell() {
                     >
                       WhatsApp
                     </a>
-                    <span aria-hidden="true" className="text-[#D4D4D4]">
-                      ·
-                    </span>
-                    <a
-                      href={`mailto:${SUPPORT_EMAIL}`}
-                      className="text-[#555555] hover:text-[#171717] transition-colors normal-case tracking-normal font-medium"
-                    >
-                      {SUPPORT_EMAIL}
-                    </a>
                   </div>
+                  <a
+                    href={`mailto:${SUPPORT_EMAIL}`}
+                    className="block text-[11.5px] text-[#555555] hover:text-[#171717] transition-colors font-medium"
+                  >
+                    {SUPPORT_EMAIL}
+                  </a>
                 </div>
+              </div>
 
-                {/* Column 2: Customer Service */}
-                <div className="space-y-3">
-                  <h3 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#222222]">
-                    {lang === 'bn' ? 'কাস্টমার সার্ভিস' : 'Customer Service'}
-                  </h3>
-                  <ul className="space-y-1">
-                    <li>
-                      <a
-                        href={supportWhatsAppUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-xs sm:text-[13px] text-[#666666] hover:text-[#171717] py-1 block transition-colors"
-                      >
-                        {lang === 'bn' ? 'যোগাযোগ করুন' : 'Contact Us'}
-                      </a>
-                    </li>
-                    <li>
-                      <button
-                        type="button"
-                        onClick={() => setIssueModalOpen(true)}
-                        className="text-xs sm:text-[13px] text-[#666666] hover:text-[#171717] py-1 block text-left transition-colors cursor-pointer"
-                      >
-                        {lang === 'bn' ? 'সহায়তা ও সাপোর্ট' : 'Help & Support'}
-                      </button>
-                    </li>
-                    <li>
-                      <button
-                        type="button"
-                        onClick={() => setPolicyModal('delivery')}
-                        className="text-xs sm:text-[13px] text-[#666666] hover:text-[#171717] py-1 block text-left transition-colors cursor-pointer"
-                      >
-                        {lang === 'bn'
-                          ? 'ডেলিভারি তথ্য'
-                          : 'Delivery Information'}
-                      </button>
-                    </li>
-                    <li>
-                      <button
-                        type="button"
-                        onClick={() => setPolicyModal('return')}
-                        className="text-xs sm:text-[13px] text-[#666666] hover:text-[#171717] py-1 block text-left transition-colors cursor-pointer"
-                      >
-                        {lang === 'bn'
-                          ? 'রিটার্ন ও এক্সচেঞ্জ পলিসি'
-                          : 'Return & Exchange Policy'}
-                      </button>
-                    </li>
-                  </ul>
-                </div>
-
-                {/* Column 3: Information */}
-                <div className="space-y-3">
-                  <h3 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#222222]">
-                    {lang === 'bn' ? 'তথ্য' : 'Information'}
-                  </h3>
-                  <ul className="space-y-1">
-                    <li>
-                      <button
-                        type="button"
-                        onClick={() => setPolicyModal('about')}
-                        className="text-xs sm:text-[13px] text-[#666666] hover:text-[#171717] py-1 block text-left transition-colors cursor-pointer"
-                      >
-                        {lang === 'bn' ? 'অরিয়েল সম্পর্কে' : 'About Oriyelle'}
-                      </button>
-                    </li>
-                    <li>
-                      <button
-                        type="button"
-                        onClick={() => setPolicyModal('size-guide')}
-                        className="text-xs sm:text-[13px] text-[#666666] hover:text-[#171717] py-1 block text-left transition-colors cursor-pointer"
-                      >
-                        {lang === 'bn' ? 'সাইজ গাইড' : 'Size Guide'}
-                      </button>
-                    </li>
-                    <li>
-                      <button
-                        type="button"
-                        onClick={() => setPolicyModal('privacy')}
-                        className="text-xs sm:text-[13px] text-[#666666] hover:text-[#171717] py-1 block text-left transition-colors cursor-pointer"
-                      >
-                        {lang === 'bn' ? 'প্রাইভেসি পলিসি' : 'Privacy Policy'}
-                      </button>
-                    </li>
-                    <li>
-                      <button
-                        type="button"
-                        onClick={() => setPolicyModal('terms')}
-                        className="text-xs sm:text-[13px] text-[#666666] hover:text-[#171717] py-1 block text-left transition-colors cursor-pointer"
-                      >
-                        {lang === 'bn'
-                          ? 'শর্তাবলী ও নীতিমালা'
-                          : 'Terms & Conditions'}
-                      </button>
-                    </li>
-                  </ul>
-                </div>
-
-                {/* Column 4: Shopping */}
-                <div className="col-span-2 md:col-span-1 space-y-3">
-                  <h3 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#222222]">
-                    {lang === 'bn' ? 'শপিং' : 'Shopping'}
-                  </h3>
-                  <ul className="space-y-1">
-                    <li>
-                      <button
-                        type="button"
-                        onClick={() => handleOpenCategory('ছেলেদের পোশাক')}
-                        className="text-xs sm:text-[13px] text-[#666666] hover:text-[#171717] py-1 block text-left transition-colors cursor-pointer"
-                      >
-                        {lang === 'bn' ? 'ছেলেদের ফ্যাশন' : "Men's Fashion"}
-                      </button>
-                    </li>
-                    <li>
-                      <button
-                        type="button"
-                        onClick={() => handleOpenCategory('মেয়েদের ওড়না')}
-                        className="text-xs sm:text-[13px] text-[#666666] hover:text-[#171717] py-1 block text-left transition-colors cursor-pointer"
-                      >
-                        {lang === 'bn' ? 'মেয়েদের ফ্যাশন' : "Women's Fashion"}
-                      </button>
-                    </li>
-                    <li>
-                      <button
-                        type="button"
-                        onClick={() => handleOpenCategory('সব')}
-                        className="text-xs sm:text-[13px] text-[#666666] hover:text-[#171717] py-1 block text-left transition-colors cursor-pointer"
-                      >
-                        {lang === 'bn' ? 'সব পণ্য' : 'All Products'}
-                      </button>
-                    </li>
-                  </ul>
-                  <div className="pt-2 flex flex-wrap items-center gap-2">
+              {/* Column 2: Customer Service */}
+              <div className="space-y-3">
+                <h3 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#222222]">
+                  {lang === 'bn' ? 'কাস্টমার সার্ভিস' : 'Customer Service'}
+                </h3>
+                <ul className="space-y-1">
+                  <li>
                     <a
                       href={supportWhatsAppUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] text-[11px] font-semibold uppercase tracking-[0.06em] text-white bg-[#171717] hover:bg-[#333333] transition-colors"
+                      className="text-xs sm:text-[13px] text-[#666666] hover:text-[#171717] py-1 block transition-colors"
                     >
-                      <MessageCircle className="w-3.5 h-3.5 shrink-0" />
-                      <span>{lang === 'bn' ? 'হোয়াটসঅ্যাপ' : 'WhatsApp'}</span>
+                      {lang === 'bn' ? 'যোগাযোগ করুন' : 'Contact Us'}
                     </a>
-                    <a
-                      href={`mailto:${SUPPORT_EMAIL}`}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] text-[11px] font-semibold uppercase tracking-[0.06em] text-[#222222] bg-white border border-[#D4D4D4] hover:border-[#171717] transition-colors"
+                  </li>
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => setIssueModalOpen(true)}
+                      className="text-xs sm:text-[13px] text-[#666666] hover:text-[#171717] py-1 block text-left transition-colors cursor-pointer"
                     >
-                      <Mail className="w-3.5 h-3.5 shrink-0" />
-                      <span>{lang === 'bn' ? 'ইমেইল' : 'Email'}</span>
-                    </a>
-                  </div>
-                </div>
+                      {lang === 'bn' ? 'সহায়তা ও সাপোর্ট' : 'Help & Support'}
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => setPolicyModal('delivery')}
+                      className="text-xs sm:text-[13px] text-[#666666] hover:text-[#171717] py-1 block text-left transition-colors cursor-pointer"
+                    >
+                      {lang === 'bn'
+                        ? 'ডেলিভারি তথ্য'
+                        : 'Delivery Information'}
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => setPolicyModal('return')}
+                      className="text-xs sm:text-[13px] text-[#666666] hover:text-[#171717] py-1 block text-left transition-colors cursor-pointer"
+                    >
+                      {lang === 'bn'
+                        ? 'রিটার্ন ও এক্সচেঞ্জ পলিসি'
+                        : 'Return & Exchange Policy'}
+                    </button>
+                  </li>
+                </ul>
               </div>
 
-              <div className="mt-10 pt-6 border-t border-[#E5E5E5] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#777777]">
-                <p>
-                  {lang === 'bn'
-                    ? '© ২০২৬ Oriyelle.com। সর্বস্বত্ব সংরক্ষিত।'
-                    : '© 2026 Oriyelle.com. All Rights Reserved.'}
-                </p>
-                {route === 'home' && (
-                  <StorefrontInstallButton lang={lang} compact />
-                )}
-                <p>
-                  {lang === 'bn'
-                    ? 'ক্যাশ অন ডেলিভারি · শুধুমাত্র গাজীপুর'
-                    : 'Cash on Delivery · Gazipur Only'}
-                </p>
+              {/* Column 3: Information */}
+              <div className="space-y-3">
+                <h3 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#222222]">
+                  {lang === 'bn' ? 'তথ্য' : 'Information'}
+                </h3>
+                <ul className="space-y-1">
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => setPolicyModal('about')}
+                      className="text-xs sm:text-[13px] text-[#666666] hover:text-[#171717] py-1 block text-left transition-colors cursor-pointer"
+                    >
+                      {lang === 'bn' ? 'অরিয়েল সম্পর্কে' : 'About Oriyelle'}
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => setPolicyModal('size-guide')}
+                      className="text-xs sm:text-[13px] text-[#666666] hover:text-[#171717] py-1 block text-left transition-colors cursor-pointer"
+                    >
+                      {lang === 'bn' ? 'সাইজ গাইড' : 'Size Guide'}
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => setPolicyModal('privacy')}
+                      className="text-xs sm:text-[13px] text-[#666666] hover:text-[#171717] py-1 block text-left transition-colors cursor-pointer"
+                    >
+                      {lang === 'bn' ? 'প্রাইভেসি পলিসি' : 'Privacy Policy'}
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => setPolicyModal('terms')}
+                      className="text-xs sm:text-[13px] text-[#666666] hover:text-[#171717] py-1 block text-left transition-colors cursor-pointer"
+                    >
+                      {lang === 'bn'
+                        ? 'শর্তাবলী ও নীতিমালা'
+                        : 'Terms & Conditions'}
+                    </button>
+                  </li>
+                </ul>
+              </div>
+
+              {/* Column 4: Shopping */}
+              <div className="col-span-2 md:col-span-1 space-y-3">
+                <h3 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#222222]">
+                  {lang === 'bn' ? 'শপিং' : 'Shopping'}
+                </h3>
+                <ul className="space-y-1">
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenCategory('ছেলেদের পোশাক')}
+                      className="text-xs sm:text-[13px] text-[#666666] hover:text-[#171717] py-1 block text-left transition-colors cursor-pointer"
+                    >
+                      {lang === 'bn' ? 'ছেলেদের ফ্যাশন' : "Men's Fashion"}
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenCategory('মেয়েদের ওড়না')}
+                      className="text-xs sm:text-[13px] text-[#666666] hover:text-[#171717] py-1 block text-left transition-colors cursor-pointer"
+                    >
+                      {lang === 'bn' ? 'মেয়েদের ফ্যাশন' : "Women's Fashion"}
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenCategory('সব')}
+                      className="text-xs sm:text-[13px] text-[#666666] hover:text-[#171717] py-1 block text-left transition-colors cursor-pointer"
+                    >
+                      {lang === 'bn' ? 'সব পণ্য' : 'All Products'}
+                    </button>
+                  </li>
+                </ul>
+                <div className="pt-2 flex flex-col items-start gap-2">
+                  <a
+                    href={supportWhatsAppUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[38px] text-[11px] font-semibold uppercase tracking-[0.06em] text-white bg-[#171717] hover:bg-[#333333] transition-colors rounded-[2px]"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>{lang === 'bn' ? 'হোয়াটসঅ্যাপ' : 'WhatsApp'}</span>
+                  </a>
+                  <a
+                    href={`mailto:${SUPPORT_EMAIL}`}
+                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[38px] text-[11px] font-semibold uppercase tracking-[0.06em] text-[#222222] bg-white border border-[#D4D4D4] hover:border-[#171717] transition-colors rounded-[2px]"
+                  >
+                    <Mail className="w-3.5 h-3.5 shrink-0" />
+                    <span>{lang === 'bn' ? 'ইমেইল' : 'Email'}</span>
+                  </a>
+                </div>
               </div>
             </div>
-          </ScrollReveal>
+
+            <div className="mt-10 pt-6 border-t border-[#E5E5E5] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#777777]">
+              <p>
+                {lang === 'bn'
+                  ? '© ২০২৬ Oriyelle.com। সর্বস্বত্ব সংরক্ষিত।'
+                  : '© 2026 Oriyelle.com. All Rights Reserved.'}
+              </p>
+              {route === 'home' && (
+                <StorefrontInstallButton lang={lang} compact />
+              )}
+              <p>
+                {lang === 'bn'
+                  ? 'ক্যাশ অন ডেলিভারি · শুধুমাত্র গাজীপুর'
+                  : 'Cash on Delivery · Gazipur Only'}
+              </p>
+            </div>
+          </div>
         </footer>
       )}
 

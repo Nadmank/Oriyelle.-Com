@@ -246,7 +246,7 @@ export function ProductDetailPage({
                   ? `${localizeProductName(item.name, lang, item)} বড় করে দেখুন`
                   : `Preview ${localizeProductName(item.name, lang, item)}`
               }
-              className={`group relative block w-full aspect-[4/3] bg-[#F3F4F6] border border-[#E5E7EB] rounded-none overflow-hidden text-left ${
+              className={`group relative block w-full aspect-[4/3] bg-[#F7F5F2] border border-gray-200/80 rounded-none overflow-hidden text-left ${
                 activeImageUrl ? 'cursor-zoom-in' : 'cursor-default'
               }`}
             >
@@ -278,10 +278,10 @@ export function ProductDetailPage({
                     setVideoPlayRequested(false);
                   }}
                   aria-label={`View photo ${idx + 1}`}
-                  className={`relative aspect-square bg-[#F3F4F6] overflow-hidden border-2 transition-colors ${
+                  className={`relative aspect-square bg-[#F7F5F2] overflow-hidden border-2 transition-colors ${
                     !showVideoPanel && activeImageIndex === idx
-                      ? 'border-[#1C1E21]'
-                      : 'border-[#E5E7EB] hover:border-[#6B7280]'
+                      ? 'border-[#111111]'
+                      : 'border-gray-200/80 hover:border-gray-400'
                   }`}
                 >
                   <CatalogImage
@@ -399,10 +399,10 @@ export function ProductDetailPage({
                   {t.perYardSuffix}
                 </p>
                 <div className="flex items-baseline gap-3">
-                  <p className="font-mono text-2xl font-bold text-[#1A1A1A] tabular-nums">
+                  <p className="font-mono text-2xl font-bold text-[#111111] tabular-nums">
                     {formatBdt(subtotalAmount)}
                   </p>
-                  <span className="text-xs text-[#6B7280]">
+                  <span className="text-xs text-gray-500">
                     (
                     {lang === 'bn'
                       ? selectedYardOption.shortBn
@@ -415,15 +415,15 @@ export function ProductDetailPage({
               </>
             ) : (
               <div className="flex flex-wrap items-baseline gap-2.5">
-                <p className="font-mono text-2xl font-bold text-[#1A1A1A] tabular-nums">
+                <p className="font-mono text-2xl font-bold text-[#111111] tabular-nums">
                   {formatBdt(subtotalAmount)}
                 </p>
                 {discountPercent > 0 && item.originalPrice && (
                   <>
-                    <span className="font-mono text-base text-[#6B7280] line-through tabular-nums">
+                    <span className="font-mono text-base text-gray-400 line-through tabular-nums">
                       {formatBdt(item.originalPrice * quantity)}
                     </span>
-                    <span className="px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider bg-[#E05248] text-white rounded-none">
+                    <span className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide bg-[#E05344] text-white rounded-sm">
                       {formatDiscountLabel(discountPercent, lang)}
                     </span>
                   </>
@@ -589,7 +589,7 @@ export function ProductDetailPage({
               type="button"
               disabled={!isAvailable}
               onClick={handleBuyNowClick}
-              className="btn-cta-lift w-full min-h-[48px] inline-flex items-center justify-center gap-2 px-4 py-3.5 text-sm font-bold uppercase tracking-wider text-white bg-[#E05248] hover:bg-[#C9433A] rounded-[2px] whitespace-nowrap disabled:bg-[#F3F4F6] disabled:text-[#6B7280] disabled:cursor-not-allowed"
+              className="btn-cta-lift w-full min-h-[48px] inline-flex items-center justify-center gap-2 px-4 py-3.5 text-xs sm:text-sm font-semibold uppercase tracking-wider text-white bg-[#E05344] hover:bg-[#C94436] rounded-md transition-colors whitespace-nowrap cursor-pointer disabled:bg-[#F7F5F2] disabled:text-gray-400 disabled:cursor-not-allowed"
             >
               <ShoppingBag className="w-4 h-4 shrink-0" />
               {lang === 'bn' ? 'এখনই কিনুন' : 'Buy Now'}
@@ -599,9 +599,9 @@ export function ProductDetailPage({
               type="button"
               disabled={!isAvailable}
               onClick={handleAddToCartClick}
-              className="btn-cta-lift w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-3 text-sm font-bold uppercase tracking-wider text-[#1A1A1A] bg-white border border-[#1C1E21] hover:bg-[#1C1E21] hover:text-white rounded-[2px] whitespace-nowrap disabled:bg-[#F3F4F6] disabled:border-[#E5E7EB] disabled:text-[#6B7280] disabled:cursor-not-allowed"
+              className="btn-cta-lift w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-3 text-xs sm:text-sm font-medium text-white bg-[#111111] hover:bg-[#27272A] rounded-md transition-colors whitespace-nowrap cursor-pointer disabled:bg-[#F7F5F2] disabled:text-gray-400 disabled:cursor-not-allowed"
             >
-              <ShoppingCart className="w-4 h-4 shrink-0" />
+              <ShoppingCart className="w-4 h-4 shrink-0 text-white" />
               {lang === 'bn' ? 'কার্টে যোগ করুন' : 'Add to Cart'}
             </button>
           </div>

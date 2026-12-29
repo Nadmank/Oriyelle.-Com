@@ -5,31 +5,147 @@ import {
   addDoc,
   collection,
   doc,
+  documentId,
   getDoc,
+  getDocFromServer,
   getDocs,
+  getDocsFromServer,
   getFirestore,
+  initializeFirestore,
   limit,
   query,
   setDoc,
   updateDoc,
   where,
 } from 'firebase/firestore';
+import {
+  computeAuthoritativeCouponBreakdown,
+  resolvePartnerCoupon,
+  type CanonicalCouponCode,
+  type CouponOwnerName,
+  type CouponPricingBreakdown,
+} from './couponService.ts';
 
 const firebaseConfig = {
   apiKey:
-    process.env.FIREBASE_API_KEY || 'AIzaSyBvF4oCNdGC-ovAWwFGEwQsdO3p2AA93DY',
-  authDomain: process.env.FIREBASE_AUTH_DOMAIN || 'firebaseapp.com',
-  projectId: process.env.FIREBASE_PROJECT_ID || 'cakefest-1af5c',
+    process.env.ORIYELLE_FIREBASE_API_KEY ||
+    'AIzaSyBvF4oCNdGC-ovAWwFGEwQsdO3p2AA93DY',
+  authDomain: process.env.ORIYELLE_FIREBASE_AUTH_DOMAIN || 'firebaseapp.com',
+  projectId: process.env.ORIYELLE_FIREBASE_PROJECT_ID || 'cakefest-1af5c',
   storageBucket:
-    process.env.FIREBASE_STORAGE_BUCKET || 'cakefest-1af5c.firebasestorage.app',
-  messagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID || '527092804760',
+    process.env.ORIYELLE_FIREBASE_STORAGE_BUCKET ||
+    'cakefest-1af5c.firebasestorage.app',
+  messagingSenderId:
+    process.env.ORIYELLE_FIREBASE_MESSAGING_SENDER_ID || '527092804760',
   appId:
-    process.env.FIREBASE_APP_ID || '1:527092804760:web:966a6f389d6ffdda7274ed',
+    process.env.ORIYELLE_FIREBASE_APP_ID ||
+    '1:527092804760:web:966a6f389d6ffdda7274ed',
 };
 
 const firebaseApp =
   getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
-export const db = getFirestore(firebaseApp);
+function createNodeFirestore() {
+  try {
+    return initializeFirestore(firebaseApp, {
+      experimentalForceLongPolling: true,
+    });
+  } catch {
+    return getFirestore(firebaseApp);
+  }
+}
+export const db = createNodeFirestore();
+
+export interface SafeDocSnapshot {
+  id: string;
+  exists: () => boolean;
+  data: () => Record<string, unknown> | undefined;
+}
+
+function decodeFirestoreRestValue(val: unknown): unknown {
+  if (!val || typeof val !== 'object') return undefined;
+  const v = val as Record<string, unknown>;
+  if ('stringValue' in v) return String(v.stringValue ?? '');
+  if ('booleanValue' in v) return Boolean(v.booleanValue);
+  if ('integerValue' in v) return Number(v.integerValue);
+  if ('doubleValue' in v) return Number(v.doubleValue);
+  if ('timestampValue' in v) return String(v.timestampValue ?? '');
+  if ('nullValue' in v) return null;
+  if ('arrayValue' in v) {
+    const arr = (v.arrayValue as {values?: unknown[]} | undefined)?.values;
+    return Array.isArray(arr) ? arr.map(decodeFirestoreRestValue) : [];
+  }
+  if ('mapValue' in v) {
+    const fields = (v.mapValue as {fields?: Record<string, unknown>} | undefined)
+      ?.fields;
+    return fields ? decodeFirestoreRestFields(fields) : {};
+  }
+  return undefined;
+}
+
+function decodeFirestoreRestFields(
+  fields: Record<string, unknown>,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, rawVal] of Object.entries(fields)) {
+    const decoded = decodeFirestoreRestValue(rawVal);
+    if (decoded !== undefined) {
+      out[k] = decoded;
+    }
+  }
+  return out;
+}
+
+async function fetchFirestoreDocViaRest(
+  collectionName: string,
+  id: string,
+): Promise<SafeDocSnapshot | null> {
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    firebaseConfig.projectId,
+  )}/databases/(default)/documents/${encodeURIComponent(
+    collectionName,
+  )}/${encodeURIComponent(id)}?key=${encodeURIComponent(firebaseConfig.apiKey)}`;
+  const res = await fetch(url, {method: 'GET'});
+  if (res.status === 404) {
+    return {id, exists: () => false, data: () => undefined};
+  }
+  if (!res.ok) {
+    const bodySnippet = (await res.text().catch(() => '')).slice(0, 300);
+    throw new Error(
+      `Firestore REST GET failed (HTTP ${res.status}, project=${firebaseConfig.projectId}): ${bodySnippet}`,
+    );
+  }
+  const json = (await res.json()) as {fields?: Record<string, unknown>};
+  const parsed = json.fields ? decodeFirestoreRestFields(json.fields) : {};
+  return {
+    id,
+    exists: () => true,
+    data: () => parsed,
+  };
+}
+
+export async function getDocSafe(
+  collectionName: string,
+  id: string,
+): Promise<SafeDocSnapshot | null> {
+  if (!id) return null;
+  try {
+    const snap = await getDocFromServer(doc(db, collectionName, id));
+    return {
+      id: snap.id,
+      exists: () => snap.exists(),
+      data: () => snap.data() as Record<string, unknown> | undefined,
+    };
+  } catch (sdkErr) {
+    try {
+      return await fetchFirestoreDocViaRest(collectionName, id);
+    } catch (restErr) {
+      const sdkMsg = sdkErr instanceof Error ? sdkErr.message : String(sdkErr);
+      const restMsg =
+        restErr instanceof Error ? restErr.message : String(restErr);
+      throw new Error(`Firestore read failed (${sdkMsg} | REST: ${restMsg})`);
+    }
+  }
+}
 
 const SELLERS_COLLECTION = 'sellers';
 const CLOTHING_COLLECTION = 'clothing';
@@ -839,7 +955,7 @@ export async function authenticateSeller(input: {
 
   if (snap.empty) {
     throw new SellerAuthError(
-      'এই নম্বরে কোনো সেলার অ্যাকাউন্ট নেই। প্রথমে নতুন সেলার অ্যাকাউন্ট তৈরি করুন। / No seller account found for this number. Please create a new account first.',
+      'এই নম্বরে কোনো মার্চেন্ট অ্যাকাউন্ট নেই। প্রথমে নতুন মার্চেন্ট অ্যাকাউন্ট তৈরি করুন। / No merchant account found for this number. Please create a new account first.',
       'ACCOUNT_NOT_FOUND',
       404,
     );
@@ -915,7 +1031,7 @@ export async function authenticateSeller(input: {
 
   if (data.accountStatus === 'suspended') {
     throw new SellerAuthError(
-      'আপনার সেলার অ্যাকাউন্ট সাময়িকভাবে স্থগিত করা হয়েছে। অ্যাডমিনের সাথে যোগাযোগ করুন। / Your seller account is suspended.',
+      'আপনার মার্চেন্ট অ্যাকাউন্ট সাময়িকভাবে স্থগিত করা হয়েছে। অ্যাডমিনের সাথে যোগাযোগ করুন। / Your merchant account is suspended.',
       'ACCOUNT_SUSPENDED',
       403,
     );
@@ -948,7 +1064,7 @@ export async function updateSellerProfile(
   const docRef = doc(db, SELLERS_COLLECTION, sellerId);
   const snap = await getDoc(docRef);
   if (!snap.exists()) {
-    throw new Error('সেলার অ্যাকাউন্ট পাওয়া যায়নি। / Seller account not found.');
+    throw new Error('মার্চেন্ট অ্যাকাউন্ট পাওয়া যায়নি। / Merchant account not found.');
   }
   const rawData = snap.data() as Record<string, unknown>;
   const existing = mapSellerDoc(snap.id, rawData);
@@ -1017,7 +1133,7 @@ export async function updateSellerProfile(
       const conflict = dupSnap.docs.find((d) => d.id !== sellerId);
       if (conflict) {
         throw new Error(
-          'এই মোবাইল নম্বরটি অন্য একটি সেলার অ্যাকাউন্টে ব্যবহৃত হচ্ছে। / This number is already registered to another seller.',
+          'এই মোবাইল নম্বরটি অন্য একটি মার্চেন্ট অ্যাকাউন্টে ব্যবহৃত হচ্ছে। / This number is already registered to another merchant.',
         );
       }
       patch.phone = nextPhone;
@@ -1663,6 +1779,7 @@ export interface CreateMarketplaceOrderInput {
   platformFreeDelivery: boolean;
   discountAmount?: number;
   promoCode?: string;
+  couponCode?: string;
   customerName: string;
   phoneNumber: string;
   fullAddress: string;
@@ -1671,6 +1788,149 @@ export interface CreateMarketplaceOrderInput {
   appliedRewardId?: string;
   rewardSource?: 'first_order' | 'referral_earned';
   deliveryRewardDiscount?: number;
+}
+
+const CATALOG_META_DOC_ID = '__meta_catalog_settings__';
+
+interface AuthoritativeOfferSettings {
+  enabled: boolean;
+  minItems: number;
+  mode: 'manual' | 'fixed' | 'percent';
+  value: number;
+}
+
+async function getAuthoritativeOfferSettings(): Promise<AuthoritativeOfferSettings> {
+  try {
+    const snap = await getDocSafe(CLOTHING_COLLECTION, CATALOG_META_DOC_ID);
+    if (!snap || !snap.exists()) {
+      return {enabled: true, minItems: 2, mode: 'manual', value: 0};
+    }
+    const raw = (snap.data() as Record<string, unknown>)?.offerSettings as
+      | Record<string, unknown>
+      | undefined;
+    if (!raw) {
+      return {enabled: true, minItems: 2, mode: 'manual', value: 0};
+    }
+    const mode =
+      raw.mode === 'fixed' || raw.mode === 'percent' ? raw.mode : 'manual';
+    return {
+      enabled: raw.enabled !== false,
+      minItems: Math.max(1, Math.round(Number(raw.minItems) || 2)),
+      mode,
+      value: Math.max(0, Number(raw.value) || 0),
+    };
+  } catch {
+    return {enabled: true, minItems: 2, mode: 'manual', value: 0};
+  }
+}
+
+export async function previewCouponCheckoutServer(input: {
+  couponCode: string;
+  items: MarketplaceCheckoutItemInput[];
+  applyWinterOffer?: boolean;
+}): Promise<
+  | {
+      valid: false;
+      error: string;
+    }
+  | {
+      valid: true;
+      canonicalCode: CanonicalCouponCode;
+      owner: CouponOwnerName;
+      breakdown: CouponPricingBreakdown;
+    }
+> {
+  const resolvedCoupon = resolvePartnerCoupon(input.couponCode);
+  if (!resolvedCoupon.valid || !resolvedCoupon.canonicalCode || !resolvedCoupon.owner) {
+    return {
+      valid: false,
+      error: 'কুপন কোডটি সঠিক নয়। অনুগ্রহ করে অনুমোদিত কোড দিন।',
+    };
+  }
+
+  if (!Array.isArray(input.items) || input.items.length === 0) {
+    return {
+      valid: false,
+      error: 'কুপন প্রয়োগ করতে অন্তত ১টি পণ্য থাকতে হবে।',
+    };
+  }
+
+  const lines: Array<{
+    originalUnitPrice: number;
+    sellingUnitPrice: number;
+    quantity: number;
+  }> = [];
+  let totalQty = 0;
+  let totalSellingSubtotal = 0;
+
+  for (const line of input.items) {
+    const qty = Math.max(1, roundMoney(Number(line.quantity) || 1));
+    const productSnap = await getDocSafe(
+      CLOTHING_COLLECTION,
+      String(line.productId || ''),
+    );
+    if (!productSnap || !productSnap.exists()) {
+      return {
+        valid: false,
+        error: 'পণ্যটি স্টোরে পাওয়া যায়নি। পেজ রিফ্রেশ করে আবার চেষ্টা করুন।',
+      };
+    }
+    const pData = productSnap.data() as Record<string, unknown>;
+    const baseSelling = Math.max(0, roundMoney(Number(pData.price) || 0));
+    const rawOriginal = Number(pData.originalPrice);
+    const baseOriginal =
+      Number.isFinite(rawOriginal) && rawOriginal > baseSelling
+        ? roundMoney(rawOriginal)
+        : baseSelling;
+    const yards =
+      typeof line.selectedYards === 'number' &&
+      Number.isFinite(line.selectedYards) &&
+      line.selectedYards > 0
+        ? line.selectedYards
+        : undefined;
+    const isYardage = pData.category === 'থান/গজ কাপড়';
+    const sellingUnitPrice =
+      isYardage && yards ? roundMoney(baseSelling * yards) : baseSelling;
+    const originalUnitPrice =
+      isYardage && yards ? roundMoney(baseOriginal * yards) : baseOriginal;
+
+    lines.push({
+      originalUnitPrice,
+      sellingUnitPrice,
+      quantity: qty,
+    });
+    totalQty += qty;
+    totalSellingSubtotal += sellingUnitPrice * qty;
+  }
+
+  let offerDiscount = 0;
+  if (input.applyWinterOffer) {
+    const offerSettings = await getAuthoritativeOfferSettings();
+    if (offerSettings.enabled && totalQty >= offerSettings.minItems) {
+      if (offerSettings.mode === 'fixed') {
+        offerDiscount = Math.min(
+          roundMoney(offerSettings.value),
+          totalSellingSubtotal,
+        );
+      } else if (offerSettings.mode === 'percent') {
+        const pct = Math.min(90, Math.max(0, offerSettings.value));
+        offerDiscount = Math.round((totalSellingSubtotal * pct) / 100);
+      }
+    }
+  }
+
+  const breakdown = computeAuthoritativeCouponBreakdown({
+    lines,
+    existingOfferDiscount: offerDiscount,
+    couponApplied: true,
+  });
+
+  return {
+    valid: true,
+    canonicalCode: resolvedCoupon.canonicalCode,
+    owner: resolvedCoupon.owner,
+    breakdown,
+  };
 }
 
 export async function createMarketplaceOrdersServer(
@@ -1690,6 +1950,15 @@ export async function createMarketplaceOrdersServer(
   const rate = settings.commissionRate;
   const now = new Date().toISOString();
 
+  const rawCouponInput =
+    typeof input.couponCode === 'string' ? input.couponCode.trim() : '';
+  const resolvedCoupon = rawCouponInput
+    ? resolvePartnerCoupon(rawCouponInput)
+    : null;
+  if (rawCouponInput && (!resolvedCoupon || !resolvedCoupon.valid)) {
+    throw new Error('অবৈধ কুপন কোড। অনুগ্রহ করে সঠিক কুপন কোড ব্যবহার করুন।');
+  }
+
   // Resolve authoritative product data from Firestore (never trust client price/sellerId/freeDelivery flag)
   const resolvedLines: Array<{
     productId: string;
@@ -1698,6 +1967,7 @@ export async function createMarketplaceOrdersServer(
     sellerId: string;
     shopName: string;
     unitPrice: number;
+    originalUnitPrice: number;
     quantity: number;
     selectedSize?: string;
     selectedColor?: string;
@@ -1708,10 +1978,11 @@ export async function createMarketplaceOrdersServer(
 
   for (const line of input.items) {
     const qty = Math.max(1, roundMoney(Number(line.quantity) || 1));
-    const productSnap = await getDoc(
-      doc(db, CLOTHING_COLLECTION, String(line.productId || '')),
+    const productSnap = await getDocSafe(
+      CLOTHING_COLLECTION,
+      String(line.productId || ''),
     );
-    if (!productSnap.exists()) {
+    if (!productSnap || !productSnap.exists()) {
       throw new Error('একটি পণ্য স্টোরে আর পাওয়া যাচ্ছে না। পেজ রিফ্রেশ করুন।');
     }
     const pData = productSnap.data() as Record<string, unknown>;
@@ -1735,6 +2006,11 @@ export async function createMarketplaceOrdersServer(
         ? pData.sellerId.trim()
         : `store_${shopName.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`;
     const basePrice = Math.max(0, roundMoney(Number(pData.price) || 0));
+    const rawOriginalPrice = Number(pData.originalPrice);
+    const baseOriginalPrice =
+      Number.isFinite(rawOriginalPrice) && rawOriginalPrice > basePrice
+        ? roundMoney(rawOriginalPrice)
+        : basePrice;
     const yards =
       typeof line.selectedYards === 'number' &&
       Number.isFinite(line.selectedYards) &&
@@ -1743,6 +2019,10 @@ export async function createMarketplaceOrdersServer(
         : undefined;
     const isYardage = pData.category === 'থান/গজ কাপড়';
     const unitPrice = isYardage && yards ? roundMoney(basePrice * yards) : basePrice;
+    const originalUnitPrice =
+      isYardage && yards
+        ? roundMoney(baseOriginalPrice * yards)
+        : baseOriginalPrice;
 
     resolvedLines.push({
       productId: productSnap.id,
@@ -1751,6 +2031,7 @@ export async function createMarketplaceOrdersServer(
       sellerId,
       shopName,
       unitPrice,
+      originalUnitPrice,
       quantity: qty,
       selectedSize:
         typeof line.selectedSize === 'string' ? line.selectedSize : undefined,
@@ -1792,14 +2073,42 @@ export async function createMarketplaceOrdersServer(
     (s, l) => s + l.grossAmount,
     0,
   );
-  const totalDiscount = Math.max(
-    0,
-    Math.min(
-      totalCartRawSubtotal,
-      roundMoney(Number(input.discountAmount) || 0),
-    ),
-  );
-  let remainingDiscount = totalDiscount;
+  const totalCartQty = resolvedLines.reduce((s, l) => s + l.quantity, 0);
+
+  // Authoritative Winter Offer + Partner 2% Coupon Discount Calculation
+  const offerSettings = await getAuthoritativeOfferSettings();
+  let authoritativeOfferDiscount = 0;
+  if (
+    offerSettings.enabled &&
+    totalCartQty >= offerSettings.minItems &&
+    (input.promoCode === 'WINTER-OFFER' || Number(input.discountAmount) > 0)
+  ) {
+    if (offerSettings.mode === 'fixed') {
+      authoritativeOfferDiscount = Math.min(
+        roundMoney(offerSettings.value),
+        totalCartRawSubtotal,
+      );
+    } else if (offerSettings.mode === 'percent') {
+      const pct = Math.min(90, Math.max(0, offerSettings.value));
+      authoritativeOfferDiscount = Math.round((totalCartRawSubtotal * pct) / 100);
+    }
+  }
+
+  const couponBreakdown = computeAuthoritativeCouponBreakdown({
+    lines: resolvedLines.map((l) => ({
+      originalUnitPrice: l.originalUnitPrice,
+      sellingUnitPrice: l.unitPrice,
+      quantity: l.quantity,
+    })),
+    existingOfferDiscount: authoritativeOfferDiscount,
+    couponApplied: Boolean(resolvedCoupon?.valid),
+  });
+
+  const totalSellingDeduction =
+    authoritativeOfferDiscount + couponBreakdown.couponDiscountAmount;
+  let remainingDiscount = Math.min(totalCartRawSubtotal, totalSellingDeduction);
+  let remainingCouponDiscount = couponBreakdown.couponDiscountAmount;
+  let remainingOfferDiscount = authoritativeOfferDiscount;
 
   // Delivery Subsidy Separation:
   // If ALL items in the cart offer seller-sponsored free delivery => seller subsidy
@@ -1825,8 +2134,13 @@ export async function createMarketplaceOrdersServer(
   for (let idx = 0; idx < groups.length; idx++) {
     const group = groups[idx];
     const groupSubtotal = group.lines.reduce((s, l) => s + l.grossAmount, 0);
+    const groupOriginalTotal = group.lines.reduce(
+      (s, l) => s + l.originalUnitPrice * l.quantity,
+      0,
+    );
+    const groupProductDiscount = Math.max(0, groupOriginalTotal - groupSubtotal);
     const groupDiscount =
-      totalDiscount <= 0
+      totalSellingDeduction <= 0
         ? 0
         : idx === groups.length - 1
           ? remainingDiscount
@@ -1834,10 +2148,45 @@ export async function createMarketplaceOrdersServer(
               remainingDiscount,
               Math.round(
                 (groupSubtotal / Math.max(1, totalCartRawSubtotal)) *
-                  totalDiscount,
+                  totalSellingDeduction,
               ),
             );
     remainingDiscount -= groupDiscount;
+
+    const groupCouponDiscount =
+      couponBreakdown.couponDiscountAmount <= 0
+        ? 0
+        : idx === groups.length - 1
+          ? remainingCouponDiscount
+          : Math.min(
+              remainingCouponDiscount,
+              groupDiscount,
+              Math.round(
+                (groupOriginalTotal /
+                  Math.max(1, couponBreakdown.originalProductTotal)) *
+                  couponBreakdown.couponDiscountAmount,
+              ),
+            );
+    remainingCouponDiscount -= groupCouponDiscount;
+
+    const groupOfferDiscount =
+      authoritativeOfferDiscount <= 0
+        ? 0
+        : idx === groups.length - 1
+          ? remainingOfferDiscount
+          : Math.max(0, groupDiscount - groupCouponDiscount);
+    remainingOfferDiscount -= groupOfferDiscount;
+
+    const groupTotalDiscount = groupProductDiscount + groupDiscount;
+    const groupExistingDiscount = groupProductDiscount + groupOfferDiscount;
+    const groupExistingDiscountPct =
+      groupOriginalTotal > 0
+        ? Math.round((groupExistingDiscount / groupOriginalTotal) * 1000) / 10
+        : 0;
+    const groupTotalDiscountPct =
+      groupOriginalTotal > 0
+        ? Math.round((groupTotalDiscount / groupOriginalTotal) * 1000) / 10
+        : 0;
 
     const groupCustomerDelivery = idx === 0 ? customerTotalDelivery : 0;
     const groupRewardDiscount = idx === 0 ? rewardDiscount : 0;
@@ -1915,9 +2264,23 @@ export async function createMarketplaceOrdersServer(
       sellerDeliverySubsidy: groupSellerDeliverySubsidy,
       platformDeliverySubsidy: groupPlatformDeliverySubsidy,
       subtotalAmount: groupSubtotal,
+      originalProductTotal: groupOriginalTotal,
       ...(groupDiscount > 0 ? {discountAmount: groupDiscount} : {}),
-      ...(groupDiscount > 0 && input.promoCode
+      ...(groupOfferDiscount > 0 && input.promoCode
         ? {promoCode: input.promoCode}
+        : {}),
+      ...(resolvedCoupon?.valid && resolvedCoupon.canonicalCode
+        ? {
+            couponCodeApplied: resolvedCoupon.canonicalCode,
+            couponInputRaw: resolvedCoupon.rawInput,
+            couponOwner: resolvedCoupon.owner,
+            couponDiscountPercent: 2,
+            couponDiscountAmount: groupCouponDiscount,
+            existingDiscountAmount: groupExistingDiscount,
+            existingDiscountPercent: groupExistingDiscountPct,
+            totalDiscountAmount: groupTotalDiscount,
+            totalDiscountPercent: groupTotalDiscountPct,
+          }
         : {}),
       totalAmount,
       paymentMethod: 'cod',
@@ -2334,6 +2697,197 @@ export async function listAllSellersAdmin() {
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
   );
   return sellers;
+}
+
+export interface PublicMerchantSummary {
+  sellerId: string;
+  shopName: string;
+  ownerName: string;
+  locationLabel: string;
+  productCount: number;
+  createdAt: string;
+}
+
+export async function listPublicMerchants(options?: {
+  bestOnly?: boolean;
+  limit?: number;
+}): Promise<PublicMerchantSummary[]> {
+  const [sellersSnap, clothingSnap, orderItemsSnap] = await Promise.all([
+    getDocs(query(collection(db, SELLERS_COLLECTION), limit(300))),
+    getDocs(query(collection(db, CLOTHING_COLLECTION), limit(500))),
+    getDocs(query(collection(db, ORDER_ITEMS_COLLECTION), limit(500))),
+  ]);
+
+  const countBySellerId = new Map<string, number>();
+  const availableBySellerId = new Map<string, number>();
+  const countByShopName = new Map<string, number>();
+  const availableByShopName = new Map<string, number>();
+
+  for (const d of clothingSnap.docs) {
+    if (d.id.startsWith('__')) continue;
+    const raw = d.data() as Record<string, unknown>;
+    if (raw.publicationStatus === 'archived') continue;
+    const isAvailable =
+      raw.availability !== 'Out of Stock' && raw.stockStatus !== 'Sold Out';
+    const sid = typeof raw.sellerId === 'string' ? raw.sellerId.trim() : '';
+    const shop =
+      typeof raw.shopName === 'string' && raw.shopName.trim()
+        ? raw.shopName.trim().toLowerCase()
+        : typeof raw.sellerName === 'string' && raw.sellerName.trim()
+          ? raw.sellerName.trim().toLowerCase()
+          : '';
+    if (sid) {
+      countBySellerId.set(sid, (countBySellerId.get(sid) ?? 0) + 1);
+      if (isAvailable) {
+        availableBySellerId.set(sid, (availableBySellerId.get(sid) ?? 0) + 1);
+      }
+    }
+    if (shop) {
+      countByShopName.set(shop, (countByShopName.get(shop) ?? 0) + 1);
+      if (isAvailable) {
+        availableByShopName.set(
+          shop,
+          (availableByShopName.get(shop) ?? 0) + 1,
+        );
+      }
+    }
+  }
+
+  const orderStatsBySellerId = new Map<
+    string,
+    {
+      validOrders: number;
+      deliveredOrders: number;
+      cancelledOrders: number;
+      grossSales: number;
+    }
+  >();
+
+  for (const d of orderItemsSnap.docs) {
+    const item = mapOrderItemDoc(d.id, d.data() as Record<string, unknown>);
+    if (!item.sellerId) continue;
+    const prev = orderStatsBySellerId.get(item.sellerId) ?? {
+      validOrders: 0,
+      deliveredOrders: 0,
+      cancelledOrders: 0,
+      grossSales: 0,
+    };
+    if (item.fulfillmentStatus === 'Cancelled') {
+      prev.cancelledOrders += 1;
+    } else {
+      prev.validOrders += 1;
+      if (item.fulfillmentStatus === 'Delivered') {
+        prev.deliveredOrders += 1;
+      }
+      prev.grossSales += item.grossAmount;
+    }
+    orderStatsBySellerId.set(item.sellerId, prev);
+  }
+
+  interface ScoredMerchant {
+    summary: PublicMerchantSummary;
+    availableCount: number;
+    totalOrders: number;
+    cancelledOrders: number;
+    score: number;
+  }
+
+  const scored: ScoredMerchant[] = [];
+  for (const d of sellersSnap.docs) {
+    const raw = d.data() as Record<string, unknown>;
+    if (raw.accountStatus === 'suspended') continue;
+    const shopName =
+      typeof raw.shopName === 'string' && raw.shopName.trim()
+        ? raw.shopName.trim()
+        : 'Oriyelle Merchant';
+    const ownerName =
+      typeof raw.ownerName === 'string' ? raw.ownerName.trim() : '';
+    const locationLabel =
+      typeof raw.pickupLocationLabel === 'string'
+        ? raw.pickupLocationLabel.trim()
+        : 'Gazipur';
+    const createdAt =
+      typeof raw.createdAt === 'string'
+        ? raw.createdAt
+        : new Date().toISOString();
+    const productCount = Math.max(
+      countBySellerId.get(d.id) ?? 0,
+      countByShopName.get(shopName.toLowerCase()) ?? 0,
+    );
+    const availableCount = Math.max(
+      availableBySellerId.get(d.id) ?? 0,
+      availableByShopName.get(shopName.toLowerCase()) ?? 0,
+    );
+    const stats = orderStatsBySellerId.get(d.id) ?? {
+      validOrders: 0,
+      deliveredOrders: 0,
+      cancelledOrders: 0,
+      grossSales: 0,
+    };
+    const totalOrders = stats.validOrders + stats.cancelledOrders;
+    const score =
+      stats.deliveredOrders * 25 +
+      stats.validOrders * 10 +
+      Math.min(stats.grossSales / 500, 100) +
+      availableCount * 4 +
+      productCount * 2 -
+      stats.cancelledOrders * 15;
+
+    scored.push({
+      summary: {
+        sellerId: d.id,
+        shopName,
+        ownerName,
+        locationLabel,
+        productCount,
+        createdAt,
+      },
+      availableCount,
+      totalOrders,
+      cancelledOrders: stats.cancelledOrders,
+      score,
+    });
+  }
+
+  let filtered = scored;
+  if (options?.bestOnly) {
+    filtered = scored.filter((entry) => {
+      if (entry.summary.productCount <= 0) return false;
+      if (
+        entry.totalOrders >= 5 &&
+        entry.cancelledOrders / entry.totalOrders > 0.4
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }
+
+  filtered.sort((a, b) => {
+    const aHasProducts = a.summary.productCount > 0 ? 1 : 0;
+    const bHasProducts = b.summary.productCount > 0 ? 1 : 0;
+    if (bHasProducts !== aHasProducts) return bHasProducts - aHasProducts;
+    if (b.score !== a.score) return b.score - a.score;
+    if (b.summary.productCount !== a.summary.productCount) {
+      return b.summary.productCount - a.summary.productCount;
+    }
+    return (
+      new Date(b.summary.createdAt).getTime() -
+      new Date(a.summary.createdAt).getTime()
+    );
+  });
+
+  const maxCount =
+    typeof options?.limit === 'number' &&
+    Number.isFinite(options.limit) &&
+    options.limit > 0
+      ? Math.min(100, Math.floor(options.limit))
+      : options?.bestOnly
+        ? 4
+        : undefined;
+
+  const sliced = maxCount ? filtered.slice(0, maxCount) : filtered;
+  return sliced.map((entry) => entry.summary);
 }
 
 export async function updateSellerStatusAdmin(

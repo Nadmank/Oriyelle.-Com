@@ -146,7 +146,7 @@ export function AdminMarketplacePanel() {
       );
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : 'সেলার স্ট্যাটাস বদলানো যায়নি।',
+        err instanceof Error ? err.message : 'মার্চেন্ট স্ট্যাটাস বদলানো যায়নি।',
       );
     } finally {
       setBusyId(null);
@@ -205,7 +205,7 @@ export function AdminMarketplacePanel() {
       <div className="flex items-center justify-between gap-3">
         <div>
           <h2 className="text-base sm:text-lg font-bold text-[#18181B]">
-            মাল্টি-সেলার, কমিশন ও সেটেলমেন্ট কন্ট্রোল
+            মাল্টি-মার্চেন্ট, কমিশন ও সেটেলমেন্ট কন্ট্রোল
           </h2>
           <p className="text-xs text-[#52525B]">
             কমিশন রেট বদলালেও পুরোনো অর্ডারের কমিশন স্ন্যাপশট অপরিবর্তিত থাকে।
@@ -331,13 +331,13 @@ export function AdminMarketplacePanel() {
           <div className="flex items-center gap-2">
             <Store className="w-4 h-4 text-[#065F46]" />
             <h3 className="text-sm font-bold text-[#18181B]">
-              নিবন্ধিত সেলার তালিকা ({sellers.length})
+              নিবন্ধিত মার্চেন্ট তালিকা ({sellers.length})
             </h3>
           </div>
         </div>
         {sellers.length === 0 ? (
           <p className="p-6 text-center text-xs text-zinc-500">
-            এখনো কোনো সেলার রেজিস্ট্রেশন করেননি।
+            এখনো কোনো মার্চেন্ট রেজিস্ট্রেশন করেননি।
           </p>
         ) : (
           <div className="divide-y divide-zinc-100">
@@ -405,7 +405,7 @@ export function AdminMarketplacePanel() {
         <div className="px-5 py-3.5 border-b border-zinc-100 flex items-center gap-2">
           <Wallet className="w-4 h-4 text-[#065F46]" />
           <h3 className="text-sm font-bold text-[#18181B]">
-            সেলার অর্ডার আইটেম ও সেটেলমেন্ট ({orderItems.length})
+            মার্চেন্ট অর্ডার আইটেম ও সেটেলমেন্ট ({orderItems.length})
           </h3>
         </div>
         {orderItems.length === 0 ? (
@@ -435,7 +435,7 @@ export function AdminMarketplacePanel() {
                       {formatBdt(item.commissionAmount)} · Net:{' '}
                       {formatBdt(netAfterSubsidy)}
                       {item.sellerDeliverySubsidy > 0
-                        ? ` (Seller Sub: -${formatBdt(item.sellerDeliverySubsidy)})`
+                        ? ` (Merchant Sub: -${formatBdt(item.sellerDeliverySubsidy)})`
                         : ''}
                       {item.platformDeliverySubsidy > 0
                         ? ` (Platform Sub: ${formatBdt(item.platformDeliverySubsidy)})`

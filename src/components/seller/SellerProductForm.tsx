@@ -1,15 +1,14 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {
   Calculator,
+  Camera,
   Check,
   ImagePlus,
   Loader2,
   RefreshCw,
   Tag,
   Trash2,
-  Truck,
   Video,
-  X,
 } from 'lucide-react';
 import type {Language} from '../../i18n/translations';
 import {CLOTHING_CATEGORIES, type ClothingItem} from '../../types';
@@ -25,7 +24,6 @@ import {
   formatDiscountLabel,
   getDiscountPercent,
 } from '../../utils/imageUtils';
-import {runStudioCleanPipeline} from '../../utils/sellerPhotoEditor';
 import {
   compressVideoTo720p,
   formatBytesMb,
@@ -44,11 +42,6 @@ import {
   saveProductDraftMeta,
 } from '../../utils/merchantDraftStorage';
 import {InfoPopover} from './InfoPopover';
-import {
-  SmartPhotoStudio,
-  getStudioSlotDisplayUrl,
-  type StudioPhotoSlot,
-} from './SmartPhotoStudio';
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const SIZE_OPTIONS = [
@@ -61,14 +54,23 @@ const SIZE_OPTIONS = [
   'Custom / Yardage',
 ] as const;
 
-type PhotoSlotState = StudioPhotoSlot;
-
-function revokeSlotObjectUrls(slot: PhotoSlotState): void {
-  if (slot.rawPreviewUrl) URL.revokeObjectURL(slot.rawPreviewUrl);
-  if (slot.cleanedPreviewUrl) URL.revokeObjectURL(slot.cleanedPreviewUrl);
+interface SimplePhotoSlot {
+  remoteUrl: string | null;
+  rawFile: File | null;
+  rawPreviewUrl: string | null;
+  dirty: boolean;
+  uploading: boolean;
+  uploadProgress: number;
+  error: string | null;
 }
 
-const getSlotDisplayUrl = getStudioSlotDisplayUrl;
+function getSlotDisplayUrl(slot: SimplePhotoSlot): string | null {
+  return slot.rawPreviewUrl || slot.remoteUrl;
+}
+
+function revokeSlotObjectUrl(slot: SimplePhotoSlot): void {
+  if (slot.rawPreviewUrl) URL.revokeObjectURL(slot.rawPreviewUrl);
+}
 
 function formatDurationClock(sec?: number): string {
   const safe = Math.max(0, Math.round(sec || 0));
@@ -87,7 +89,9 @@ interface SellerProductFormProps {
   onSaved: (product: ClothingItem, isNew: boolean) => void;
 }
 
-function createInitialSlots(editingProduct?: ClothingItem | null): PhotoSlotState[] {
+function createInitialSlots(
+  editingProduct?: ClothingItem | null,
+): SimplePhotoSlot[] {
   const existing = editingProduct?.images?.length
     ? editingProduct.images
     : editingProduct?.imageUrl
@@ -97,14 +101,7 @@ function createInitialSlots(editingProduct?: ClothingItem | null): PhotoSlotStat
     remoteUrl: existing[idx] ?? null,
     rawFile: null,
     rawPreviewUrl: null,
-    cleanedBlob: null,
-    cleanedPreviewUrl: null,
-    activeMode: 'original',
-    backdropLabel: null,
     dirty: false,
-    processing: false,
-    processingText: '',
-    processingProgress: 0,
     uploading: false,
     uploadProgress: 0,
     error: null,
@@ -140,7 +137,7 @@ export function SellerProductForm({
     editingProduct ? false : hasMeaningfulDraftMeta(initialDraft),
   );
 
-  const [slots, setSlots] = useState<PhotoSlotState[]>(() =>
+  const [slots, setSlots] = useState<SimplePhotoSlot[]>(() =>
     createInitialSlots(editingProduct),
   );
   const [name, setName] = useState(
@@ -154,6 +151,11 @@ export function SellerProductForm({
   const [customCategory, setCustomCategory] = useState(
     editingProduct ? '' : (initialDraft?.customCategory ?? ''),
   );
+  const [description, setDescription] = useState(
+    editingProduct
+      ? editingProduct.description
+      : (initialDraft?.description ?? ''),
+  );
   const [price, setPrice] = useState(
     editingProduct ? String(editingProduct.price) : (initialDraft?.price ?? ''),
   );
@@ -163,11 +165,6 @@ export function SellerProductForm({
         ? String(editingProduct.originalPrice)
         : ''
       : (initialDraft?.originalPrice ?? ''),
-  );
-  const [description, setDescription] = useState(
-    editingProduct
-      ? editingProduct.description
-      : (initialDraft?.description ?? ''),
   );
   const [sizes, setSizes] = useState<string[]>(
     editingProduct
@@ -193,20 +190,12 @@ export function SellerProductForm({
       ? Boolean(editingProduct.limitedStock)
       : Boolean(initialDraft?.limitedStock),
   );
-  const [sellerSponsoredFreeDelivery, setSellerSponsoredFreeDelivery] = useState(
-    editingProduct
-      ? Boolean(editingProduct.sellerSponsoredFreeDelivery)
-      : Boolean(initialDraft?.sellerSponsoredFreeDelivery),
-  );
+
   const [saving, setSaving] = useState(false);
   const [savingStage, setSavingStage] = useState<string>('');
   const [formError, setFormError] = useState<string | null>(null);
-  const [toast, setToast] = useState<{
-    message: string;
-    tone: 'info' | 'warning';
-  } | null>(null);
 
-  // Short product video state (1 video per product, 15–45s, 720p compressed)
+  // Short optional product video state (1 video per product, 15–45s, 720p compressed)
   const [videoUrl, setVideoUrl] = useState<string>(
     editingProduct ? (editingProduct.videoUrl ?? '') : (initialDraft?.videoUrl ?? ''),
   );
@@ -224,29 +213,23 @@ export function SellerProductForm({
   const [videoError, setVideoError] = useState<string | null>(null);
   const [videoNotice, setVideoNotice] = useState<string | null>(null);
 
-  const slotsRef = useRef<PhotoSlotState[]>(slots);
+  const slotsRef = useRef<SimplePhotoSlot[]>(slots);
   slotsRef.current = slots;
   const draftReadyRef = useRef<boolean>(false);
   const draftClearedRef = useRef<boolean>(false);
   const prevEditingIdRef = useRef<string | null>(editingProduct?.id ?? null);
 
+  const fileInputRefs = useRef<Array<HTMLInputElement | null>>([null, null, null]);
   const videoInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Auto-dismiss non-blocking toast messages
-  useEffect(() => {
-    if (!toast) return;
-    const timer = window.setTimeout(() => setToast(null), 5500);
-    return () => window.clearTimeout(timer);
-  }, [toast]);
-
-  // Clean up all local preview object URLs safely on unmount
+  // Clean up local object URLs safely on unmount
   useEffect(() => {
     return () => {
-      slotsRef.current.forEach(revokeSlotObjectUrls);
+      slotsRef.current.forEach(revokeSlotObjectUrl);
     };
   }, []);
 
-  // Restore binary photo drafts from IndexedDB when creating a new product
+  // Restore saved photo drafts from IndexedDB when creating a new product
   useEffect(() => {
     if (isEdit) {
       draftReadyRef.current = true;
@@ -263,32 +246,15 @@ export function SellerProductForm({
           for (const rec of records) {
             if (rec.slotIdx < 0 || rec.slotIdx > 2) continue;
             const current = next[rec.slotIdx];
-            if (current.rawFile || current.cleanedBlob || current.remoteUrl) {
-              continue;
-            }
-            const rawPreviewUrl = rec.rawFile
-              ? URL.createObjectURL(rec.rawFile)
-              : null;
-            const cleanedPreviewUrl = rec.cleanedBlob
-              ? URL.createObjectURL(rec.cleanedBlob)
-              : null;
-            if (!rawPreviewUrl && !cleanedPreviewUrl) continue;
+            if (current.rawFile || current.remoteUrl) continue;
+            if (!rec.rawFile) continue;
+            const rawPreviewUrl = URL.createObjectURL(rec.rawFile);
             restoredAny = true;
             next[rec.slotIdx] = {
               remoteUrl: null,
               rawFile: rec.rawFile,
               rawPreviewUrl,
-              cleanedBlob: rec.cleanedBlob,
-              cleanedPreviewUrl,
-              activeMode:
-                rec.activeMode === 'clean' && cleanedPreviewUrl
-                  ? 'clean'
-                  : 'original',
-              backdropLabel: rec.backdropLabel,
               dirty: true,
-              processing: false,
-              processingText: '',
-              processingProgress: 0,
               uploading: false,
               uploadProgress: 0,
               error: null,
@@ -307,7 +273,7 @@ export function SellerProductForm({
     };
   }, [isEdit]);
 
-  // Flush new-product draft text/toggle metadata to localStorage
+  // Persist new-product draft text/toggle metadata
   const flushDraftMetaRef = useRef<() => void>(() => {});
   flushDraftMetaRef.current = () => {
     if (isEdit || draftClearedRef.current) return;
@@ -322,7 +288,7 @@ export function SellerProductForm({
       customSizeNote,
       inStock,
       limitedStock,
-      sellerSponsoredFreeDelivery,
+      sellerSponsoredFreeDelivery: false,
       videoUrl,
       videoDurationSec,
       updatedAt: Date.now(),
@@ -333,7 +299,6 @@ export function SellerProductForm({
       sizes.join(',') !== 'M,L,XL' ||
       !inStock ||
       limitedStock ||
-      sellerSponsoredFreeDelivery ||
       categorySelection !== 'ছেলেদের পোশাক'
     ) {
       saveProductDraftMeta(meta);
@@ -358,12 +323,10 @@ export function SellerProductForm({
     customSizeNote,
     inStock,
     limitedStock,
-    sellerSponsoredFreeDelivery,
     videoUrl,
     videoDurationSec,
   ]);
 
-  // Save draft immediately if mobile browser backgrounds or hides the tab (e.g. switching to Gallery)
   useEffect(() => {
     if (isEdit) return;
     const onVisibility = () => {
@@ -388,28 +351,25 @@ export function SellerProductForm({
     prevEditingIdRef.current = nextId;
     draftClearedRef.current = false;
 
-    slotsRef.current.forEach(revokeSlotObjectUrls);
+    slotsRef.current.forEach(revokeSlotObjectUrl);
     if (editingProduct) {
       setSlots(createInitialSlots(editingProduct));
       setName(editingProduct.name ?? '');
       setCategorySelection(editingProduct.category ?? 'ছেলেদের পোশাক');
       setCustomCategory('');
+      setDescription(editingProduct.description ?? '');
       setPrice(String(editingProduct.price));
       setOriginalPrice(
         editingProduct.originalPrice && editingProduct.originalPrice > 0
           ? String(editingProduct.originalPrice)
           : '',
       );
-      setDescription(editingProduct.description ?? '');
       setSizes(
         editingProduct.sizes?.length ? editingProduct.sizes : ['M', 'L', 'XL'],
       );
       setCustomSizeNote(editingProduct.customSizeNote ?? '');
       setInStock(editingProduct.availability === 'Available');
       setLimitedStock(Boolean(editingProduct.limitedStock));
-      setSellerSponsoredFreeDelivery(
-        Boolean(editingProduct.sellerSponsoredFreeDelivery),
-      );
       setVideoUrl(editingProduct.videoUrl ?? '');
       setVideoDurationSec(editingProduct.videoDurationSec ?? 0);
       setDraftRestored(false);
@@ -419,16 +379,13 @@ export function SellerProductForm({
       setName(savedDraft?.name ?? '');
       setCategorySelection(savedDraft?.categorySelection ?? 'ছেলেদের পোশাক');
       setCustomCategory(savedDraft?.customCategory ?? '');
+      setDescription(savedDraft?.description ?? '');
       setPrice(savedDraft?.price ?? '');
       setOriginalPrice(savedDraft?.originalPrice ?? '');
-      setDescription(savedDraft?.description ?? '');
       setSizes(savedDraft?.sizes?.length ? savedDraft.sizes : ['M', 'L', 'XL']);
       setCustomSizeNote(savedDraft?.customSizeNote ?? '');
       setInStock(savedDraft?.inStock ?? true);
       setLimitedStock(Boolean(savedDraft?.limitedStock));
-      setSellerSponsoredFreeDelivery(
-        Boolean(savedDraft?.sellerSponsoredFreeDelivery),
-      );
       setVideoUrl(savedDraft?.videoUrl ?? '');
       setVideoDurationSec(savedDraft?.videoDurationSec ?? 0);
       setDraftRestored(hasMeaningfulDraftMeta(savedDraft));
@@ -441,24 +398,22 @@ export function SellerProductForm({
     setVideoNotice(null);
     setSavingStage('');
     setFormError(null);
-    setToast(null);
   }, [editingProduct]);
 
   const handleClearDraft = () => {
     draftClearedRef.current = true;
-    slotsRef.current.forEach(revokeSlotObjectUrls);
+    slotsRef.current.forEach(revokeSlotObjectUrl);
     setSlots(createInitialSlots(null));
     setName('');
     setCategorySelection('ছেলেদের পোশাক');
     setCustomCategory('');
+    setDescription('');
     setPrice('');
     setOriginalPrice('');
-    setDescription('');
     setSizes(['M', 'L', 'XL']);
     setCustomSizeNote('');
     setInStock(true);
     setLimitedStock(false);
-    setSellerSponsoredFreeDelivery(false);
     setVideoUrl('');
     setVideoDurationSec(0);
     setVideoSizeBytes(0);
@@ -488,11 +443,10 @@ export function SellerProductForm({
 
   const slotLabels = [
     isBn ? 'মূল ছবি' : 'Main Photo',
-    isBn ? 'ক্লোজ-আপ' : 'Fabric Detail',
+    isBn ? 'ক্লোজ-আপ' : 'Close-up',
     isBn ? 'সম্পূর্ণ ভিউ' : 'Full View',
   ];
 
-  // Store picked photo locally (deferred WebP compression & upload happens on Save & Publish)
   const handlePhotoPicked = (slotIdx: number, file: File | undefined) => {
     if (!file) return;
     if (!file.type.startsWith('image/')) {
@@ -530,25 +484,19 @@ export function SellerProductForm({
     setSlots((prev) =>
       prev.map((s, i) => {
         if (i !== slotIdx) return s;
-        revokeSlotObjectUrls(s);
+        revokeSlotObjectUrl(s);
         return {
           remoteUrl: s.remoteUrl,
           rawFile: file,
           rawPreviewUrl: nextRawPreviewUrl,
-          cleanedBlob: null,
-          cleanedPreviewUrl: null,
-          activeMode: 'original',
-          backdropLabel: null,
           dirty: true,
-          processing: false,
-          processingText: '',
-          processingProgress: 0,
           uploading: false,
           uploadProgress: 0,
           error: null,
         };
       }),
     );
+
     if (!isEdit && !draftClearedRef.current) {
       void saveDraftPhotoSlot({
         slotIdx,
@@ -561,232 +509,16 @@ export function SellerProductForm({
     }
   };
 
-  // Multi-file selection or drag-and-drop fills empty photo slots up to max 3
-  const handleMultiplePhotosPicked = (fileList: FileList) => {
-    const incoming = Array.from(fileList).filter((f) =>
-      f.type.startsWith('image/'),
-    );
-    if (incoming.length === 0) return;
-
-    const availableIndices: number[] = [];
-    slotsRef.current.forEach((s, i) => {
-      if (!getSlotDisplayUrl(s)) availableIndices.push(i);
-    });
-    const targetIndices =
-      availableIndices.length > 0 ? availableIndices : [0, 1, 2];
-
-    incoming.slice(0, targetIndices.length).forEach((file, offset) => {
-      handlePhotoPicked(targetIndices[offset], file);
-    });
-  };
-
-  // Switch instantaneously back to untouched raw photo without re-uploading
-  const handleSelectOriginal = (slotIdx: number) => {
-    const target = slotsRef.current[slotIdx];
-    setSlots((prev) =>
-      prev.map((s, i) => {
-        if (i !== slotIdx || s.processing || s.uploading) return s;
-        return {
-          ...s,
-          activeMode: 'original',
-          dirty: s.rawFile ? true : false,
-          error: null,
-        };
-      }),
-    );
-    if (!isEdit && target && !target.processing && !target.uploading) {
-      void saveDraftPhotoSlot({
-        slotIdx,
-        rawFile: target.rawFile,
-        cleanedBlob: target.cleanedBlob,
-        activeMode: 'original',
-        backdropLabel: target.backdropLabel,
-        updatedAt: Date.now(),
-      });
-    }
-  };
-
-  // One-tap Studio Clean (on-device alpha mask + adaptive backdrop + gentle shop-light balance)
-  const handleSelectStudioClean = async (slotIdx: number) => {
-    const slot = slotsRef.current[slotIdx];
-    if (!slot || slot.processing || slot.uploading) return;
-
-    // Instant switch if Studio Clean result is already cached in memory
-    if (slot.cleanedBlob && slot.cleanedPreviewUrl) {
-      setSlots((prev) =>
-        prev.map((s, i) =>
-          i === slotIdx
-            ? {
-                ...s,
-                activeMode: 'clean',
-                dirty: true,
-                error: null,
-              }
-            : s,
-        ),
-      );
-      if (!isEdit && !draftClearedRef.current) {
-        void saveDraftPhotoSlot({
-          slotIdx,
-          rawFile: slot.rawFile,
-          cleanedBlob: slot.cleanedBlob,
-          activeMode: 'clean',
-          backdropLabel: slot.backdropLabel,
-          updatedAt: Date.now(),
-        });
-      }
-      return;
-    }
-
-    setSlots((prev) =>
-      prev.map((s, i) =>
-        i === slotIdx
-          ? {
-              ...s,
-              processing: true,
-              processingText: isBn
-                ? 'ফ্রি AI মডেল প্রস্তুত হচ্ছে...'
-                : 'Preparing free AI model...',
-              processingProgress: 8,
-              error: null,
-            }
-          : s,
-      ),
-    );
-
-    try {
-      let sourceFile = slot.rawFile;
-      if (!sourceFile) {
-        if (!slot.remoteUrl) {
-          throw new Error(
-            isBn ? 'আগে একটি ছবি নির্বাচন করুন।' : 'Select a photo first.',
-          );
-        }
-        const response = await fetch(slot.remoteUrl, {mode: 'cors'});
-        if (!response.ok) {
-          throw new Error('fetch_failed');
-        }
-        const blob = await response.blob();
-        sourceFile = new File([blob], `product-${slotIdx + 1}.jpg`, {
-          type: blob.type || 'image/jpeg',
-        });
-      }
-
-      const rawPreviewForExisting =
-        slot.rawPreviewUrl ||
-        (slot.rawFile ? null : URL.createObjectURL(sourceFile));
-
-      const result = await runStudioCleanPipeline(
-        sourceFile,
-        (stageBn, stageEn, percent) => {
-          setSlots((prev) =>
-            prev.map((s, i) =>
-              i === slotIdx
-                ? {
-                    ...s,
-                    processingText: isBn ? stageBn : stageEn,
-                    processingProgress: percent,
-                  }
-                : s,
-            ),
-          );
-        },
-      );
-
-      const nextCleanedPreviewUrl = URL.createObjectURL(result.blob);
-      const nextBackdropLabel = isBn
-        ? result.backdrop.labelBn
-        : result.backdrop.labelEn;
-      setSlots((prev) =>
-        prev.map((s, i) => {
-          if (i !== slotIdx) return s;
-          if (s.cleanedPreviewUrl) URL.revokeObjectURL(s.cleanedPreviewUrl);
-          return {
-            ...s,
-            rawFile: sourceFile,
-            rawPreviewUrl: s.rawPreviewUrl || rawPreviewForExisting,
-            cleanedBlob: result.blob,
-            cleanedPreviewUrl: nextCleanedPreviewUrl,
-            activeMode: 'clean',
-            backdropLabel: nextBackdropLabel,
-            dirty: true,
-            processing: false,
-            processingText: '',
-            processingProgress: 100,
-            error: null,
-          };
-        }),
-      );
-      if (!isEdit && !draftClearedRef.current) {
-        void saveDraftPhotoSlot({
-          slotIdx,
-          rawFile: sourceFile,
-          cleanedBlob: result.blob,
-          activeMode: 'clean',
-          backdropLabel: nextBackdropLabel,
-          updatedAt: Date.now(),
-        });
-      }
-
-      if (result.usedFallbackLightOnly) {
-        setToast({
-          tone: 'warning',
-          message: isBn
-            ? result.warningBn ||
-              'এই ফোনে ব্যাকগ্রাউন্ড রিমুভ হয়নি; আসল ছবি নিরাপদ রেখে শুধু হালকা লাইট ঠিক করা হয়েছে।'
-            : result.warningEn ||
-              'Background removal unavailable; kept original with gentle light fix.',
-        });
-      } else {
-        setToast({
-          tone: 'info',
-          message: isBn
-            ? `স্টুডিও ক্লিন সম্পন্ন (${result.backdrop.labelBn} ব্যাকগ্রাউন্ড ও হালকা লাইট)।`
-            : `Studio Clean ready (${result.backdrop.labelEn} backdrop & light balance).`,
-        });
-      }
-    } catch {
-      setSlots((prev) =>
-        prev.map((s, i) =>
-          i === slotIdx
-            ? {
-                ...s,
-                processing: false,
-                processingText: '',
-                processingProgress: 0,
-                error: isBn
-                  ? 'ছবিটি প্রসেস করা যায়নি; "বদলান" দিয়ে নতুন ছবি দিন।'
-                  : 'Could not clean this photo; try replacing it.',
-              }
-            : s,
-        ),
-      );
-      setToast({
-        tone: 'warning',
-        message: isBn
-          ? 'আসল ছবি নিরাপদ আছে। পুরোনো ছবি ক্লিন না হলে "বদলান" দিয়ে নতুন ছবি দিন।'
-          : 'Original photo is safe. Tap Replace to pick a fresh copy.',
-      });
-    }
-  };
-
   const handleRemovePhoto = (slotIdx: number) => {
     setSlots((prev) =>
       prev.map((s, i) => {
         if (i !== slotIdx) return s;
-        revokeSlotObjectUrls(s);
+        revokeSlotObjectUrl(s);
         return {
           remoteUrl: null,
           rawFile: null,
           rawPreviewUrl: null,
-          cleanedBlob: null,
-          cleanedPreviewUrl: null,
-          activeMode: 'original',
-          backdropLabel: null,
           dirty: false,
-          processing: false,
-          processingText: '',
-          processingProgress: 0,
           uploading: false,
           uploadProgress: 0,
           error: null,
@@ -892,14 +624,12 @@ export function SellerProductForm({
       ? getDiscountPercent(numericPrice, numericRegularPrice)
       : 0;
 
-  // Commission preview always uses Selling Price (never Regular Price); backend remains authoritative
   const commissionPercent = Math.round(commissionRate * 100);
   const calculatedCommission = Math.round(
     (numericPrice * 100 * Math.round(commissionRate * 10000)) / 1000000,
   );
   const netPayout = Math.max(0, numericPrice - calculatedCommission);
 
-  const anyProcessing = slots.some((s) => s.processing);
   const anyUploading = slots.some((s) => s.uploading);
   const videoWorking = videoBusy !== 'idle';
   const activePhotoCount = slots.filter((s) => Boolean(getSlotDisplayUrl(s))).length;
@@ -907,7 +637,6 @@ export function SellerProductForm({
     getSlotDisplayUrl(slots[0]) ||
     slots.map((s) => getSlotDisplayUrl(s)).find(Boolean) ||
     null;
-
   const hasCustomYardageSelected = sizes.includes('Custom / Yardage');
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -915,14 +644,6 @@ export function SellerProductForm({
     if (saving) return;
     setFormError(null);
 
-    if (anyProcessing) {
-      setFormError(
-        isBn
-          ? 'স্টুডিও ক্লিন প্রসেস শেষ হওয়া পর্যন্ত একটু অপেক্ষা করুন।'
-          : 'Please wait for Studio Clean to finish.',
-      );
-      return;
-    }
     if (videoWorking) {
       setFormError(
         isBn
@@ -970,7 +691,6 @@ export function SellerProductForm({
 
     setSaving(true);
     try {
-      // Compress (maxWidth 1200px, WebP @ 0.82) & upload only new/modified photo slots on Save & Publish
       const finalImageUrls: string[] = [];
       for (let idx = 0; idx < slotsRef.current.length; idx += 1) {
         const slot = slotsRef.current[idx];
@@ -982,20 +702,15 @@ export function SellerProductForm({
           continue;
         }
 
-        const chosenBlob: File | Blob | null =
-          slot.activeMode === 'clean' && slot.cleanedBlob
-            ? slot.cleanedBlob
-            : slot.rawFile;
-
-        if (!chosenBlob) {
+        if (!slot.rawFile) {
           if (slot.remoteUrl) finalImageUrls.push(slot.remoteUrl);
           continue;
         }
 
         setSavingStage(
           isBn
-            ? `ছবি ${idx + 1} কম্প্রেস ও আপলোড হচ্ছে...`
-            : `Compressing & uploading photo ${idx + 1}...`,
+            ? `ছবি ${idx + 1} আপলোড হচ্ছে...`
+            : `Uploading photo ${idx + 1}...`,
         );
         setSlots((prev) =>
           prev.map((s, i) =>
@@ -1007,7 +722,7 @@ export function SellerProductForm({
 
         try {
           const uploadedUrl = await uploadProductImageToCloudinary(
-            chosenBlob,
+            slot.rawFile,
             (pct) => {
               setSlots((prev) =>
                 prev.map((s, i) =>
@@ -1015,7 +730,7 @@ export function SellerProductForm({
                 ),
               );
             },
-            slot.rawFile?.name || `product-${idx + 1}`,
+            slot.rawFile.name || `product-${idx + 1}`,
           );
           finalImageUrls.push(uploadedUrl);
           setSlots((prev) =>
@@ -1084,7 +799,9 @@ export function SellerProductForm({
           : '',
         inStock,
         limitedStock,
-        sellerSponsoredFreeDelivery,
+        sellerSponsoredFreeDelivery: isEdit
+          ? Boolean(editingProduct?.sellerSponsoredFreeDelivery)
+          : false,
         nameBn: translated.nameBn,
         nameEn: translated.nameEn,
         descriptionBn: translated.descriptionBn,
@@ -1116,12 +833,12 @@ export function SellerProductForm({
 
   return (
     <form onSubmit={handleSubmit} className="pb-28 space-y-4" noValidate>
-      {/* Compact Page Heading Row (Back button lives in top Enterprise App Bar) */}
+      {/* Page Title */}
       <div className="flex items-center justify-between gap-3">
-        <h1 className="text-base font-bold text-[#0F172A] truncate">
+        <h1 className="text-xl font-bold tracking-tight text-[#171717] truncate">
           {isEdit
             ? isBn
-              ? 'পণ্য সম্পাদনা'
+              ? 'পণ্য সম্পাদনা করুন'
               : 'Edit Product'
             : isBn
               ? 'নতুন পণ্য যোগ করুন'
@@ -1130,7 +847,7 @@ export function SellerProductForm({
         {!isEdit && draftRestored && (
           <div
             role="status"
-            className="flex items-center gap-2 rounded-lg bg-white border border-[#E2E8F0] px-2.5 py-1 text-[11px] text-[#475569] shrink-0"
+            className="flex items-center gap-2 rounded-lg bg-white border border-[#E5E7EB] px-2.5 py-1 text-[11px] text-[#52525B] shrink-0"
           >
             <span className="font-medium whitespace-nowrap">
               {isBn ? 'খসড়া পুনরুদ্ধার' : 'Draft restored'}
@@ -1155,24 +872,120 @@ export function SellerProductForm({
         </div>
       )}
 
-      {/* Responsive Split: Compact High-Density Form + Live Storefront Preview */}
+      {/* Responsive Split: Clean Ordered Form + Live Storefront Preview */}
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-4 items-start">
         <div className="space-y-4">
-          {/* 1. Dedicated Smart Photo Studio (max 3 photos) */}
-          <SmartPhotoStudio
-            lang={lang}
-            slots={slots}
-            slotLabels={slotLabels}
-            activePhotoCount={activePhotoCount}
-            onPickFile={handlePhotoPicked}
-            onPickMultiple={handleMultiplePhotosPicked}
-            onSelectOriginal={handleSelectOriginal}
-            onSelectStudio={(idx) => void handleSelectStudioClean(idx)}
-            onRemovePhoto={handleRemovePhoto}
-          />
+          {/* 1. Simple 3-Photo Upload Slots (NO editing UI) */}
+          <section className="bg-white border border-[#E5E7EB] rounded-xl p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-[#171717]">
+                {isBn ? 'পণ্যের ছবি (৩টি)' : 'Product Photos (3)'}
+              </h2>
+              <span className="text-xs font-mono font-semibold text-[#64748B] tabular-nums">
+                {activePhotoCount}/3
+              </span>
+            </div>
 
-          {/* 1B. Compact Optional Product Video Strip */}
-          <section className="bg-white border border-[#E2E8F0] rounded-xl p-3.5 space-y-2.5">
+            <div className="grid grid-cols-3 gap-2.5">
+              {slots.map((slot, idx) => {
+                const displayUrl = getSlotDisplayUrl(slot);
+                return (
+                  <div key={idx} className="space-y-1.5 min-w-0">
+                    <div className="relative aspect-[4/5] w-full rounded-lg overflow-hidden border border-dashed border-[#CBD5E1] bg-[#F8FAFC]">
+                      {displayUrl ? (
+                        <>
+                          <img
+                            src={displayUrl}
+                            alt={slotLabels[idx]}
+                            referrerPolicy="no-referrer"
+                            className={`w-full h-full object-cover object-top transition-opacity ${
+                              slot.uploading ? 'opacity-40' : 'opacity-100'
+                            }`}
+                          />
+                          {slot.uploading && (
+                            <div className="absolute inset-0 bg-[#0F172A]/65 flex flex-col items-center justify-center gap-1 text-white">
+                              <Loader2 className="w-5 h-5 animate-spin text-[#34D399]" />
+                              <span className="text-[11px] font-mono tabular-nums">
+                                {slot.uploadProgress}%
+                              </span>
+                            </div>
+                          )}
+                          {!slot.uploading && (
+                            <div className="absolute inset-x-1 bottom-1 flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => fileInputRefs.current[idx]?.click()}
+                                aria-label={
+                                  isBn
+                                    ? `${slotLabels[idx]} বদলান`
+                                    : `Replace ${slotLabels[idx]}`
+                                }
+                                className="flex-1 min-h-[28px] rounded bg-white/95 hover:bg-white text-[#111111] shadow-sm flex items-center justify-center cursor-pointer"
+                              >
+                                <RefreshCw className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleRemovePhoto(idx)}
+                                aria-label={
+                                  isBn
+                                    ? `${slotLabels[idx]} মুছুন`
+                                    : `Remove ${slotLabels[idx]}`
+                                }
+                                className="flex-1 min-h-[28px] rounded bg-white/95 hover:bg-red-50 text-[#DC2626] shadow-sm flex items-center justify-center cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          )}
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => fileInputRefs.current[idx]?.click()}
+                          className="w-full h-full flex flex-col items-center justify-center gap-1.5 px-2 text-center hover:bg-[#F1F5F9] transition-colors cursor-pointer"
+                        >
+                          <Camera className="w-5 h-5 text-[#64748B]" strokeWidth={1.7} />
+                          <span className="text-[11px] font-semibold text-[#334155] leading-tight">
+                            {slotLabels[idx]}
+                          </span>
+                          <span className="text-[10px] text-[#94A3B8]">
+                            {isBn ? 'আপলোড' : 'Upload'}
+                          </span>
+                        </button>
+                      )}
+                    </div>
+
+                    {slot.error && (
+                      <p
+                        role="alert"
+                        className="text-[10px] font-medium text-[#DC2626] leading-snug"
+                      >
+                        {slot.error}
+                      </p>
+                    )}
+
+                    <input
+                      ref={(el) => {
+                        fileInputRefs.current[idx] = el;
+                      }}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        handlePhotoPicked(idx, file);
+                      }}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* 1B. Optional Product Video (right below the 3 photo upload slots) */}
+          <section className="bg-white border border-[#E5E7EB] rounded-xl p-3.5 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 min-w-0">
                 <Video className="w-4 h-4 text-[#0F172A] shrink-0" />
@@ -1295,7 +1108,7 @@ export function SellerProductForm({
               <button
                 type="button"
                 onClick={() => videoInputRef.current?.click()}
-                className="w-full min-h-[42px] px-3 rounded-lg border border-dashed border-[#CBD5E1] bg-[#F8FAFC] hover:border-[#059669] text-[#0F172A] text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+                className="w-full min-h-[42px] px-3 rounded-lg border border-dashed border-[#CBD5E1] bg-[#F8FAFC] hover:border-[#059669] text-[#0F172A] text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
                 <Video className="w-3.5 h-3.5 text-[#059669] shrink-0" />
                 <span>
@@ -1319,58 +1132,52 @@ export function SellerProductForm({
             />
           </section>
 
-          {/* 2. Basic Product Information (2-col on tablet/desktop) */}
-          <section className="bg-white border border-[#E2E8F0] rounded-xl p-4 space-y-3">
-            <h2 className="text-xs font-bold text-[#0F172A]">
-              {isBn ? 'মূল তথ্য' : 'Basic Information'}
-            </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <label
-                  htmlFor="seller-item-name"
-                  className="block text-xs font-semibold text-[#475569]"
-                >
-                  {isBn ? 'পণ্যের নাম *' : 'Item Name *'}
-                </label>
-                <input
-                  id="seller-item-name"
-                  type="text"
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder={
-                    isBn
-                      ? 'যেমন: প্রিমিয়াম কটন হুডি'
-                      : 'e.g. Premium Cotton Hoodie'
-                  }
-                  className="w-full min-h-[42px] px-3 text-sm bg-white border border-[#CBD5E1] rounded-lg focus:border-[#059669] focus:ring-2 focus:ring-[#059669]/15 focus:outline-none text-[#0F172A]"
-                />
-              </div>
+          {/* 2. Product Name */}
+          <section className="bg-white border border-[#E5E7EB] rounded-xl p-4 space-y-1.5">
+            <label
+              htmlFor="seller-item-name"
+              className="block text-xs font-bold uppercase tracking-wider text-[#171717]"
+            >
+              {isBn ? 'পণ্যের নাম *' : 'Product Name *'}
+            </label>
+            <input
+              id="seller-item-name"
+              type="text"
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder={
+                isBn
+                  ? 'যেমন: প্রিমিয়াম কটন হুডি'
+                  : 'e.g. Premium Cotton Hoodie'
+              }
+              className="w-full min-h-[44px] px-3.5 text-sm bg-white border border-[#D4D4D8] rounded-lg focus:border-[#171717] focus:ring-2 focus:ring-[#171717]/10 focus:outline-none text-[#171717]"
+            />
+          </section>
 
-              <div className="space-y-1">
-                <label
-                  htmlFor="seller-item-category"
-                  className="block text-xs font-semibold text-[#475569]"
-                >
-                  {isBn ? 'ক্যাটাগরি *' : 'Category *'}
-                </label>
-                <select
-                  id="seller-item-category"
-                  value={categorySelection}
-                  onChange={(e) => setCategorySelection(e.target.value)}
-                  className="w-full min-h-[42px] px-3 text-sm bg-white border border-[#CBD5E1] rounded-lg focus:border-[#059669] focus:outline-none text-[#0F172A]"
-                >
-                  {availableCategories.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {isBn ? cat : localizeCategory(cat, 'en')}
-                    </option>
-                  ))}
-                  <option value="__custom__">
-                    {isBn ? '+ নতুন ক্যাটাগরি' : '+ Custom Category'}
-                  </option>
-                </select>
-              </div>
-            </div>
+          {/* 3. Category */}
+          <section className="bg-white border border-[#E5E7EB] rounded-xl p-4 space-y-2">
+            <label
+              htmlFor="seller-item-category"
+              className="block text-xs font-bold uppercase tracking-wider text-[#171717]"
+            >
+              {isBn ? 'ক্যাটাগরি *' : 'Category *'}
+            </label>
+            <select
+              id="seller-item-category"
+              value={categorySelection}
+              onChange={(e) => setCategorySelection(e.target.value)}
+              className="w-full min-h-[44px] px-3.5 text-sm bg-white border border-[#D4D4D8] rounded-lg focus:border-[#171717] focus:outline-none text-[#171717]"
+            >
+              {availableCategories.map((cat) => (
+                <option key={cat} value={cat}>
+                  {isBn ? cat : localizeCategory(cat, 'en')}
+                </option>
+              ))}
+              <option value="__custom__">
+                {isBn ? '+ নতুন ক্যাটাগরি' : '+ Custom Category'}
+              </option>
+            </select>
 
             {categorySelection === '__custom__' && (
               <input
@@ -1380,15 +1187,37 @@ export function SellerProductForm({
                 placeholder={
                   isBn ? 'নতুন ক্যাটাগরির নাম লিখুন' : 'Enter category name'
                 }
-                className="w-full min-h-[42px] px-3 text-sm bg-white border border-[#059669] rounded-lg focus:outline-none text-[#0F172A]"
+                className="w-full min-h-[44px] px-3.5 text-sm bg-white border border-[#171717] rounded-lg focus:outline-none text-[#171717]"
               />
             )}
           </section>
 
-          {/* 3. Pricing & Commission Snapshot */}
-          <section className="bg-white border border-[#E2E8F0] rounded-xl p-4 space-y-3">
+          {/* 4. Product Description */}
+          <section className="bg-white border border-[#E5E7EB] rounded-xl p-4 space-y-1.5">
+            <label
+              htmlFor="seller-item-desc"
+              className="block text-xs font-bold uppercase tracking-wider text-[#171717]"
+            >
+              {isBn ? 'পণ্যের বিবরণ' : 'Product Description'}
+            </label>
+            <textarea
+              id="seller-item-desc"
+              rows={4}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder={
+                isBn
+                  ? 'কাপড়ের মান, রঙ, ফিটিং ও অন্যান্য তথ্য লিখুন...'
+                  : 'Describe fabric quality, material, color, and care details...'
+              }
+              className="w-full p-3.5 text-sm bg-white border border-[#D4D4D8] rounded-lg focus:border-[#171717] focus:outline-none resize-y text-[#171717]"
+            />
+          </section>
+
+          {/* 5. Pricing */}
+          <section className="bg-white border border-[#E5E7EB] rounded-xl p-4 space-y-3">
             <div className="flex items-center gap-1.5">
-              <h2 className="text-xs font-bold text-[#0F172A]">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-[#171717]">
                 {isBn ? 'মূল্য নির্ধারণ' : 'Pricing'}
               </h2>
               <InfoPopover
@@ -1418,7 +1247,7 @@ export function SellerProductForm({
                   value={price}
                   onChange={(e) => setPrice(e.target.value)}
                   placeholder="800"
-                  className="w-full min-h-[42px] px-3 text-sm font-mono font-bold bg-white border border-[#CBD5E1] rounded-lg focus:border-[#059669] focus:ring-2 focus:ring-[#059669]/15 focus:outline-none tabular-nums text-[#0F172A]"
+                  className="w-full min-h-[44px] px-3.5 text-sm font-mono font-bold bg-white border border-[#CBD5E1] rounded-lg focus:border-[#059669] focus:ring-2 focus:ring-[#059669]/15 focus:outline-none tabular-nums text-[#0F172A]"
                 />
               </div>
 
@@ -1439,7 +1268,7 @@ export function SellerProductForm({
                   value={originalPrice}
                   onChange={(e) => setOriginalPrice(e.target.value)}
                   placeholder="1000"
-                  className={`w-full min-h-[42px] px-3 text-sm font-mono bg-white border rounded-lg focus:outline-none tabular-nums text-[#0F172A] ${
+                  className={`w-full min-h-[44px] px-3.5 text-sm font-mono bg-white border rounded-lg focus:outline-none tabular-nums text-[#0F172A] ${
                     regularInvalid
                       ? 'border-[#DC2626]'
                       : 'border-[#CBD5E1] focus:border-[#059669]'
@@ -1485,8 +1314,62 @@ export function SellerProductForm({
             </div>
           </section>
 
-          {/* D, E, F. Stock, Limited Stock & Free Delivery Switches */}
-          <section className="bg-white border border-[#E5E7EB] rounded-2xl divide-y divide-[#F3F4F6] overflow-hidden">
+          {/* 6. Sizes */}
+          <section className="bg-white border border-[#E5E7EB] rounded-xl p-4 space-y-2.5">
+            <p className="text-xs font-bold uppercase tracking-wider text-[#171717]">
+              {isBn
+                ? 'সাইজ বেছে নিন (একাধিক হতে পারে)'
+                : 'Available Sizes (multi-select)'}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {SIZE_OPTIONS.map((opt) => {
+                const active = sizes.includes(opt);
+                return (
+                  <button
+                    key={opt}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => toggleSize(opt)}
+                    className={`min-h-[42px] px-3.5 rounded-xl text-xs font-semibold border transition-colors whitespace-nowrap cursor-pointer ${
+                      active
+                        ? 'bg-[#1C1E21] text-white border-[#1C1E21]'
+                        : 'bg-white text-[#1C1E21] border-[#D1D5DB] hover:border-[#1C1E21]'
+                    }`}
+                  >
+                    {opt}
+                  </button>
+                );
+              })}
+            </div>
+
+            {hasCustomYardageSelected && (
+              <div className="pt-1.5 space-y-1">
+                <label
+                  htmlFor="seller-custom-size-note"
+                  className="block text-[11px] font-semibold text-[#6B7280]"
+                >
+                  {isBn
+                    ? 'কাস্টম মাপ / গজের হিসাব লিখুন'
+                    : 'Custom size / yardage measurement note'}
+                </label>
+                <input
+                  id="seller-custom-size-note"
+                  type="text"
+                  value={customSizeNote}
+                  onChange={(e) => setCustomSizeNote(e.target.value)}
+                  placeholder={
+                    isBn
+                      ? 'যেমন: ২.৫ গজ / ৩.৫ গজ / ব্লাউজ পিসসহ'
+                      : 'e.g. 2.5 yards, 3.5 yards, or custom chest measurement'
+                  }
+                  className="w-full min-h-[44px] px-3.5 text-sm bg-white border border-[#D1D5DB] rounded-xl focus:border-[#059669] focus:outline-none"
+                />
+              </div>
+            )}
+          </section>
+
+          {/* 7. In Stock & Limited Stock Switches */}
+          <section className="bg-white border border-[#E5E7EB] rounded-xl divide-y divide-[#F3F4F6] overflow-hidden">
             {/* In Stock */}
             <div className="p-4 flex items-center justify-between gap-4">
               <div className="space-y-0.5 min-w-0">
@@ -1510,7 +1393,7 @@ export function SellerProductForm({
                 aria-checked={inStock}
                 aria-label="In Stock"
                 onClick={() => setInStock((v) => !v)}
-                className={`relative w-12 h-7 rounded-full transition-colors shrink-0 ${
+                className={`relative w-12 h-7 rounded-full transition-colors shrink-0 cursor-pointer ${
                   inStock ? 'bg-[#059669]' : 'bg-[#D1D5DB]'
                 }`}
               >
@@ -1527,9 +1410,7 @@ export function SellerProductForm({
               <div className="space-y-0.5 min-w-0">
                 <p className="text-sm font-bold text-[#1C1E21] flex items-center gap-1.5">
                   <Tag className="w-4 h-4 text-[#B45309] shrink-0" />
-                  <span>
-                    {isBn ? 'লিমিটেড স্টক ট্যাগ' : 'Limited Stock'}
-                  </span>
+                  <span>{isBn ? 'লিমিটেড স্টক ট্যাগ' : 'Limited Stock'}</span>
                 </p>
                 <p className="text-xs text-[#6B7280]">
                   {isBn
@@ -1543,7 +1424,7 @@ export function SellerProductForm({
                 aria-checked={limitedStock}
                 aria-label="Limited Stock"
                 onClick={() => setLimitedStock((v) => !v)}
-                className={`relative w-12 h-7 rounded-full transition-colors shrink-0 ${
+                className={`relative w-12 h-7 rounded-full transition-colors shrink-0 cursor-pointer ${
                   limitedStock ? 'bg-[#B45309]' : 'bg-[#D1D5DB]'
                 }`}
               >
@@ -1554,140 +1435,22 @@ export function SellerProductForm({
                 />
               </button>
             </div>
-
-            {/* Seller-Sponsored Free Delivery */}
-            <div className="p-4 flex items-center justify-between gap-4">
-              <div className="space-y-0.5 min-w-0">
-                <p className="text-sm font-bold text-[#1C1E21] flex items-center gap-1.5">
-                  <Truck className="w-4 h-4 text-[#1C1E21] shrink-0" />
-                  <span>
-                    {isBn
-                      ? 'সেলার-স্পনসরড ফ্রি ডেলিভারি'
-                      : 'Seller-Sponsored Free Delivery'}
-                  </span>
-                </p>
-                <p className="text-xs text-[#6B7280]">
-                  {sellerSponsoredFreeDelivery
-                    ? isBn
-                      ? 'চালু: ডেলিভারি খরচ আপনার অ্যাকাউন্টে আলাদা হিসাব হবে'
-                      : 'ON: Delivery discount tracked separately on your ledger'
-                    : isBn
-                      ? 'বন্ধ: কাস্টমার স্বাভাবিক ডেলিভারি চার্জ দেবেন'
-                      : 'OFF: Standard platform delivery fee applies'}
-                </p>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={sellerSponsoredFreeDelivery}
-                aria-label="Seller-Sponsored Free Delivery"
-                onClick={() => setSellerSponsoredFreeDelivery((v) => !v)}
-                className={`relative w-12 h-7 rounded-full transition-colors shrink-0 ${
-                  sellerSponsoredFreeDelivery ? 'bg-[#059669]' : 'bg-[#D1D5DB]'
-                }`}
-              >
-                <span
-                  className={`block w-5 h-5 rounded-full bg-white shadow transform transition-transform ${
-                    sellerSponsoredFreeDelivery
-                      ? 'translate-x-6'
-                      : 'translate-x-1'
-                  }`}
-                />
-              </button>
-            </div>
-          </section>
-
-          {/* G. Sizes & Product Description */}
-          <section className="bg-white border border-[#E5E7EB] rounded-2xl p-4 space-y-4">
-            <div className="space-y-2">
-              <p className="text-xs font-bold text-[#1C1E21]">
-                {isBn
-                  ? 'সাইজ বেছে নিন (একাধিক হতে পারে)'
-                  : 'Available Sizes (multi-select)'}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {SIZE_OPTIONS.map((opt) => {
-                  const active = sizes.includes(opt);
-                  return (
-                    <button
-                      key={opt}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => toggleSize(opt)}
-                      className={`min-h-[42px] px-3.5 rounded-xl text-xs font-semibold border transition-colors whitespace-nowrap ${
-                        active
-                          ? 'bg-[#1C1E21] text-white border-[#1C1E21]'
-                          : 'bg-white text-[#1C1E21] border-[#D1D5DB] hover:border-[#1C1E21]'
-                      }`}
-                    >
-                      {opt}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {hasCustomYardageSelected && (
-                <div className="pt-1.5 space-y-1">
-                  <label
-                    htmlFor="seller-custom-size-note"
-                    className="block text-[11px] font-semibold text-[#6B7280]"
-                  >
-                    {isBn
-                      ? 'কাস্টম মাপ / গজের হিসাব লিখুন'
-                      : 'Custom size / yardage measurement note'}
-                  </label>
-                  <input
-                    id="seller-custom-size-note"
-                    type="text"
-                    value={customSizeNote}
-                    onChange={(e) => setCustomSizeNote(e.target.value)}
-                    placeholder={
-                      isBn
-                        ? 'যেমন: ২.৫ গজ / ৩.৫ গজ / ব্লাউজ পিসসহ'
-                        : 'e.g. 2.5 yards, 3.5 yards, or custom chest measurement'
-                    }
-                    className="w-full min-h-[44px] px-3.5 text-sm bg-white border border-[#D1D5DB] rounded-xl focus:border-[#059669] focus:outline-none"
-                  />
-                </div>
-              )}
-            </div>
-
-            <div className="space-y-1.5 pt-2 border-t border-[#F3F4F6]">
-              <label
-                htmlFor="seller-item-desc"
-                className="block text-xs font-bold text-[#1C1E21]"
-              >
-                {isBn ? 'পণ্যের বিবরণ' : 'Product Description'}
-              </label>
-              <textarea
-                id="seller-item-desc"
-                rows={4}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder={
-                  isBn
-                    ? 'কাপড়ের মান, রঙ, ফিটিং ও অন্যান্য তথ্য লিখুন...'
-                    : 'Describe fabric quality, material, color, and care details...'
-                }
-                className="w-full p-3.5 text-sm bg-white border border-[#D1D5DB] rounded-xl focus:border-[#059669] focus:outline-none resize-y"
-              />
-            </div>
           </section>
         </div>
 
-        {/* H. Real-Time Product Live Preview (mirrors storefront card) */}
+        {/* 8. Live Storefront Preview (Bottom on mobile, sticky right column on desktop) */}
         <aside className="lg:sticky lg:top-20 space-y-2.5">
           <p className="text-xs font-bold text-[#6B7280] uppercase tracking-wider px-1">
             {isBn ? 'কাস্টমার লাইভ প্রিভিউ' : 'Live Storefront Preview'}
           </p>
           <div className="bg-white border border-[#E5E7EB] rounded-2xl p-3.5 space-y-3">
-            <div className="relative aspect-square w-full bg-[#F3F4F6] overflow-hidden rounded-lg">
+            <div className="relative aspect-[4/5] w-full bg-[#F3F4F6] overflow-hidden rounded-lg">
               {previewImage ? (
                 <img
                   src={previewImage}
                   alt={name || 'Preview'}
                   referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover"
+                  className="w-full h-full object-cover object-top"
                 />
               ) : (
                 <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-[#9CA3AF]">
@@ -1727,25 +1490,9 @@ export function SellerProductForm({
                   (isBn ? 'আপনার পণ্যের নাম এখানে দেখাবে' : 'Your item title')}
               </p>
 
-              {(limitedStock || sellerSponsoredFreeDelivery) && (
-                <p className="text-[11px] font-semibold flex flex-wrap items-center gap-x-2 gap-y-0.5 pt-0.5">
-                  {limitedStock && inStock && (
-                    <span className="text-[#B45309]">
-                      {isBn ? 'লিমিটেড স্টক' : 'Limited Stock'}
-                    </span>
-                  )}
-                  {limitedStock && inStock && sellerSponsoredFreeDelivery && (
-                    <span className="text-[#D1D5DB]" aria-hidden="true">
-                      ·
-                    </span>
-                  )}
-                  {sellerSponsoredFreeDelivery && (
-                    <span className="text-[#059669]">
-                      {isBn
-                        ? 'ফ্রি ডেলিভারি (সেলার স্পনসরড)'
-                        : 'Free Delivery (Seller Sponsored)'}
-                    </span>
-                  )}
+              {limitedStock && inStock && (
+                <p className="text-[11px] font-semibold text-[#B45309] pt-0.5">
+                  {isBn ? 'লিমিটেড স্টক' : 'Limited Stock'}
                 </p>
               )}
 
@@ -1782,44 +1529,21 @@ export function SellerProductForm({
         </aside>
       </div>
 
-      {/* Non-blocking Toast Feedback (fallback / Studio Clean notice) */}
-      {toast && (
-        <div
-          role="status"
-          aria-live="polite"
-          className={`fixed bottom-[5.25rem] left-4 right-4 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:max-w-md z-40 rounded-xl border px-3.5 py-2.5 shadow-lg flex items-center justify-between gap-3 text-xs font-semibold ${
-            toast.tone === 'warning'
-              ? 'bg-[#FFFBEB] border-[#FCD34D] text-[#92400E]'
-              : 'bg-[#1C1E21] border-[#1C1E21] text-white'
-          }`}
-        >
-          <span className="leading-snug">{toast.message}</span>
-          <button
-            type="button"
-            onClick={() => setToast(null)}
-            aria-label="Dismiss notification"
-            className="shrink-0 opacity-80 hover:opacity-100 p-0.5"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
-
-      {/* I. Sticky Bottom Save & Publish Button */}
-      <div className="fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#E2E8F0] px-4 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      {/* Sticky Bottom Save & Publish Button */}
+      <div className="fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#E5E7EB] px-4 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <div className="max-w-5xl mx-auto flex items-center gap-2.5">
           <button
             type="button"
             onClick={handleCancelClick}
             disabled={saving}
-            className="min-h-[44px] px-4 rounded-lg border border-[#CBD5E1] text-xs font-semibold text-[#475569] hover:bg-[#F8FAFC] transition-colors shrink-0 disabled:opacity-60"
+            className="min-h-[44px] px-4 rounded-lg border border-[#E5E7EB] text-xs font-semibold text-[#52525B] hover:border-[#171717] hover:text-[#171717] transition-colors shrink-0 disabled:opacity-60"
           >
             {isBn ? 'বাতিল' : 'Cancel'}
           </button>
           <button
             type="submit"
-            disabled={saving || anyProcessing || anyUploading || videoWorking}
-            className="flex-1 min-h-[44px] rounded-lg bg-[#059669] hover:bg-[#047857] active:scale-[0.99] text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-all disabled:opacity-60"
+            disabled={saving || anyUploading || videoWorking}
+            className="flex-1 min-h-[44px] rounded-lg bg-[#171717] hover:bg-[#2E2E2E] active:scale-[0.99] text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-all disabled:opacity-60"
           >
             {saving && <Loader2 className="w-4 h-4 animate-spin shrink-0" />}
             <span className="truncate">

@@ -246,6 +246,15 @@ export interface SellerSession {
   phone: string;
 }
 
+export interface PublicMerchant {
+  sellerId: string;
+  shopName: string;
+  ownerName: string;
+  locationLabel: string;
+  productCount: number;
+  createdAt: string;
+}
+
 export type SellerAccountStatus = 'active' | 'suspended';
 
 export type FulfillmentStatus =
@@ -459,6 +468,80 @@ export interface StoreOrder {
   originalDeliveryCharge?: number;
   deliveryRewardDiscount?: number;
   finalDeliveryCharge?: number;
+  originalProductTotal?: number;
+  couponCodeApplied?: string;
+  couponInputRaw?: string;
+  couponOwner?: string;
+  couponDiscountPercent?: number;
+  couponDiscountAmount?: number;
+  existingDiscountAmount?: number;
+  existingDiscountPercent?: number;
+  totalDiscountAmount?: number;
+  totalDiscountPercent?: number;
+}
+
+export interface CouponPricingSummary {
+  originalProductTotal: number;
+  sellingProductTotal: number;
+  productDiscountAmount: number;
+  existingOfferDiscountAmount: number;
+  existingDiscountAmount: number;
+  existingDiscountPercent: number;
+  couponDiscountPercent: number;
+  couponDiscountAmount: number;
+  totalDiscountAmount: number;
+  totalDiscountPercent: number;
+  finalProductPayable: number;
+  eligiblePurchaseAmount: number;
+  partnerCommissionAmount: number;
+}
+
+export interface CouponNotificationLog {
+  id: string;
+  idempotencyKey: string;
+  orderId: string;
+  orderNumber: string;
+  orderGroupId?: string;
+  couponCode: 'NADMAN' | 'MISTER' | 'RONI' | 'RIDOY';
+  couponInputRaw: string;
+  couponOwner: 'Nadman' | 'Mister' | 'Roni' | 'Ridoy';
+  recipientPhoneLocal: string;
+  recipientPhoneE164: string;
+  customerName: string;
+  eligiblePurchaseAmount: number;
+  couponDiscountAmount: number;
+  commissionAmount: number;
+  status: 'pending' | 'sending' | 'sent' | 'failed';
+  deliveryMode?: 'text' | 'template';
+  attempts: number;
+  metaMessageId?: string;
+  lastError?: string;
+  createdAt: string;
+  updatedAt: string;
+  sentAt?: string;
+}
+
+export interface AdminCouponsOverview {
+  whatsappConfigured: boolean;
+  hasTemplateFallback: boolean;
+  kpis: {
+    totalCouponOrders: number;
+    totalEligiblePurchaseAmount: number;
+    totalCustomerSavings: number;
+    totalPartnerCommission: number;
+    sentCount: number;
+    failedCount: number;
+    pendingCount: number;
+  };
+  ownerSummary: Array<{
+    owner: 'Nadman' | 'Mister' | 'Roni' | 'Ridoy';
+    canonicalCode: 'NADMAN' | 'MISTER' | 'RONI' | 'RIDOY';
+    whatsappLocal: string;
+    usesCount: number;
+    eligiblePurchaseAmount: number;
+    commissionAmount: number;
+  }>;
+  notifications: CouponNotificationLog[];
 }
 
 export const ORDER_STATUSES: OrderStatus[] = [

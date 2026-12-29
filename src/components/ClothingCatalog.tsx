@@ -27,6 +27,7 @@ import {
   formatDiscountLabel,
   getDiscountPercent,
 } from '../utils/imageUtils';
+import {matchesCategoryFilter} from '../utils/categoryMatching';
 import {CatalogImage} from './CatalogImage';
 
 interface ClothingCatalogProps {
@@ -96,7 +97,7 @@ export function ClothingCatalog({
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return uniqueClothing.filter((item) => {
-      if (selectedCategory !== 'সব' && item.category !== selectedCategory) {
+      if (!matchesCategoryFilter(item.category || '', selectedCategory)) {
         return false;
       }
       if (isKidsTab && selectedKidsAge !== 'সব বয়স') {
@@ -286,7 +287,7 @@ export function ClothingCatalog({
                 <button
                   type="button"
                   onClick={() => handleOpenProduct(item)}
-                  className="relative aspect-square w-full bg-[#F3F4F6] overflow-hidden text-left block rounded-none"
+                  className="relative aspect-square w-full bg-[#F7F5F2] border border-gray-200/80 overflow-hidden text-left block rounded-none cursor-pointer"
                 >
                   <CatalogImage
                     src={item.imageUrl}
@@ -295,37 +296,39 @@ export function ClothingCatalog({
                     className="w-full h-full object-cover card-img-zoom"
                   />
                   {!isAvailable ? (
-                    <span className="absolute top-2.5 left-2.5 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-[#1C1E21] text-white rounded-none">
+                    <span className="absolute top-2.5 left-2.5 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide bg-[#111111] text-white rounded-sm">
                       {t.outOfStockLabel}
                     </span>
                   ) : (
                     discountPercent > 0 && (
-                      <span className="absolute top-2.5 left-2.5 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-[#E05248] text-white rounded-none">
+                      <span className="absolute top-2.5 left-2.5 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide bg-[#E05344] text-white rounded-sm">
                         {formatDiscountLabel(discountPercent, lang)}
                       </span>
                     )
                   )}
                 </button>
 
-                <div className="pt-3 flex flex-col flex-1 gap-1.5">
-                  <div className="flex-1 space-y-1">
-                    <div
-                      className="flex items-center gap-0.5 text-amber-400"
-                      aria-hidden="true"
-                    >
-                      {[0, 1, 2, 3, 4].map((s) => (
-                        <Star key={s} className="w-3 h-3 fill-current" />
-                      ))}
+                <div className="pt-3 flex flex-col flex-1 gap-2">
+                  <div className="flex-1 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div
+                        className="flex items-center gap-0.5 text-amber-400"
+                        aria-hidden="true"
+                      >
+                        {[0, 1, 2, 3, 4].map((s) => (
+                          <Star key={s} className="w-3 h-3 fill-current" />
+                        ))}
+                      </div>
+                      <p className="text-[11px] font-medium tracking-wide text-gray-500 truncate">
+                        {localizeShopName(item.shopName || item.sellerName, lang)}
+                      </p>
                     </div>
-                    <p className="text-[11px] text-[#6B7280] truncate">
-                      {localizeShopName(item.shopName || item.sellerName, lang)}
-                    </p>
                     <button
                       type="button"
                       onClick={() => handleOpenProduct(item)}
-                      className="text-left w-full"
+                      className="text-left w-full cursor-pointer"
                     >
-                      <h2 className="text-[13px] sm:text-[15px] font-bold text-[#1A1A1A] leading-snug line-clamp-2 group-hover:text-[#E05248] transition-colors">
+                      <h2 className="text-[13px] sm:text-[15px] font-medium text-[#18181B] leading-snug line-clamp-2 group-hover:text-[#E05344] transition-colors">
                         {localizeProductName(item.name, lang, item)}
                       </h2>
                     </button>
@@ -356,17 +359,17 @@ export function ClothingCatalog({
                           )}
                         </p>
                       )}
-                    <p className="font-mono text-sm sm:text-[15px] font-semibold text-[#1A1A1A] tabular-nums flex flex-wrap items-baseline gap-x-2">
+                    <p className="font-mono font-bold text-base text-[#111111] tabular-nums flex flex-wrap items-baseline gap-x-2">
                       <span>
                         {formatBdt(item.price)}
                         {isFabric && (
-                          <span className="text-[11px] font-sans font-normal text-[#6B7280]">
+                          <span className="text-[11px] font-sans font-normal text-gray-500">
                             {t.perYardSuffix}
                           </span>
                         )}
                       </span>
                       {discountPercent > 0 && item.originalPrice && (
-                        <span className="text-xs font-normal text-[#6B7280] line-through tabular-nums">
+                        <span className="text-xs font-normal text-gray-400 line-through tabular-nums">
                           {formatBdt(item.originalPrice)}
                         </span>
                       )}
@@ -374,20 +377,20 @@ export function ClothingCatalog({
                   </div>
 
                   {isAvailable ? (
-                    <div className="flex flex-col gap-1.5 pt-1.5">
+                    <div className="flex flex-col gap-1.5 pt-1">
                       <button
                         type="button"
                         onClick={() => handleOpenProduct(item)}
-                        className="btn-cta-lift w-full min-h-[40px] inline-flex items-center justify-center py-2 px-2.5 text-xs font-bold tracking-wide rounded-[2px] bg-[#E05248] hover:bg-[#C9433A] text-white whitespace-nowrap"
+                        className="btn-cta-lift w-full min-h-[40px] inline-flex items-center justify-center py-2 px-2.5 text-xs font-semibold uppercase tracking-wider rounded-md bg-[#E05344] hover:bg-[#C94436] text-white transition-colors whitespace-nowrap cursor-pointer"
                       >
                         {lang === 'bn' ? 'অর্ডার করুন' : 'Order Now'}
                       </button>
                       <button
                         type="button"
                         onClick={() => addToCart({item})}
-                        className="btn-cta-lift w-full min-h-[40px] inline-flex items-center justify-center gap-1.5 py-2 px-2 text-[11px] sm:text-xs font-semibold rounded-[2px] border border-[#1C1E21] text-[#1A1A1A] bg-white hover:bg-[#1C1E21] hover:text-white whitespace-nowrap"
+                        className="btn-cta-lift w-full min-h-[40px] inline-flex items-center justify-center gap-1.5 py-2 px-2.5 text-xs font-medium rounded-md bg-[#111111] hover:bg-[#27272A] text-white transition-colors whitespace-nowrap cursor-pointer"
                       >
-                        <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
+                        <ShoppingBag className="w-3.5 h-3.5 shrink-0 text-white" />
                         <span>
                           {lang === 'bn' ? 'কার্টে যোগ করুন' : 'Add to Cart'}
                         </span>
@@ -397,7 +400,7 @@ export function ClothingCatalog({
                     <button
                       type="button"
                       disabled
-                      className="w-full min-h-[40px] inline-flex items-center justify-center py-2 px-3 text-xs font-medium rounded-[2px] border border-[#E5E7EB] bg-[#F3F4F6] text-[#6B7280] cursor-not-allowed whitespace-nowrap mt-1.5"
+                      className="w-full min-h-[40px] inline-flex items-center justify-center py-2 px-3 text-xs font-medium rounded-md border border-gray-200 bg-[#F7F5F2] text-gray-400 cursor-not-allowed whitespace-nowrap mt-1.5"
                     >
                       {t.outOfStockLabel}
                     </button>

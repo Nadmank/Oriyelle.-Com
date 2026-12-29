@@ -11,6 +11,7 @@ import {
   Search,
   Sparkles,
   Tag,
+  TicketPercent,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -49,6 +50,7 @@ import {PWAInstallButton} from './PWAInstallButton';
 import {OfflineIndicator} from './OfflineIndicator';
 import {AdminMarketplacePanel} from './admin/AdminMarketplacePanel';
 import {AdminReferralsPanel} from './admin/AdminReferralsPanel';
+import {AdminCouponsPanel} from './admin/AdminCouponsPanel';
 
 interface AdminDashboardProps {
   clothing: ClothingItem[];
@@ -79,7 +81,8 @@ type OwnerTab =
   | 'create-order'
   | 'customer-insights'
   | 'sellers'
-  | 'referrals';
+  | 'referrals'
+  | 'coupons';
 
 export function AdminDashboard({
   clothing,
@@ -671,7 +674,7 @@ export function AdminDashboard({
           }`}
         >
           <Tag className="w-4 h-4 shrink-0" />
-          সেলার ও কমিশন (10–15%)
+          মার্চেন্ট ও কমিশন (10–15%)
         </button>
 
         <button
@@ -685,6 +688,19 @@ export function AdminDashboard({
         >
           <Gift className="w-4 h-4 shrink-0" />
           রেফারেল ও রিওয়ার্ড
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('coupons')}
+          className={`min-h-[40px] shrink-0 inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
+            activeTab === 'coupons'
+              ? 'bg-[#065F46] text-white'
+              : 'bg-white border border-zinc-200 text-[#52525B] hover:text-[#18181B]'
+          }`}
+        >
+          <TicketPercent className="w-4 h-4 shrink-0" />
+          কুপন ও WhatsApp
         </button>
       </div>
 
@@ -943,7 +959,7 @@ export function AdminDashboard({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-medium text-[#18181B] mb-1.5">
-                      সেলার / শপের নাম *
+                      মার্চেন্ট / শপের নাম *
                     </label>
                     <input
                       type="text"
@@ -1650,6 +1666,7 @@ export function AdminDashboard({
 
       {activeTab === 'sellers' && <AdminMarketplacePanel />}
       {activeTab === 'referrals' && <AdminReferralsPanel />}
+      {activeTab === 'coupons' && <AdminCouponsPanel />}
     </div>
   );
 }

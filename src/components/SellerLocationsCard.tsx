@@ -116,12 +116,12 @@ export function SellerLocationsCard({
     try {
       const saved = await saveSellerLocationsToFirestore(draft);
       onSellerLocationsChanged(saved);
-      setStatusMsg('সকল সেলার শপের লোকেশন সফলভাবে সেভ হয়েছে।');
+      setStatusMsg('সকল মার্চেন্ট শপের লোকেশন সফলভাবে সেভ হয়েছে।');
     } catch (err) {
       setErrorMsg(
         err instanceof Error
           ? err.message
-          : 'সেলার লোকেশন সেভ করা যায়নি। আবার চেষ্টা করুন।',
+          : 'মার্চেন্ট লোকেশন সেভ করা যায়নি। আবার চেষ্টা করুন।',
       );
     } finally {
       setSaving(false);
@@ -137,10 +137,10 @@ export function SellerLocationsCard({
         <div className="space-y-1">
           <div className="flex items-center gap-2 text-sm font-semibold text-[#18181B]">
             <MapPin className="w-4 h-4 text-[#065F46] shrink-0" />
-            <span>সেলার শপ লোকেশন (শপ → ক্রেতা দূরত্বভিত্তিক চার্জ)</span>
+            <span>মার্চেন্ট শপ লোকেশন (শপ → ক্রেতা দূরত্বভিত্তিক চার্জ)</span>
           </div>
           <p className="text-xs text-[#52525B]">
-            প্রতিটি সেলার শপের এলাকা একবার সেট করুন। একই এলাকায় অর্ডার হলে ৳৪০,
+            প্রতিটি মার্চেন্ট শপের এলাকা একবার সেট করুন। একই এলাকায় অর্ডার হলে ৳৪০,
             আর দূরের এলাকায় ১০ টাকা ধাপে (৳৪০–৳১০০) ডেলিভারি চার্জ অটো নির্ধারিত হবে।
           </p>
         </div>
@@ -166,7 +166,7 @@ export function SellerLocationsCard({
 
       {sellerNames.length === 0 ? (
         <p className="text-xs text-[#52525B] bg-zinc-50 border border-zinc-200 rounded-xl p-4">
-          এখনো কোনো সেলার শপ নেই। নতুন পণ্য যোগ করলে বা উপরে শপের নাম লিখলে এখানে দেখা যাবে।
+          এখনো কোনো মার্চেন্ট শপ নেই। নতুন পণ্য যোগ করলে বা উপরে শপের নাম লিখলে এখানে দেখা যাবে।
         </p>
       ) : (
         <div className="space-y-3">
@@ -324,7 +324,7 @@ export function SellerLocationsCard({
           disabled={saving || sellerNames.length === 0}
           className="min-h-[44px] w-full sm:w-auto px-4 py-2.5 text-xs sm:text-sm font-medium text-white bg-[#065F46] hover:bg-[#064E3B] rounded-lg transition-colors disabled:opacity-60 whitespace-nowrap"
         >
-          {saving ? 'সেভ হচ্ছে...' : 'সেলার লোকেশন সেভ করুন'}
+          {saving ? 'সেভ হচ্ছে...' : 'মার্চেন্ট লোকেশন সেভ করুন'}
         </button>
       </div>
     </form>

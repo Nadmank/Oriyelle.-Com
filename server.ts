@@ -24,12 +24,14 @@ import {
   getSellerProfileById,
   listAllOrderItemsAdmin,
   listAllSellersAdmin,
+  listPublicMerchants,
   listSellerOrderItems,
   listSellerProducts,
   listSellerTransactions,
   listSiteFeedbackAdmin,
   markOrderItemSettlementPaidAdmin,
   normalizeBdPhone,
+  previewCouponCheckoutServer,
   readAdminSession,
   readSellerSession,
   registerSellerAccount,
@@ -45,6 +47,12 @@ import {
   type FulfillmentStatus,
   type SellerPublicProfile,
 } from './server/marketplaceStore.ts';
+import {
+  listCouponNotificationsAdmin,
+  recordAndDispatchCouponNotification,
+  resolvePartnerCoupon,
+  retryCouponNotificationAdmin,
+} from './server/couponService.ts';
 import {
   CustomerAuthError,
   adminDisableReferral,
@@ -164,7 +172,7 @@ async function requireSellerAuth(
     const session = readSellerSession(req);
     if (!session) {
       res.status(401).json({
-        error: 'প্রথমে আপনার সেলার অ্যাকাউন্টে লগইন করুন।',
+        error: 'প্রথমে আপনার মার্চেন্ট অ্যাকাউন্টে লগইন করুন।',
         code: 'UNAUTHORIZED',
       });
       return;
@@ -173,7 +181,7 @@ async function requireSellerAuth(
     if (!profile) {
       clearSellerSessionCookie(req, res);
       res.status(401).json({
-        error: 'সেলার অ্যাকাউন্ট পাওয়া যায়নি। আবার লগইন করুন।',
+        error: 'মার্চেন্ট অ্যাকাউন্ট পাওয়া যায়নি। আবার লগইন করুন।',
         code: 'UNAUTHORIZED',
       });
       return;
@@ -181,7 +189,7 @@ async function requireSellerAuth(
     if (profile.accountStatus === 'suspended') {
       clearSellerSessionCookie(req, res);
       res.status(403).json({
-        error: 'আপনার সেলার অ্যাকাউন্ট স্থগিত করা হয়েছে।',
+        error: 'আপনার মার্চেন্ট অ্যাকাউন্ট স্থগিত করা হয়েছে।',
         code: 'SUSPENDED',
       });
       return;
@@ -232,6 +240,25 @@ async function startServer() {
     }
   });
 
+  // Public storefront merchant directory (active sellers only, no private credentials)
+  app.get('/api/merchants', async (req, res) => {
+    try {
+      const bestOnly =
+        req.query.bestOnly === '1' || req.query.bestOnly === 'true';
+      const rawLimit = Number(req.query.limit);
+      const limitNum =
+        Number.isFinite(rawLimit) && rawLimit > 0 ? rawLimit : undefined;
+      const merchants = await listPublicMerchants({
+        bestOnly,
+        limit: limitNum,
+      });
+      res.json({merchants});
+    } catch (err) {
+      console.error('Public merchants list error:', err);
+      res.status(500).json({error: 'মার্চেন্ট তালিকা লোড করা যায়নি।'});
+    }
+  });
+
   // =========================================================================
   // Storefront Checkout API (Multi-Seller Splitting + Commission Snapshot)
   // =========================================================================
@@ -263,6 +290,10 @@ async function startServer() {
           promoCode:
             typeof req.body?.promoCode === 'string'
               ? req.body.promoCode
+              : undefined,
+          couponCode:
+            typeof req.body?.couponCode === 'string'
+              ? req.body.couponCode
               : undefined,
           customerName: String(req.body?.customerName || ''),
           phoneNumber,
@@ -308,11 +339,116 @@ async function startServer() {
           )
         : await executeOrder(null);
 
+      // Post-order ONLY: trigger automated WhatsApp coupon notification once per order/batch
+      if (created.length > 0) {
+        const primaryOrder = created[0] as Record<string, unknown>;
+        const appliedCode =
+          typeof primaryOrder.couponCodeApplied === 'string'
+            ? primaryOrder.couponCodeApplied
+            : '';
+        const resolvedPartner = appliedCode
+          ? resolvePartnerCoupon(appliedCode)
+          : null;
+        if (
+          resolvedPartner?.valid &&
+          resolvedPartner.canonicalCode &&
+          resolvedPartner.owner &&
+          resolvedPartner.whatsappLocal &&
+          resolvedPartner.whatsappE164
+        ) {
+          const totalEligiblePurchase = created.reduce(
+            (sum, ord) =>
+              sum +
+              Math.max(
+                0,
+                Number(
+                  (ord as Record<string, unknown>).originalProductTotal ??
+                    (ord as Record<string, unknown>).subtotalAmount ??
+                    0,
+                ),
+              ),
+            0,
+          );
+          const totalCouponDiscount = created.reduce(
+            (sum, ord) =>
+              sum +
+              Math.max(
+                0,
+                Number(
+                  (ord as Record<string, unknown>).couponDiscountAmount ?? 0,
+                ),
+              ),
+            0,
+          );
+          const commissionAmount = Math.round(totalEligiblePurchase * 0.02);
+          const batchOrderNumbers = created
+            .map((ord) => String((ord as Record<string, unknown>).orderNumber || ''))
+            .filter(Boolean)
+            .join(', ');
+          const idempotencyKey =
+            String(primaryOrder.orderGroupId || '') ||
+            String(primaryOrder.id || '');
+
+          try {
+            await recordAndDispatchCouponNotification({
+              idempotencyKey,
+              orderId: String(primaryOrder.id || ''),
+              orderNumber:
+                batchOrderNumbers || String(primaryOrder.orderNumber || ''),
+              ...(typeof primaryOrder.orderGroupId === 'string'
+                ? {orderGroupId: primaryOrder.orderGroupId}
+                : {}),
+              couponCode: resolvedPartner.canonicalCode,
+              couponInputRaw: String(primaryOrder.couponInputRaw || appliedCode),
+              couponOwner: resolvedPartner.owner,
+              recipientPhoneLocal: resolvedPartner.whatsappLocal,
+              recipientPhoneE164: resolvedPartner.whatsappE164,
+              customerName: String(primaryOrder.customerName || 'Customer'),
+              eligiblePurchaseAmount: totalEligiblePurchase,
+              couponDiscountAmount: totalCouponDiscount,
+              commissionAmount,
+            });
+          } catch (notifErr) {
+            console.error('Coupon notification enqueue error:', notifErr);
+          }
+        }
+      }
+
       res.status(201).json({orders: created});
     } catch (err) {
       const message =
         err instanceof Error ? err.message : 'অর্ডার তৈরি করা যায়নি।';
       res.status(400).json({error: message});
+    }
+  });
+
+  // Authoritative Server-Side Coupon Validation & 2% Discount Preview
+  app.post('/api/coupons/validate', requireCsrf, async (req, res) => {
+    const ip = getClientIp(req);
+    if (!checkRateLimit(`coupon_val:${ip}`, 40, 60 * 1000)) {
+      res.status(429).json({
+        valid: false,
+        error: 'অনেকবার চেষ্টা করা হয়েছে। অনুগ্রহ করে একটু পর আবার চেষ্টা করুন।',
+      });
+      return;
+    }
+    try {
+      const result = await previewCouponCheckoutServer({
+        couponCode: typeof req.body?.couponCode === 'string' ? req.body.couponCode : '',
+        items: Array.isArray(req.body?.items) ? req.body.items : [],
+        applyWinterOffer: Boolean(req.body?.applyWinterOffer),
+      });
+      if (!result.valid) {
+        res.status(400).json(result);
+        return;
+      }
+      res.json(result);
+    } catch (err) {
+      console.error('Coupon validation error:', err);
+      res.status(500).json({
+        valid: false,
+        error: 'কুপন কোড যাচাই করা যায়নি। আবার চেষ্টা করুন।',
+      });
     }
   });
 
@@ -521,7 +657,7 @@ async function startServer() {
   app.post('/api/seller/verify', (_req, res) => {
     res.status(410).json({
       error:
-        'সেলার পিন লগইন বন্ধ করা হয়েছে। দয়া করে WhatsApp নম্বর ও পাসওয়ার্ড দিয়ে /seller/login-এ লগইন করুন।',
+        'মার্চেন্ট পিন লগইন বন্ধ করা হয়েছে। দয়া করে WhatsApp নম্বর ও পাসওয়ার্ড দিয়ে /seller/login-এ লগইন করুন।',
     });
   });
 
@@ -1105,7 +1241,7 @@ async function startServer() {
       res.json({sellers});
     } catch (err) {
       console.error('Admin list sellers error:', err);
-      res.status(500).json({error: 'সেলার তালিকা লোড করা যায়নি।'});
+      res.status(500).json({error: 'মার্চেন্ট তালিকা লোড করা যায়নি।'});
     }
   });
 
@@ -1121,10 +1257,10 @@ async function startServer() {
         res.json({seller});
       } catch (err) {
         if (err instanceof Error && err.message === 'NOT_FOUND') {
-          res.status(404).json({error: 'সেলার পাওয়া যায়নি।'});
+          res.status(404).json({error: 'মার্চেন্ট পাওয়া যায়নি।'});
           return;
         }
-        res.status(400).json({error: 'সেলার স্ট্যাটাস আপডেট করা যায়নি।'});
+        res.status(400).json({error: 'মার্চেন্ট স্ট্যাটাস আপডেট করা যায়নি।'});
       }
     },
   );
@@ -1227,6 +1363,40 @@ async function startServer() {
           return;
         }
         res.status(400).json({error: 'রেফারেল বন্ধ করা যায়নি।'});
+      }
+    },
+  );
+
+  // Admin Coupon Usage & WhatsApp Notification Monitoring Routes
+  app.get('/api/admin/coupons', requireAdminAuth, async (_req, res) => {
+    try {
+      const overview = await listCouponNotificationsAdmin();
+      res.json(overview);
+    } catch (err) {
+      console.error('Admin coupons error:', err);
+      res.status(500).json({error: 'কুপন ও WhatsApp লগ লোড করা যায়নি।'});
+    }
+  });
+
+  app.post(
+    '/api/admin/coupons/:id/retry',
+    requireCsrf,
+    requireAdminAuth,
+    async (req, res) => {
+      try {
+        const record = await retryCouponNotificationAdmin(req.params.id);
+        res.json({record});
+      } catch (err) {
+        if (err instanceof Error && err.message === 'NOT_FOUND') {
+          res.status(404).json({error: 'নোটিফিকেশন রেকর্ডটি পাওয়া যায়নি।'});
+          return;
+        }
+        res.status(500).json({
+          error:
+            err instanceof Error
+              ? err.message
+              : 'WhatsApp নোটিফিকেশন পুনরায় পাঠানো যায়নি।',
+        });
       }
     },
   );

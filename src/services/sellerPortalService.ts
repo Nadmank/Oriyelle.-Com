@@ -140,7 +140,7 @@ export async function registerSeller(
     );
     if (!existingSnap.empty) {
       throw new Error(
-        'এই মোবাইল নম্বর দিয়ে আগেই একটি সেলার অ্যাকাউন্ট খোলা আছে। লগইন করুন। / This phone number is already registered. Please log in.',
+        'এই মোবাইল নম্বর দিয়ে আগেই একটি মার্চেন্ট অ্যাকাউন্ট খোলা আছে। লগইন করুন। / This phone number is already registered. Please log in.',
       );
     }
 
@@ -200,7 +200,7 @@ export async function loginSeller(
 
     if (snap.empty) {
       throw new Error(
-        'এই নম্বরে কোনো সেলার অ্যাকাউন্ট পাওয়া যায়নি। / No seller account found for this phone number.',
+        'এই নম্বরে কোনো মার্চেন্ট অ্যাকাউন্ট পাওয়া যায়নি। / No merchant account found for this phone number.',
       );
     }
 

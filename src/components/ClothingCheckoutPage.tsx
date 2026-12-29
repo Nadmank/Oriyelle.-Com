@@ -24,7 +24,10 @@ import {
   type DeliveryPreviewResult,
 } from '../services/customerApi';
 import {createClothingOrderInFirestore} from '../services/firestoreService';
-import {placeOrdersViaServer} from '../services/sellerApi';
+import {
+  placeOrdersViaServer,
+  validateCouponApi,
+} from '../services/sellerApi';
 import {TRANSLATIONS, type Language} from '../i18n/translations';
 import {
   localizeColor,
@@ -41,6 +44,10 @@ import {
 import {formatBdt} from '../utils/imageUtils';
 import {isValidBdPhone, normalizeBdPhone} from '../utils/phoneValidation';
 import {CatalogImage} from './CatalogImage';
+import {
+  CouponDiscountBox,
+  type AppliedCouponState,
+} from './CouponDiscountBox';
 import {PostOrderFeedbackCard} from './PostOrderFeedbackCard';
 import {DeliveryLocationSelector} from './DeliveryLocationSelector';
 
@@ -87,6 +94,12 @@ export function ClothingCheckoutPage({
   const [rewardPreview, setRewardPreview] = useState<DeliveryPreviewResult | null>(
     null,
   );
+  const [appliedCoupon, setAppliedCoupon] = useState<AppliedCouponState | null>(
+    null,
+  );
+  const [couponValidating, setCouponValidating] = useState(false);
+  const [couponError, setCouponError] = useState<string | null>(null);
+  const [couponRemovedNotice, setCouponRemovedNotice] = useState(false);
 
   useEffect(() => {
     if (!customer) return;
@@ -118,6 +131,97 @@ export function ClothingCheckoutPage({
   });
   const deliveryAreaId = routeSummary.deliveryAreaId;
   const subtotalAmount = unitPrice * quantity;
+  const originalUnitPrice = useMemo(() => {
+    const baseOrig =
+      item.originalPrice && item.originalPrice > item.price
+        ? item.originalPrice
+        : item.price;
+    return isYardage ? Math.round(baseOrig * selectedYards) : baseOrig;
+  }, [isYardage, item.originalPrice, item.price, selectedYards]);
+  const baseOriginalTotal = originalUnitPrice * quantity;
+
+  useEffect(() => {
+    if (!appliedCoupon) return;
+    let cancelled = false;
+    validateCouponApi({
+      couponCode: appliedCoupon.rawInput,
+      items: [
+        {
+          productId: item.id,
+          quantity,
+          selectedYards: isYardage ? selectedYards : undefined,
+        },
+      ],
+      applyWinterOffer: false,
+    })
+      .then((res) => {
+        if (cancelled) return;
+        if (res.valid && res.canonicalCode && res.owner && res.breakdown) {
+          setAppliedCoupon({
+            canonicalCode: res.canonicalCode,
+            owner: res.owner,
+            rawInput: appliedCoupon.rawInput,
+            breakdown: res.breakdown,
+          });
+        }
+      })
+      .catch(() => {
+        // Keep previous breakdown if transient network hiccup occurs
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [appliedCoupon?.rawInput, item.id, isYardage, selectedYards, quantity]);
+
+  const handleApplyCoupon = async (rawCode: string) => {
+    setCouponError(null);
+    setCouponRemovedNotice(false);
+    setCouponValidating(true);
+    try {
+      const res = await validateCouponApi({
+        couponCode: rawCode,
+        items: [
+          {
+            productId: item.id,
+            quantity,
+            selectedYards: isYardage ? selectedYards : undefined,
+          },
+        ],
+        applyWinterOffer: false,
+      });
+      if (res.valid && res.canonicalCode && res.owner && res.breakdown) {
+        setAppliedCoupon({
+          canonicalCode: res.canonicalCode,
+          owner: res.owner,
+          rawInput: rawCode,
+          breakdown: res.breakdown,
+        });
+      } else {
+        setCouponError(
+          lang === 'bn'
+            ? 'কুপন কোডটি সঠিক নয়। অনুগ্রহ করে অনুমোদিত কোড দিন।'
+            : 'Invalid coupon code. Please check and try again.',
+        );
+      }
+    } catch (err) {
+      setCouponError(
+        lang === 'bn'
+          ? err instanceof Error && err.message.trim()
+            ? err.message
+            : 'কুপন কোডটি সঠিক নয়। অনুগ্রহ করে অনুমোদিত কোড দিন।'
+          : 'Invalid coupon code. Please check and try again.',
+      );
+    } finally {
+      setCouponValidating(false);
+    }
+  };
+
+  const handleRemoveCoupon = () => {
+    setAppliedCoupon(null);
+    setCouponError(null);
+    setCouponRemovedNotice(true);
+  };
+
   const rawDeliveryCharge = routeSummary.charge;
   const isSellerFreeDelivery = Boolean(item.sellerSponsoredFreeDelivery);
   const isPlatformFreeDelivery =
@@ -179,7 +283,30 @@ export function ClothingCheckoutPage({
       ? `একই এলাকা (${routeSummary.customerAreaBn})`
       : `${routeSummary.customerAreaBn} (প্রায় ${toBengaliDigits(routeSummary.roadKm.toFixed(1))} কিমি)`;
   const combinedFullAddress = `${fullAddress.trim()}, ${formatLocationLabel(locationSelection, 'bn')}`;
-  const totalAmount = subtotalAmount + finalDeliveryCharge;
+  const displayOriginalTotal = appliedCoupon
+    ? appliedCoupon.breakdown.originalProductTotal
+    : baseOriginalTotal;
+  const displayExistingDiscount = appliedCoupon
+    ? appliedCoupon.breakdown.existingDiscountAmount
+    : Math.max(0, baseOriginalTotal - subtotalAmount);
+  const displayExistingDiscountPct = appliedCoupon
+    ? appliedCoupon.breakdown.existingDiscountPercent
+    : baseOriginalTotal > 0
+      ? Math.round((displayExistingDiscount / baseOriginalTotal) * 1000) / 10
+      : 0;
+  const displayCouponDiscount = appliedCoupon
+    ? appliedCoupon.breakdown.couponDiscountAmount
+    : 0;
+  const displayTotalDiscount = appliedCoupon
+    ? appliedCoupon.breakdown.totalDiscountAmount
+    : displayExistingDiscount;
+  const displayTotalDiscountPct = appliedCoupon
+    ? appliedCoupon.breakdown.totalDiscountPercent
+    : displayExistingDiscountPct;
+  const finalProductPayable = appliedCoupon
+    ? appliedCoupon.breakdown.finalProductPayable
+    : subtotalAmount;
+  const totalAmount = Math.max(0, finalProductPayable + finalDeliveryCharge);
 
   const localizedItemName = localizeProductName(item.name, lang, item);
   const localizedShopName = localizeShopName(
@@ -254,6 +381,7 @@ export function ClothingCheckoutPage({
           deliveryAreaLabel: deliveryLabelBnForOrder,
           baseDeliveryCharge: rawDeliveryCharge,
           platformFreeDelivery: isPlatformFreeDelivery,
+          couponCode: appliedCoupon ? appliedCoupon.rawInput : undefined,
           customerName,
           phoneNumber: normalizeBdPhone(phoneNumber),
           fullAddress: combinedFullAddress,
@@ -262,9 +390,11 @@ export function ClothingCheckoutPage({
         created = serverOrders[0];
       } catch (serverErr) {
         if (
-          serverErr instanceof Error &&
-          (serverErr.message.includes('স্টক আউট') ||
-            serverErr.message.includes('পাওয়া যাচ্ছে না'))
+          appliedCoupon ||
+          (serverErr instanceof Error &&
+            (serverErr.message.includes('স্টক আউট') ||
+              serverErr.message.includes('পাওয়া যাচ্ছে না') ||
+              serverErr.message.includes('কুপন')))
         ) {
           throw serverErr;
         }
@@ -373,6 +503,53 @@ export function ClothingCheckoutPage({
               )
             </span>
           </div>
+          {Number(confirmedOrder.couponDiscountAmount || 0) > 0 && (
+            <>
+              <div className="flex justify-between gap-4 text-xs text-[#6B7280]">
+                <span>{lang === 'bn' ? 'মূল দাম' : 'Original Price'}</span>
+                <span className="font-mono tabular-nums">
+                  {formatBdt(
+                    Number(
+                      confirmedOrder.originalProductTotal ||
+                        confirmedOrder.subtotalAmount,
+                    ),
+                  )}
+                </span>
+              </div>
+              {Number(confirmedOrder.existingDiscountAmount || 0) > 0 && (
+                <div className="flex justify-between gap-4 text-xs text-[#6B7280]">
+                  <span>
+                    {lang === 'bn'
+                      ? `বিদ্যমান ছাড় (${confirmedOrder.existingDiscountPercent || 0}%)`
+                      : `Existing Discount (${confirmedOrder.existingDiscountPercent || 0}%)`}
+                  </span>
+                  <span className="font-mono tabular-nums">
+                    -{formatBdt(Number(confirmedOrder.existingDiscountAmount))}
+                  </span>
+                </div>
+              )}
+              <div className="flex justify-between gap-4 text-xs font-semibold text-[#E05344]">
+                <span>
+                  {lang === 'bn'
+                    ? `অতিরিক্ত কুপন ছাড় (${confirmedOrder.couponCodeApplied} · ২%)`
+                    : `Coupon Discount (${confirmedOrder.couponCodeApplied} · 2%)`}
+                </span>
+                <span className="font-mono tabular-nums">
+                  -{formatBdt(Number(confirmedOrder.couponDiscountAmount))}
+                </span>
+              </div>
+              <div className="flex justify-between gap-4 text-xs font-semibold text-[#111111]">
+                <span>
+                  {lang === 'bn'
+                    ? `মোট ছাড় (${confirmedOrder.totalDiscountPercent || 2}%)`
+                    : `Total Discount (${confirmedOrder.totalDiscountPercent || 2}%)`}
+                </span>
+                <span className="font-mono tabular-nums">
+                  -{formatBdt(Number(confirmedOrder.totalDiscountAmount || 0))}
+                </span>
+              </div>
+            </>
+          )}
           {Number(confirmedOrder.deliveryRewardDiscount || 0) > 0 && (
             <div className="flex justify-between gap-4 text-xs text-[#065F46] font-semibold">
               <span>
@@ -621,22 +798,80 @@ export function ClothingCheckoutPage({
             </div>
           </div>
 
+          {/* Coupon Code Input Box (+2% Extra Discount) */}
+          <CouponDiscountBox
+            lang={lang}
+            appliedCoupon={appliedCoupon}
+            validating={couponValidating}
+            errorMessage={couponError}
+            removedNotice={couponRemovedNotice}
+            onApplyCoupon={handleApplyCoupon}
+            onRemoveCoupon={handleRemoveCoupon}
+            onClearFeedback={() => {
+              if (couponError) setCouponError(null);
+              if (couponRemovedNotice) setCouponRemovedNotice(false);
+            }}
+          />
+
           {/* Live Order Summary Breakdown */}
-          <div className="bg-[#F3F4F6] border border-[#E5E7EB] rounded-[2px] p-4 space-y-2 text-sm">
-            <div className="flex justify-between gap-2">
-              <span className="text-[#6B7280]">
-                {lang === 'bn' ? 'পণ্যের মোট দাম (Subtotal)' : 'Subtotal'}
-              </span>
-              <span className="font-mono tabular-nums text-[#1A1A1A]">
-                {formatBdt(subtotalAmount)}
-              </span>
-            </div>
+          <div className="bg-[#F7F5F2] border border-gray-200 rounded-md p-4 space-y-2 text-sm">
+            {appliedCoupon ? (
+              <>
+                <div className="flex justify-between gap-2">
+                  <span className="text-[#52525B]">
+                    {lang === 'bn' ? 'মূল দাম (Original Price)' : 'Original Price'}
+                  </span>
+                  <span className="font-mono tabular-nums text-[#111111]">
+                    {formatBdt(displayOriginalTotal)}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-[#52525B]">
+                    {lang === 'bn'
+                      ? `বিদ্যমান ছাড় (${displayExistingDiscountPct}%)`
+                      : `Existing Discount (${displayExistingDiscountPct}%)`}
+                  </span>
+                  <span className="font-mono tabular-nums text-[#52525B]">
+                    -{formatBdt(displayExistingDiscount)}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2 font-semibold text-[#E05344]">
+                  <span>
+                    {lang === 'bn'
+                      ? `অতিরিক্ত কুপন ছাড় (${appliedCoupon.canonicalCode} · ২%)`
+                      : `Additional Coupon Discount (${appliedCoupon.canonicalCode} · 2%)`}
+                  </span>
+                  <span className="font-mono tabular-nums">
+                    -{formatBdt(displayCouponDiscount)}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2 font-semibold text-[#111111] pt-1 border-t border-gray-200/80">
+                  <span>
+                    {lang === 'bn'
+                      ? `মোট ছাড় (${displayTotalDiscountPct}%)`
+                      : `Total Discount (${displayTotalDiscountPct}%)`}
+                  </span>
+                  <span className="font-mono tabular-nums text-[#065F46]">
+                    -{formatBdt(displayTotalDiscount)}
+                  </span>
+                </div>
+              </>
+            ) : (
+              <div className="flex justify-between gap-2">
+                <span className="text-[#6B7280]">
+                  {lang === 'bn' ? 'পণ্যের মোট দাম (Subtotal)' : 'Subtotal'}
+                </span>
+                <span className="font-mono tabular-nums text-[#1A1A1A]">
+                  {formatBdt(subtotalAmount)}
+                </span>
+              </div>
+            )}
             {isFreeDelivery && (
               <p className="text-xs text-[#065F46] font-semibold bg-white border border-[#065F46]/30 rounded-[2px] px-2.5 py-1.5">
                 {isSellerFreeDelivery
                   ? lang === 'bn'
-                    ? 'সেলার স্পন্সরড ফ্রি ডেলিভারি প্রযোজ্য!'
-                    : 'Seller-sponsored Free Delivery applied!'
+                    ? 'মার্চেন্ট স্পন্সরড ফ্রি ডেলিভারি প্রযোজ্য!'
+                    : 'Merchant-sponsored Free Delivery applied!'
                   : lang === 'bn'
                     ? `${offerSettings.minItems}+ পণ্যের অফার প্রযোজ্য — ডেলিভারি চার্জ সম্পূর্ণ ফ্রি!`
                     : `${offerSettings.minItems}+ item offer applied — Free delivery unlocked!`}

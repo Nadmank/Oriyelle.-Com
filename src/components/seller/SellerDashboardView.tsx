@@ -1184,7 +1184,7 @@ export function SellerDashboardView({
 
       {/* Fixed 2-Tab Mobile Bottom Bar */}
       <nav
-        aria-label={isBn ? 'সেলার মেনু' : 'Seller menu'}
+        aria-label={isBn ? 'মার্চেন্ট মেনু' : 'Merchant menu'}
         className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-gray-200 grid grid-cols-2 pb-[env(safe-area-inset-bottom)]"
       >
         <button

@@ -1,8 +1,12 @@
 import type {
+  AdminCouponsOverview,
   AdminSellerSummary,
   ClothingItem,
+  CouponNotificationLog,
+  CouponPricingSummary,
   FulfillmentStatus,
   MarketplaceSettings,
+  PublicMerchant,
   SellerDashboardSummary,
   SellerOrderItem,
   SellerProfile,
@@ -57,6 +61,25 @@ export async function fetchMarketplaceSettings(): Promise<MarketplaceSettings> {
   });
 }
 
+export async function fetchPublicMerchantsApi(options?: {
+  bestOnly?: boolean;
+  limit?: number;
+}): Promise<PublicMerchant[]> {
+  const params = new URLSearchParams();
+  if (options?.bestOnly) {
+    params.set('bestOnly', '1');
+  }
+  if (typeof options?.limit === 'number' && options.limit > 0) {
+    params.set('limit', String(options.limit));
+  }
+  const qs = params.toString();
+  const res = await apiRequest<{merchants: PublicMerchant[]}>(
+    qs ? `/api/merchants?${qs}` : '/api/merchants',
+    {method: 'GET'},
+  );
+  return Array.isArray(res.merchants) ? res.merchants : [];
+}
+
 export interface PlaceServerOrderInput {
   items: Array<{
     productId: string;
@@ -71,6 +94,7 @@ export interface PlaceServerOrderInput {
   platformFreeDelivery: boolean;
   discountAmount?: number;
   promoCode?: string;
+  couponCode?: string;
   customerName: string;
   phoneNumber: string;
   fullAddress: string;
@@ -85,6 +109,29 @@ export async function placeOrdersViaServer(
     body: JSON.stringify(input),
   });
   return res.orders;
+}
+
+export interface ValidateCouponResponse {
+  valid: boolean;
+  canonicalCode?: 'NADMAN' | 'MISTER' | 'RONI' | 'RIDOY';
+  owner?: 'Nadman' | 'Mister' | 'Roni' | 'Ridoy';
+  breakdown?: CouponPricingSummary;
+  error?: string;
+}
+
+export async function validateCouponApi(input: {
+  couponCode: string;
+  items: Array<{
+    productId: string;
+    quantity: number;
+    selectedYards?: number;
+  }>;
+  applyWinterOffer?: boolean;
+}): Promise<ValidateCouponResponse> {
+  return apiRequest<ValidateCouponResponse>('/api/coupons/validate', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
 }
 
 // =========================================================================
@@ -418,4 +465,20 @@ export async function adminFetchSiteFeedbackApi(): Promise<
     }>;
   }>('/api/admin/feedback', {method: 'GET'});
   return res.feedback;
+}
+
+export async function adminFetchCouponsOverviewApi(): Promise<AdminCouponsOverview> {
+  return apiRequest<AdminCouponsOverview>('/api/admin/coupons', {
+    method: 'GET',
+  });
+}
+
+export async function adminRetryCouponNotificationApi(
+  id: string,
+): Promise<CouponNotificationLog> {
+  const res = await apiRequest<{record: CouponNotificationLog}>(
+    `/api/admin/coupons/${encodeURIComponent(id)}/retry`,
+    {method: 'POST'},
+  );
+  return res.record;
 }
