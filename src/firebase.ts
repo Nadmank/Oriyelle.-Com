@@ -1,17 +1,28 @@
-import {initializeApp} from 'firebase/app';
-import {doc, getDocFromServer, getFirestore} from 'firebase/firestore';
+import {getApp, getApps, initializeApp} from 'firebase/app';
+import {getFirestore, initializeFirestore} from 'firebase/firestore';
 
 const firebaseConfig = {
   apiKey: 'AIzaSyBvF4oCNdGC-ovAWwFGEwQsdO3p2AA93DY',
-  authDomain: 'firebaseapp.com',
+  authDomain: 'cakefest-1af5c.firebaseapp.com',
   projectId: 'cakefest-1af5c',
   storageBucket: 'cakefest-1af5c.firebasestorage.app',
   messagingSenderId: '527092804760',
   appId: '1:527092804760:web:966a6f389d6ffdda7274ed',
 };
 
-export const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app);
+export const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+
+function createClientFirestore() {
+  try {
+    return initializeFirestore(app, {
+      experimentalAutoDetectLongPolling: true,
+    });
+  } catch {
+    return getFirestore(app);
+  }
+}
+
+export const db = createClientFirestore();
 
 export enum OperationType {
   CREATE = 'create',
@@ -49,18 +60,3 @@ export function handleFirestoreError(
     error instanceof Error ? error.message : 'Database operation failed.',
   );
 }
-
-async function testConnection(): Promise<void> {
-  try {
-    await getDocFromServer(doc(db, 'cakes', '__connection_check__'));
-  } catch (error) {
-    if (
-      error instanceof Error &&
-      error.message.includes('the client is offline')
-    ) {
-      console.error('Please check your Firebase configuration.');
-    }
-  }
-}
-
-void testConnection();

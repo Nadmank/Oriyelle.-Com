@@ -16,8 +16,8 @@ export interface PagesEnv extends FirestoreEnv {
 }
 
 const SELLERS_COLLECTION = 'sellers';
-const CLOTHING_COLLECTION = 'clothing';
-const ORDERS_COLLECTION = 'orders';
+export const CLOTHING_COLLECTION = 'clothing';
+export const ORDERS_COLLECTION = 'orders';
 const ORDER_ITEMS_COLLECTION = 'orderItems';
 const TRANSACTIONS_COLLECTION = 'transactions';
 const SETTINGS_COLLECTION = 'platformSettings';
@@ -25,7 +25,7 @@ const MARKETPLACE_SETTINGS_DOC = 'marketplace';
 
 const SELLER_COOKIE_NAME = 'oriyelle_seller_session';
 const ADMIN_COOKIE_NAME = 'oriyelle_admin_session';
-const SESSION_MAX_AGE_SEC = 60 * 60 * 24 * 30; // 30 days
+export const SESSION_MAX_AGE_SEC = 60 * 60 * 24 * 30; // 30 days
 
 export const DEFAULT_COMMISSION_RATE = 0.1;
 export const MIN_COMMISSION_RATE = 0.1;
@@ -405,7 +405,7 @@ export async function verifyPassword(
 // Signed HTTP-Only Cookies, CSRF & Rate Limiting
 // =========================================================================
 
-function requireSessionSecret(env: PagesEnv): string {
+export function requireSessionSecret(env: PagesEnv): string {
   const secret = (env.SESSION_SECRET || '').trim();
   if (!secret) {
     throw new ConfigError(
@@ -416,7 +416,7 @@ function requireSessionSecret(env: PagesEnv): string {
   return secret;
 }
 
-function signToken(payload: object, secret: string): string {
+export function signToken(payload: object, secret: string): string {
   const data = Buffer.from(JSON.stringify(payload), 'utf8').toString(
     'base64url',
   );
@@ -427,7 +427,7 @@ function signToken(payload: object, secret: string): string {
   return `${data}.${sig}`;
 }
 
-function verifyToken<T extends {exp: number}>(
+export function verifyToken<T extends {exp: number}>(
   token: string,
   secret: string,
 ): T | null {
@@ -452,7 +452,7 @@ function verifyToken<T extends {exp: number}>(
   }
 }
 
-function parseCookies(request: Request): Record<string, string> {
+export function parseCookies(request: Request): Record<string, string> {
   const header = request.headers.get('cookie') || '';
   const map: Record<string, string> = {};
   if (!header) return map;
@@ -472,7 +472,7 @@ function parseCookies(request: Request): Record<string, string> {
   return map;
 }
 
-function buildCookieHeader(
+export function buildCookieHeader(
   name: string,
   value: string,
   maxAgeSec: number,

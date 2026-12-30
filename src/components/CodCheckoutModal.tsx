@@ -198,19 +198,38 @@ export function CodCheckoutModal({
         });
       } else {
         setCouponError(
-          lang === 'bn'
-            ? 'কুপন কোডটি সঠিক নয়। অনুগ্রহ করে অনুমোদিত কোড দিন।'
-            : 'Invalid coupon code. Please check and try again.',
+          res.error && res.error.trim()
+            ? lang === 'bn'
+              ? res.error
+              : 'Invalid coupon code. Valid codes: NADMAN, MISTER, RONI, or RIDOY.'
+            : lang === 'bn'
+              ? 'কুপন কোডটি সঠিক নয়। অনুমোদিত কোড (NADMAN, MISTER, RONI বা RIDOY) দিন।'
+              : 'Invalid coupon code. Valid codes: NADMAN, MISTER, RONI, or RIDOY.',
         );
       }
     } catch (err) {
-      setCouponError(
-        lang === 'bn'
-          ? err instanceof Error && err.message.trim()
-            ? err.message
-            : 'কুপন কোডটি সঠিক নয়। অনুগ্রহ করে অনুমোদিত কোড দিন।'
-          : 'Invalid coupon code. Please check and try again.',
-      );
+      const errStatus =
+        err && typeof err === 'object' && 'status' in err
+          ? Number((err as {status?: number}).status)
+          : 0;
+      const errMsg =
+        err instanceof Error && err.message.trim() ? err.message.trim() : '';
+      if (errStatus === 400 || !errMsg) {
+        setCouponError(
+          lang === 'bn'
+            ? errMsg ||
+                'কুপন কোডটি সঠিক নয়। অনুমোদিত কোড (NADMAN, MISTER, RONI বা RIDOY) দিন।'
+            : 'Invalid coupon code. Valid codes: NADMAN, MISTER, RONI, or RIDOY.',
+        );
+      } else {
+        setCouponError(
+          lang === 'bn'
+            ? errMsg
+            : errStatus === 404
+              ? 'Coupon service is unavailable right now. Please try again shortly.'
+              : errMsg,
+        );
+      }
     } finally {
       setCouponValidating(false);
     }

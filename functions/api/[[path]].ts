@@ -58,6 +58,23 @@ import {
   validatePushSubscriptionEdge,
   type EdgePushRole,
 } from './_lib/webPushService';
+import {
+  CustomerAuthErrorEdge,
+  authenticateCustomerEdge,
+  changeCustomerPasswordEdge,
+  clearCustomerSessionCookieHeader,
+  createCustomerSessionCookie,
+  getCustomerProfileByIdEdge,
+  getCustomerReferralSummaryEdge,
+  listCustomerOrdersEdge,
+  previewCouponCheckoutEdge,
+  previewDeliveryEligibilityEdge,
+  readCustomerSession,
+  registerCustomerAccountEdge,
+  updateCustomerProfileNameEdge,
+  validateReferralCodePublicEdge,
+  type CustomerPublicProfile,
+} from './_lib/customerAndCoupon';
 
 interface PagesContext {
   request: Request;
@@ -173,6 +190,37 @@ function requireAdmin(
   return null;
 }
 
+async function requireCustomer(
+  request: Request,
+  env: PagesEnv,
+): Promise<
+  | {ok: true; customer: CustomerPublicProfile}
+  | {ok: false; response: Response}
+> {
+  const session = readCustomerSession(request, env);
+  if (!session) {
+    return {
+      ok: false,
+      response: jsonResponse(
+        {error: 'প্রথমে আপনার অ্যাকাউন্টে লগইন করুন।', code: 'UNAUTHORIZED'},
+        401,
+      ),
+    };
+  }
+  const customer = await getCustomerProfileByIdEdge(env, session.customerId);
+  if (!customer || customer.accountStatus === 'suspended') {
+    return {
+      ok: false,
+      response: jsonResponse(
+        {error: 'অ্যাকাউন্ট পাওয়া যায়নি বা স্থগিত আছে।', code: 'UNAUTHORIZED'},
+        401,
+        {'Set-Cookie': clearCustomerSessionCookieHeader(request)},
+      ),
+    };
+  }
+  return {ok: true, customer};
+}
+
 export async function onRequest(context: PagesContext): Promise<Response> {
   const {request, env} = context;
   const method = request.method.toUpperCase();
@@ -282,12 +330,240 @@ export async function onRequest(context: PagesContext): Promise<Response> {
       });
     }
 
+    // ── Public Referral Code Validation ──────────────────────────────────
+    if (route === 'referrals/validate' && method === 'GET') {
+      const ip = getClientIp(request);
+      if (!checkRateLimit(`ref_val:${ip}`, 30, 60 * 1000)) {
+        return jsonResponse(
+          {error: 'অনেকবার চেষ্টা করা হয়েছে। একটু পর চেষ্টা করুন।'},
+          429,
+        );
+      }
+      const code = url.searchParams.get('code') || '';
+      const result = await validateReferralCodePublicEdge(env, code);
+      return jsonResponse(result);
+    }
+
     // CSRF verification on all state-changing API routes
     if (isMutation && route !== 'seller/verify' && !verifyCsrfRequest(request)) {
       return jsonResponse(
         {error: 'অনুরোধটি নিরাপত্তা যাচাইয়ে ব্যর্থ হয়েছে।'},
         403,
       );
+    }
+
+    // ── Authoritative Coupon Validation & 2% Discount Preview ────────────
+    if (route === 'coupons/validate' && method === 'POST') {
+      const ip = getClientIp(request);
+      if (!checkRateLimit(`coupon_val:${ip}`, 40, 60 * 1000)) {
+        return jsonResponse(
+          {
+            valid: false,
+            error: 'অনেকবার চেষ্টা করা হয়েছে। অনুগ্রহ করে একটু পর আবার চেষ্টা করুন।',
+          },
+          429,
+        );
+      }
+      const body = await readJsonBody(request);
+      const result = await previewCouponCheckoutEdge(env, {
+        couponCode: typeof body.couponCode === 'string' ? body.couponCode : '',
+        items: Array.isArray(body.items)
+          ? (body.items as Array<{
+              productId?: string;
+              quantity?: number;
+              selectedYards?: number;
+            }>)
+          : [],
+        applyWinterOffer: Boolean(body.applyWinterOffer),
+      });
+      return jsonResponse(result, result.valid ? 200 : 400);
+    }
+
+    // ── Customer Authentication, Account & Referral Routes ───────────────
+    if (route === 'customer/register' && method === 'POST') {
+      const ip = getClientIp(request);
+      if (!checkRateLimit(`cust_reg:${ip}`, 10, 15 * 60 * 1000)) {
+        return jsonResponse(
+          {
+            error:
+              'অনেকবার রেজিস্ট্রেশন চেষ্টা করা হয়েছে। ১৫ মিনিট পর আবার চেষ্টা করুন।',
+          },
+          429,
+        );
+      }
+      const body = await readJsonBody(request);
+      try {
+        const {customer, referralApplied} = await registerCustomerAccountEdge(
+          env,
+          {
+            name: String(body.name || ''),
+            phone: String(body.phone || ''),
+            password: String(body.password || ''),
+            referralCode:
+              typeof body.referralCode === 'string'
+                ? body.referralCode
+                : undefined,
+          },
+        );
+        const cookie = createCustomerSessionCookie(
+          request,
+          env,
+          customer.customerId,
+        );
+        const summary = await getCustomerReferralSummaryEdge(
+          env,
+          customer.customerId,
+        );
+        return jsonResponse(
+          {customer, referralApplied, summary},
+          201,
+          {'Set-Cookie': cookie},
+        );
+      } catch (err) {
+        if (err instanceof CustomerAuthErrorEdge) {
+          return jsonResponse({error: err.message, code: err.code}, err.status);
+        }
+        throw err;
+      }
+    }
+
+    if (route === 'customer/login' && method === 'POST') {
+      const ip = getClientIp(request);
+      const body = await readJsonBody(request);
+      const phoneKey = normalizeBdPhone(String(body.phone || ''));
+      if (
+        !checkRateLimit(`cust_login_ip:${ip}`, 20, 15 * 60 * 1000) ||
+        (phoneKey &&
+          !checkRateLimit(`cust_login_phone:${phoneKey}`, 10, 15 * 60 * 1000))
+      ) {
+        return jsonResponse(
+          {
+            error:
+              'অনেকবার ভুল চেষ্টা করা হয়েছে। ১৫ মিনিট পর আবার চেষ্টা করুন।',
+          },
+          429,
+        );
+      }
+      try {
+        const customer = await authenticateCustomerEdge(env, {
+          phone: String(body.phone || ''),
+          password: String(body.password || ''),
+        });
+        const cookie = createCustomerSessionCookie(
+          request,
+          env,
+          customer.customerId,
+        );
+        const summary = await getCustomerReferralSummaryEdge(
+          env,
+          customer.customerId,
+        );
+        return jsonResponse({customer, summary}, 200, {'Set-Cookie': cookie});
+      } catch (err) {
+        if (err instanceof CustomerAuthErrorEdge) {
+          return jsonResponse({error: err.message, code: err.code}, err.status);
+        }
+        throw err;
+      }
+    }
+
+    if (route === 'customer/logout' && method === 'POST') {
+      return jsonResponse({loggedOut: true}, 200, {
+        'Set-Cookie': clearCustomerSessionCookieHeader(request),
+      });
+    }
+
+    if (route === 'customer/me' && method === 'GET') {
+      const session = readCustomerSession(request, env);
+      if (!session) {
+        return jsonResponse({authenticated: false, customer: null, summary: null});
+      }
+      const customer = await getCustomerProfileByIdEdge(env, session.customerId);
+      if (!customer || customer.accountStatus === 'suspended') {
+        return jsonResponse(
+          {authenticated: false, customer: null, summary: null},
+          200,
+          {'Set-Cookie': clearCustomerSessionCookieHeader(request)},
+        );
+      }
+      const summary = await getCustomerReferralSummaryEdge(
+        env,
+        customer.customerId,
+      );
+      return jsonResponse({authenticated: true, customer, summary});
+    }
+
+    if (route === 'customer/profile' && method === 'PATCH') {
+      const auth = await requireCustomer(request, env);
+      if (!auth.ok) return auth.response;
+      const body = await readJsonBody(request);
+      try {
+        const customer = await updateCustomerProfileNameEdge(
+          env,
+          auth.customer.customerId,
+          String(body.name || ''),
+        );
+        return jsonResponse({customer});
+      } catch (err) {
+        if (err instanceof CustomerAuthErrorEdge) {
+          return jsonResponse({error: err.message, code: err.code}, err.status);
+        }
+        throw err;
+      }
+    }
+
+    if (route === 'customer/password' && method === 'POST') {
+      const auth = await requireCustomer(request, env);
+      if (!auth.ok) return auth.response;
+      const body = await readJsonBody(request);
+      try {
+        await changeCustomerPasswordEdge(
+          env,
+          auth.customer.customerId,
+          String(body.currentPassword || ''),
+          String(body.newPassword || ''),
+        );
+        return jsonResponse({updated: true});
+      } catch (err) {
+        if (err instanceof CustomerAuthErrorEdge) {
+          return jsonResponse({error: err.message, code: err.code}, err.status);
+        }
+        throw err;
+      }
+    }
+
+    if (route === 'customer/orders' && method === 'GET') {
+      const auth = await requireCustomer(request, env);
+      if (!auth.ok) return auth.response;
+      const orders = await listCustomerOrdersEdge(
+        env,
+        auth.customer.customerId,
+        auth.customer.phone,
+      );
+      return jsonResponse({orders});
+    }
+
+    if (route === 'customer/referrals' && method === 'GET') {
+      const auth = await requireCustomer(request, env);
+      if (!auth.ok) return auth.response;
+      const summary = await getCustomerReferralSummaryEdge(
+        env,
+        auth.customer.customerId,
+      );
+      return jsonResponse(summary);
+    }
+
+    if (route === 'checkout/delivery-preview' && method === 'POST') {
+      const session = readCustomerSession(request, env);
+      const body = await readJsonBody(request);
+      const preview = await previewDeliveryEligibilityEdge(env, {
+        customerId: session?.customerId,
+        phoneNumber:
+          typeof body.phoneNumber === 'string' ? body.phoneNumber : undefined,
+        baseDeliveryCharge: Number(body.baseDeliveryCharge) || 0,
+        alreadyFree: Boolean(body.alreadyFree),
+      });
+      return jsonResponse(preview);
     }
 
     // ── Storefront Checkout (Multi-Seller Order Splitting) ───────────────
