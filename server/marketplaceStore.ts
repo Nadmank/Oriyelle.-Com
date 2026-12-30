@@ -3308,7 +3308,6 @@ export async function listPublicMerchants(options?: {
   let filtered = scored;
   if (options?.bestOnly) {
     filtered = scored.filter((entry) => {
-      if (entry.summary.productCount <= 0) return false;
       if (
         entry.totalOrders >= 5 &&
         entry.cancelledOrders / entry.totalOrders > 0.4

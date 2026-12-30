@@ -339,14 +339,6 @@ function OriyelleAppShell() {
     return () => window.clearTimeout(timer);
   }, [route]);
 
-  useEffect(() => {
-    if (!showLangHint) return;
-    const autoClose = window.setTimeout(() => {
-      setShowLangHint(false);
-    }, 10000);
-    return () => window.clearTimeout(autoClose);
-  }, [showLangHint]);
-
   const dismissLangHint = useCallback(() => {
     setShowLangHint(false);
     try {
@@ -766,7 +758,7 @@ function OriyelleAppShell() {
 
       {/* 2. Main Navigation Header */}
       <header
-        className={`sticky top-0 z-30 bg-[#FFFFFF] border-b border-[#E5E7EB] transition-[background-color,box-shadow,backdrop-filter] duration-300 ${
+        className={`sticky top-0 z-40 bg-[#FFFFFF] border-b border-[#E5E7EB] transition-[background-color,box-shadow] duration-300 ${
           headerScrolled ? 'header-scrolled' : ''
         }`}
       >
@@ -969,29 +961,24 @@ function OriyelleAppShell() {
                       <p className="text-[11px] text-[#52525B] leading-relaxed mt-1.5">
                         উপরের এই <strong>বাং/EN</strong> সুইচে চাপ দিলে পুরো ওয়েবসাইটের লেখা মুহূর্তেই বাংলা বা ইংরেজিতে বদলে যাবে।
                       </p>
-                      <div className="flex items-center justify-between gap-2 mt-3">
-                        <span className="text-[10px] text-[#71717A]">
-                          ১০ সেকেন্ডে বন্ধ হবে
-                        </span>
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setLang((prev) => (prev === 'bn' ? 'en' : 'bn'));
-                              dismissLangHint();
-                            }}
-                            className="min-h-[32px] px-2.5 py-1 rounded bg-[#E05248] hover:bg-[#C9433A] text-white text-[11px] font-semibold cursor-pointer whitespace-nowrap"
-                          >
-                            {lang === 'bn' ? 'English' : 'বাংলায় দেখুন'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={dismissLangHint}
-                            className="min-h-[32px] px-2.5 py-1 rounded border border-[#E5E7EB] text-[#18181B] hover:bg-[#F4F4F5] text-[11px] font-semibold cursor-pointer whitespace-nowrap"
-                          >
-                            বুঝেছি
-                          </button>
-                        </div>
+                      <div className="flex items-center justify-end gap-2 mt-3">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setLang((prev) => (prev === 'bn' ? 'en' : 'bn'));
+                            dismissLangHint();
+                          }}
+                          className="min-h-[32px] px-2.5 py-1 rounded bg-[#E05248] hover:bg-[#C9433A] text-white text-[11px] font-semibold cursor-pointer whitespace-nowrap"
+                        >
+                          {lang === 'bn' ? 'English-এ দেখুন' : 'বাংলায় দেখুন'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={dismissLangHint}
+                          className="min-h-[32px] px-2.5 py-1 rounded border border-[#E5E7EB] text-[#18181B] hover:bg-[#F4F4F5] text-[11px] font-semibold cursor-pointer whitespace-nowrap"
+                        >
+                          বুঝেছি
+                        </button>
                       </div>
                     </div>
                   )}

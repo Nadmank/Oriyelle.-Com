@@ -194,6 +194,94 @@ export async function onRequest(context: PagesContext): Promise<Response> {
       });
     }
 
+    // ── Public Storefront Merchants List ─────────────────────────────────
+    if (route === 'merchants' && method === 'GET') {
+      const bestOnly =
+        url.searchParams.get('bestOnly') === '1' ||
+        url.searchParams.get('bestOnly') === 'true';
+      const rawLimit = Number(url.searchParams.get('limit'));
+      const [sellersList, clothingList] = await Promise.all([
+        fsListCollection(env, 'sellers', 300),
+        fsListCollection(env, 'clothing', 500),
+      ]);
+      const countBySellerId = new Map<string, number>();
+      const countByShopName = new Map<string, number>();
+      for (const item of clothingList) {
+        if (String(item.id || '').startsWith('__')) continue;
+        const d = item.data;
+        if (d.publicationStatus === 'archived') continue;
+        if (d.approvalStatus === 'pending' || d.approvalStatus === 'rejected') {
+          continue;
+        }
+        const sid = typeof d.sellerId === 'string' ? d.sellerId.trim() : '';
+        const shop =
+          typeof d.shopName === 'string' && d.shopName.trim()
+            ? d.shopName.trim().toLowerCase()
+            : typeof d.sellerName === 'string' && d.sellerName.trim()
+              ? d.sellerName.trim().toLowerCase()
+              : '';
+        if (sid) countBySellerId.set(sid, (countBySellerId.get(sid) ?? 0) + 1);
+        if (shop) countByShopName.set(shop, (countByShopName.get(shop) ?? 0) + 1);
+      }
+      const merchants = sellersList
+        .filter((s) => {
+          if (String(s.id || '').startsWith('__')) return false;
+          const d = s.data;
+          if (d.accountStatus === 'suspended') return false;
+          if (d.approvalStatus === 'pending' || d.approvalStatus === 'rejected') {
+            return false;
+          }
+          return true;
+        })
+        .map((s) => {
+          const d = s.data;
+          const shopName =
+            typeof d.shopName === 'string' && d.shopName.trim()
+              ? d.shopName.trim()
+              : 'Oriyelle Merchant';
+          const ownerName =
+            typeof d.ownerName === 'string' ? d.ownerName.trim() : '';
+          const locationLabel =
+            typeof d.pickupLocationLabel === 'string' &&
+            d.pickupLocationLabel.trim()
+              ? d.pickupLocationLabel.trim()
+              : 'Gazipur';
+          const createdAt =
+            typeof d.createdAt === 'string'
+              ? d.createdAt
+              : new Date().toISOString();
+          const productCount = Math.max(
+            countBySellerId.get(String(s.id)) ?? 0,
+            countByShopName.get(shopName.toLowerCase()) ?? 0,
+          );
+          return {
+            sellerId: String(s.id),
+            shopName,
+            ownerName,
+            locationLabel,
+            productCount,
+            createdAt,
+          };
+        })
+        .sort((a, b) => {
+          if (b.productCount !== a.productCount) {
+            return b.productCount - a.productCount;
+          }
+          return (
+            (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0)
+          );
+        });
+      const maxCount =
+        Number.isFinite(rawLimit) && rawLimit > 0
+          ? Math.min(100, Math.floor(rawLimit))
+          : bestOnly
+            ? 5
+            : undefined;
+      return jsonResponse({
+        merchants: maxCount ? merchants.slice(0, maxCount) : merchants,
+      });
+    }
+
     // CSRF verification on all state-changing API routes
     if (isMutation && route !== 'seller/verify' && !verifyCsrfRequest(request)) {
       return jsonResponse(

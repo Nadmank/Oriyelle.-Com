@@ -73,11 +73,103 @@ export async function fetchPublicMerchantsApi(options?: {
     params.set('limit', String(options.limit));
   }
   const qs = params.toString();
-  const res = await apiRequest<{merchants: PublicMerchant[]}>(
-    qs ? `/api/merchants?${qs}` : '/api/merchants',
-    {method: 'GET'},
-  );
-  return Array.isArray(res.merchants) ? res.merchants : [];
+  try {
+    const res = await apiRequest<{merchants: PublicMerchant[]}>(
+      qs ? `/api/merchants?${qs}` : '/api/merchants',
+      {method: 'GET'},
+    );
+    if (Array.isArray(res.merchants) && res.merchants.length > 0) {
+      return res.merchants;
+    }
+  } catch {
+    // Fallback to direct Firestore read below (e.g. if edge deployment lags)
+  }
+
+  try {
+    const [{collection, getDocs, limit, query}, {db}] = await Promise.all([
+      import('firebase/firestore'),
+      import('../firebase'),
+    ]);
+    const [sellersSnap, clothingSnap] = await Promise.all([
+      getDocs(query(collection(db, 'sellers'), limit(200))),
+      getDocs(query(collection(db, 'clothing'), limit(300))),
+    ]);
+    const countBySellerId = new Map<string, number>();
+    const countByShopName = new Map<string, number>();
+    for (const d of clothingSnap.docs) {
+      if (d.id.startsWith('__')) continue;
+      const raw = d.data() as Record<string, unknown>;
+      if (raw.publicationStatus === 'archived') continue;
+      if (raw.approvalStatus === 'pending' || raw.approvalStatus === 'rejected') {
+        continue;
+      }
+      const sid = typeof raw.sellerId === 'string' ? raw.sellerId.trim() : '';
+      const shop =
+        typeof raw.shopName === 'string' && raw.shopName.trim()
+          ? raw.shopName.trim().toLowerCase()
+          : typeof raw.sellerName === 'string' && raw.sellerName.trim()
+            ? raw.sellerName.trim().toLowerCase()
+            : '';
+      if (sid) countBySellerId.set(sid, (countBySellerId.get(sid) ?? 0) + 1);
+      if (shop) countByShopName.set(shop, (countByShopName.get(shop) ?? 0) + 1);
+    }
+
+    const list: PublicMerchant[] = sellersSnap.docs
+      .filter((d) => {
+        const raw = d.data() as Record<string, unknown>;
+        if (raw.accountStatus === 'suspended') return false;
+        if (raw.approvalStatus === 'pending' || raw.approvalStatus === 'rejected') {
+          return false;
+        }
+        return true;
+      })
+      .map((d) => {
+        const raw = d.data() as Record<string, unknown>;
+        const shopName =
+          typeof raw.shopName === 'string' && raw.shopName.trim()
+            ? raw.shopName.trim()
+            : 'Oriyelle Merchant';
+        const ownerName =
+          typeof raw.ownerName === 'string' ? raw.ownerName.trim() : '';
+        const locationLabel =
+          typeof raw.pickupLocationLabel === 'string' &&
+          raw.pickupLocationLabel.trim()
+            ? raw.pickupLocationLabel.trim()
+            : 'Gazipur';
+        const createdAt =
+          typeof raw.createdAt === 'string'
+            ? raw.createdAt
+            : new Date().toISOString();
+        const productCount = Math.max(
+          countBySellerId.get(d.id) ?? 0,
+          countByShopName.get(shopName.toLowerCase()) ?? 0,
+        );
+        return {
+          sellerId: d.id,
+          shopName,
+          ownerName,
+          locationLabel,
+          productCount,
+          createdAt,
+        };
+      })
+      .sort((a, b) => {
+        if (b.productCount !== a.productCount) {
+          return b.productCount - a.productCount;
+        }
+        return (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0);
+      });
+
+    const maxCount =
+      typeof options?.limit === 'number' && options.limit > 0
+        ? options.limit
+        : options?.bestOnly
+          ? 5
+          : undefined;
+    return maxCount ? list.slice(0, maxCount) : list;
+  } catch {
+    return [];
+  }
 }
 
 export interface PlaceServerOrderInput {

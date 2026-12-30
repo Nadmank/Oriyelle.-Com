@@ -407,14 +407,6 @@ export function StorefrontHome({
   }, [onOpenRequestOrder]);
 
   useEffect(() => {
-    if (!showRequestHint) return;
-    const autoHide = window.setTimeout(() => {
-      setShowRequestHint(false);
-    }, 10000);
-    return () => window.clearTimeout(autoHide);
-  }, [showRequestHint]);
-
-  useEffect(() => {
     let cancelled = false;
     setMerchantsLoading(true);
     fetchPublicMerchantsApi({bestOnly: true, limit: 5})
@@ -1054,29 +1046,24 @@ export function StorefrontHome({
               <p className="text-[11px] text-[#52525B] leading-relaxed mt-1.5">
                 যেকোনো পণ্যের ছবি এখানে দিলে অরিয়েলে টিম সেটি খুঁজে দাম জানিয়ে আপনার ঠিকানায় পৌঁছে দেবে!
               </p>
-              <div className="flex items-center justify-between gap-2 mt-3">
-                <span className="text-[10px] text-[#71717A]">
-                  ১০ সেকেন্ডে বন্ধ হবে
-                </span>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowRequestHint(false);
-                      onOpenRequestOrder();
-                    }}
-                    className="min-h-[32px] px-2.5 py-1 rounded bg-[#E05344] hover:bg-[#C9433A] text-white text-[11px] font-semibold cursor-pointer whitespace-nowrap"
-                  >
-                    ছবি আপলোড করুন
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowRequestHint(false)}
-                    className="min-h-[32px] px-2.5 py-1 rounded border border-[#E5E7EB] text-[#18181B] hover:bg-[#F4F4F5] text-[11px] font-semibold cursor-pointer whitespace-nowrap"
-                  >
-                    বুঝেছি
-                  </button>
-                </div>
+              <div className="flex items-center justify-end gap-2 mt-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowRequestHint(false);
+                    onOpenRequestOrder();
+                  }}
+                  className="min-h-[32px] px-2.5 py-1 rounded bg-[#E05344] hover:bg-[#C9433A] text-white text-[11px] font-semibold cursor-pointer whitespace-nowrap"
+                >
+                  ছবি আপলোড করুন
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowRequestHint(false)}
+                  className="min-h-[32px] px-2.5 py-1 rounded border border-[#E5E7EB] text-[#18181B] hover:bg-[#F4F4F5] text-[11px] font-semibold cursor-pointer whitespace-nowrap"
+                >
+                  বুঝেছি
+                </button>
               </div>
             </div>
           )}
