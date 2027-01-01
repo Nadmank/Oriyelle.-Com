@@ -154,7 +154,7 @@ function playSoftOrderChime() {
 }
 
 export function SellerPortal() {
-  const [lang, setLang] = useState<Language>('en');
+  const [lang, setLang] = useState<Language>('bn');
   const isBn = lang === 'bn';
 
   const [route, setRoute] = useState<SellerRoute>(() =>

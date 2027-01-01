@@ -609,7 +609,11 @@ export function StorefrontHome({
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 lg:py-9 flex flex-col items-center text-center space-y-3 sm:space-y-4">
             <h1 className="animate-fade-up font-display text-[30px] sm:text-4xl lg:text-[46px] font-extrabold text-[#1A1A1A] leading-[1.1] tracking-tight text-balance">
               {lang === 'bn' ? (
-                'সেরা মানের পোশাক ও গজ কাপড়, এখন আপনার হাতের মুঠোয়'
+                <>
+                  কী প্রয়োজন?
+                  <br />
+                  সার্চ বা স্ক্রল করুন!
+                </>
               ) : (
                 <>
                   What You Need?

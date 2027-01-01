@@ -286,7 +286,7 @@ function OriyelleAppShell() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [helpMenuOpen, setHelpMenuOpen] = useState(false);
 
-  const [lang, setLang] = useState<Language>('en');
+  const [lang, setLang] = useState<Language>('bn');
   const [showLangHint, setShowLangHint] = useState(false);
 
   const [initialCache] = useState(() => readCatalogCache());
